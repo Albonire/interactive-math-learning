@@ -1,20 +1,16 @@
 /**
  * Python lab sheet (chapter IV): the module's snippet on its own sheet of lab paper (no notebook
- * grid behind the code), editable, runnable in the browser and resettable.
- *
- * Edits are kept per module in localStorage so a learner can come back to their experiment;
- * "Restaurar" brings the original back. Output is shown on a separate slip with clean tracebacks
- * and a hint for common errors.
+ * grid behind the code), editable, runnable in the browser, cancellable, and resettable.
  */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { capOutput, cleanTraceback, errorHint, insertIndent, preRunWarnings } from '../lab/pythonOutput';
-import { isPythonWarm, runPython, type RunResult } from '../lab/pythonRunner';
+import { cancelPythonRun, isPythonWarm, runPython, type RunResult } from '../lab/pythonRunner';
 import type { StudyModuleId } from '../core/studyPlanTypes';
 
 interface Props {
   moduleId: StudyModuleId;
   original: string;
-  /** Called after a run that finished without errors. */
+  /** Called after a run that finished without errors and produced meaningful execution. */
   onRunSuccess?: () => void;
 }
 
@@ -37,6 +33,13 @@ function saveEdit(id: StudyModuleId, code: string, original: string): void {
   }
 }
 
+function hasExecutableCode(src: string): boolean {
+  return src
+    .split('\n')
+    .map((line) => line.trim())
+    .some((line) => line.length > 0 && !line.startsWith('#') && line !== 'pass');
+}
+
 type Phase = 'idle' | 'loading' | 'running' | 'done';
 
 export function PythonLab({ moduleId, original, onRunSuccess }: Props) {
@@ -45,19 +48,31 @@ export function PythonLab({ moduleId, original, onRunSuccess }: Props) {
   const [result, setResult] = useState<RunResult | null>(null);
   const [copied, setCopied] = useState(false);
   const runToken = useRef(0);
+  // Tracks which moduleId the current `code` state belongs to, preventing the save effect
+  // from overwriting module B's localStorage with module A's code during a module switch.
+  const loadedModuleRef = useRef<StudyModuleId>(moduleId);
   const taRef = useRef<HTMLTextAreaElement | null>(null);
 
-  // New module: load its code (or the learner's saved edit) and forget the old output.
   useEffect(() => {
     runToken.current++;
+    cancelPythonRun();
+    loadedModuleRef.current = moduleId;
     setCode(loadEdit(moduleId, original));
     setResult(null);
     setPhase('idle');
   }, [moduleId, original]);
 
   useEffect(() => {
-    saveEdit(moduleId, code, original);
-  }, [moduleId, code, original]);
+    return () => {
+      cancelPythonRun();
+    };
+  }, []);
+
+  const updateCode = (next: string) => {
+    loadedModuleRef.current = moduleId;
+    setCode(next);
+    saveEdit(moduleId, next, original);
+  };
 
   const lines = useMemo(() => code.split('\n').length, [code]);
   const warnings = useMemo(() => preRunWarnings(code), [code]);
@@ -67,15 +82,33 @@ export function PythonLab({ moduleId, original, onRunSuccess }: Props) {
   const run = async () => {
     if (busy) return;
     const token = ++runToken.current;
+    const snapshotCode = code;
     setResult(null);
     setPhase(isPythonWarm() ? 'running' : 'loading');
-    const res = await runPython(code, (s) => {
+    const res = await runPython(snapshotCode, (s) => {
       if (token === runToken.current) setPhase(s);
     });
-    if (token !== runToken.current) return; // module changed or a newer run started
+    if (token !== runToken.current) return;
     setResult(res);
     setPhase('done');
-    if (res.ok) onRunSuccess?.();
+    if (res.ok && hasExecutableCode(snapshotCode)) {
+      onRunSuccess?.();
+    }
+  };
+
+  const handleCancel = () => {
+    if (!busy) return;
+    runToken.current++;
+    cancelPythonRun();
+    setPhase('idle');
+    setResult({
+      ok: false,
+      kind: 'cancelled',
+      stdout: '',
+      stderr: '',
+      error: 'Ejecución cancelada por el estudiante.',
+      ms: 0,
+    });
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -84,14 +117,31 @@ export function PythonLab({ moduleId, original, onRunSuccess }: Props) {
       void run();
       return;
     }
-    if (e.key === 'Tab' && !e.shiftKey) {
+    if (e.key === 'Tab') {
       e.preventDefault();
       const ta = e.currentTarget;
-      const next = insertIndent(code, ta.selectionStart, ta.selectionEnd);
-      setCode(next.text);
-      requestAnimationFrame(() => {
-        ta.selectionStart = ta.selectionEnd = next.caret;
-      });
+      if (!e.shiftKey) {
+        const next = insertIndent(code, ta.selectionStart, ta.selectionEnd);
+        updateCode(next.text);
+        requestAnimationFrame(() => {
+          ta.selectionStart = ta.selectionEnd = next.caret;
+        });
+      } else {
+        // Shift+Tab: remove up to 4 leading spaces from the current line
+        const start = ta.selectionStart;
+        const lineStart = code.lastIndexOf('\n', start - 1) + 1;
+        const lineSlice = code.slice(lineStart, lineStart + 4);
+        const match = lineSlice.match(/^ {1,4}/);
+        if (match) {
+          const removed = match[0].length;
+          const nextText = code.slice(0, lineStart) + code.slice(lineStart + removed);
+          const nextCaret = Math.max(lineStart, start - removed);
+          updateCode(nextText);
+          requestAnimationFrame(() => {
+            ta.selectionStart = ta.selectionEnd = nextCaret;
+          });
+        }
+      }
     }
   };
 
@@ -104,7 +154,12 @@ export function PythonLab({ moduleId, original, onRunSuccess }: Props) {
   };
 
   const fileName = `${moduleId.toLowerCase()}_laboratorio.py`;
-  const errText = result && !result.ok ? (result.kind === 'python' ? cleanTraceback(result.error) : result.error) : '';
+  const errText =
+    result && !result.ok
+      ? result.kind === 'python'
+        ? cleanTraceback(result.error)
+        : result.error
+      : '';
   const hint = result && !result.ok && result.kind === 'python' ? errorHint(errText) : null;
 
   return (
@@ -119,7 +174,7 @@ export function PythonLab({ moduleId, original, onRunSuccess }: Props) {
           {edited && (
             <button
               type="button"
-              onClick={() => setCode(original)}
+              onClick={() => updateCode(original)}
               className="sketch-btn px-2.5 py-1 text-[13.5px] font-hand text-[var(--text-secondary)] cursor-pointer"
             >
               Restaurar
@@ -132,6 +187,16 @@ export function PythonLab({ moduleId, original, onRunSuccess }: Props) {
           >
             {copied ? '✓ Copiado' : 'Copiar'}
           </button>
+          {busy && (
+            <button
+              type="button"
+              onClick={handleCancel}
+              data-testid="python-cancel"
+              className="sketch-btn px-2.5 py-1 text-[13.5px] font-hand text-[var(--ui-warning)] cursor-pointer"
+            >
+              Cancelar
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void run()}
@@ -146,8 +211,8 @@ export function PythonLab({ moduleId, original, onRunSuccess }: Props) {
         </div>
       </div>
 
-      {/* Editor */}
-      <div className="lab-sheet-body flex">
+      {/* Editor (capped height so long scripts stay navigable) */}
+      <div className="lab-sheet-body flex max-h-[420px] overflow-y-auto notebook-scroll">
         <div
           aria-hidden="true"
           className="select-none shrink-0 w-[2.75rem] text-right pr-2.5 py-3 font-mono-math text-[12px] leading-[22px] text-[var(--text-muted)] opacity-70"
@@ -159,14 +224,14 @@ export function PythonLab({ moduleId, original, onRunSuccess }: Props) {
         <textarea
           ref={taRef}
           value={code}
-          onChange={(e) => setCode(e.target.value)}
+          onChange={(e) => updateCode(e.target.value)}
           onKeyDown={onKeyDown}
           spellCheck={false}
           autoCapitalize="off"
           autoCorrect="off"
           aria-label={`Código Python de ${moduleId}. Ctrl + Enter para ejecutar.`}
           data-testid="python-editor"
-          rows={lines}
+          rows={Math.max(4, Math.min(lines, 18))}
           wrap="off"
           className="lab-editor flex-1 min-w-0 resize-none bg-transparent py-3 pr-4 pl-3 font-mono-math text-[12.5px] sm:text-[13.5px] leading-[22px] text-[var(--text-primary)] outline-none overflow-x-auto"
         />
@@ -189,7 +254,7 @@ export function PythonLab({ moduleId, original, onRunSuccess }: Props) {
           </div>
           {phase === 'loading' && (
             <p className="font-hand text-[14.5px] text-[var(--text-secondary)]">
-              Descargando el intérprete de Python (solo la primera vez, unos segundos)…
+              Descargando el intérprete de Python (solo la primera vez, unos segundos)… Puedes pulsar Cancelar si tu red está lenta.
             </p>
           )}
           {result && (result.stdout || result.stderr) && (
@@ -202,7 +267,10 @@ export function PythonLab({ moduleId, original, onRunSuccess }: Props) {
           )}
           {result && !result.ok && (
             <div className="space-y-1">
-              <pre className="font-mono-math text-[12.5px] leading-[20px] whitespace-pre-wrap text-[var(--crayon-vermilion,#c2452d)]" data-testid="python-error">
+              <pre
+                className="font-mono-math text-[12.5px] leading-[20px] whitespace-pre-wrap text-[var(--crayon-vermilion,#c2452d)]"
+                data-testid="python-error"
+              >
                 {capOutput(errText, 4000)}
               </pre>
               {hint && <p className="font-hand text-[14.5px] text-[var(--text-secondary)]">{hint}</p>}

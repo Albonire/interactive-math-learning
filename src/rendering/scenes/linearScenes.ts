@@ -115,7 +115,7 @@ export function createSpanScene(theme: ThemeMode): BibifoldSceneController {
     vec1.setEndpoints(origin, tmpTarget.set(v1[0], v1[1], v1[2]));
     vec2.setEndpoints(origin, tmpTarget.set(v2[0], v2[1], v2[2]));
     vec3.setEndpoints(origin, tmpTarget.set(v3[0], v3[1], v3[2]));
-    vecP.setEndpoints(origin, tmpTarget.set(p[0] * 0.65, p[1] * 0.65, p[2] * 0.65));
+    vecP.setEndpoints(origin, tmpTarget.set(p[0], p[1], p[2]));
 
     const posAttr = boxGeo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < posAttr.count; i++) {
@@ -350,9 +350,9 @@ export function createSvdScene(theme: ThemeMode): BibifoldSceneController {
     }
     (ringGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
 
-    // Principal singular axes
-    const u0: Vec3 = [svd.U[0] * svd.S[0], svd.U[3] * svd.S[0], svd.U[6] * svd.S[0]];
-    const u1: Vec3 = [svd.U[1] * svd.S[1], svd.U[4] * svd.S[1], svd.U[7] * svd.S[1]];
+    // Principal singular axes under the active stage transformation M(t)
+    const u0 = mat3MulVec(M, [1, 0, 0]);
+    const u1 = mat3MulVec(M, [0, 1, 0]);
     s1Vec.setEndpoints(origin, tmp.set(u0[0], u0[1], u0[2]));
     s2Vec.setEndpoints(origin, tmp.set(u1[0], u1[1], u1[2]));
   };
@@ -469,6 +469,8 @@ export function createEigenScene(theme: ThemeMode): BibifoldSceneController {
     // Real eigenvectors
     const pairs = computeRealEigen2D(a, b, c, d);
     if (pairs[0]) {
+      eigenLine1.group.visible = true;
+      eigenLine1Neg.group.visible = true;
       const l = Math.max(0.8, Math.min(2.6, Math.abs(pairs[0].lambda) * 1.25));
       const [ex, ez] = pairs[0].vector;
       eigenLine1.setEndpoints(origin, tmp.set(ex * l, 0.08, ez * l));
@@ -479,6 +481,8 @@ export function createEigenScene(theme: ThemeMode): BibifoldSceneController {
     }
 
     if (pairs[1]) {
+      eigenLine2.group.visible = true;
+      eigenLine2Neg.group.visible = true;
       const l = Math.max(0.8, Math.min(2.6, Math.abs(pairs[1].lambda) * 1.25));
       const [ex, ez] = pairs[1].vector;
       eigenLine2.setEndpoints(origin, tmp.set(ex * l, 0.08, ez * l));

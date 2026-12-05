@@ -140,7 +140,7 @@ export function generateChallengeForScene(
             ? 'Logra al menos 92 % de separabilidad lineal en la variedad sin depender de una transformación lineal pura.'
             : 'Activa una no linealidad (tanh, ReLU o σ) y calibra el pliegue hasta separar limpiamente las clases Cobalto y Ciruela (> 88 %).',
         hint: 'Con activación lineal el plano nunca separa anillos concéntricos; cambia a tanh o σ y sube la fuerza de pliegue.',
-        targetDescription: 'Objetivo: Precisión de separación lineal ≥ 88 %',
+        targetDescription: `Objetivo: Precisión de separación lineal ≥ ${arm === 3 ? '92' : '88'} %`,
         referenceContrast:
           'Una red neuronal profunda encadena capas Wx+b seguidas de activaciones no lineales para desplegar variedades entrelazadas en un espacio linealmente separable.',
         recommendedLayers: ['structure', 'invariant', 'error'],
@@ -197,7 +197,10 @@ export function generateChallengeForScene(
             ? 'Calibra la tasa de aprendizaje α e inercia β para que Adam y Momentum desciendan hacia el mínimo sin divergir.'
             : 'Ajusta α entre 0.03 y 0.16, corre la simulación al menos 15 pasos y consigue que Adam alcance pérdida baja sin rebotar.',
         hint: 'Un α demasiado alto hace divergir a SGD; Momentum y Adam amortiguan las oscilaciones en valles estrechos.',
-        targetDescription: 'Objetivo: Pérdida de Adam < 0.35 tras ≥ 12 pasos sin divergencia',
+        targetDescription:
+          arm === 3
+            ? 'Objetivo: Pérdida de Adam y Momentum < 0.35 tras ≥ 15 pasos sin divergencia'
+            : 'Objetivo: Pérdida de Adam < 0.35 tras ≥ 15 pasos sin divergencia',
         referenceContrast:
           'Adam normaliza el paso por la varianza móvil del gradiente (segundo momento), estabilizando el entrenamiento de redes profundas frente a SGD puro.',
         recommendedLayers: ['structure', 'operator', 'invariant', 'error'],
@@ -232,6 +235,9 @@ export function evaluateChallengeAttempt(
     adamLoss?: number;
     adamSteps?: number;
     adamDiverged?: boolean;
+    momentumLoss?: number;
+    momentumInitialLoss?: number;
+    momentumDiverged?: boolean;
     symbolicTargetIdx?: number;
   }
 ): { errorMetric: number; solved: boolean; feedback: string } {
@@ -401,16 +407,32 @@ export function evaluateChallengeAttempt(
       const steps = extraState.adamSteps ?? 0;
       const diverged = extraState.adamDiverged ?? false;
       const maxLoss = challenge.targetParams.maxLoss ?? 0.35;
-      const solved = !diverged && steps >= 12 && loss <= maxLoss;
-      const err = diverged ? 1 : Math.min(1, Math.max(0, (loss - maxLoss) / 1.5) + (steps < 12 ? 0.3 : 0));
+      const momentumOk =
+        challenge.arm !== 3 ||
+        (extraState.momentumLoss === undefined
+          ? true
+          : !extraState.momentumDiverged &&
+            extraState.momentumLoss < (extraState.momentumInitialLoss ?? 2.0) * 0.65);
+      const solved = !diverged && steps >= 15 && loss <= maxLoss && momentumOk;
+      const err =
+        diverged || extraState.momentumDiverged
+          ? 1
+          : Math.min(
+              1,
+              Math.max(0, (loss - maxLoss) / 1.5) +
+                (steps < 15 ? 0.3 : 0) +
+                (!momentumOk ? 0.25 : 0)
+            );
       return {
         errorMetric: err,
         solved,
         feedback: solved
           ? `Convergencia verificada: Adam alcanzó pérdida ${loss.toFixed(3)} en ${steps} pasos.`
-          : steps < 12
-            ? `Ejecuta al menos 12 pasos de carrera (actual: ${steps}) para evaluar la estabilidad.`
-            : `Pérdida actual de Adam: ${loss.toFixed(3)}. Ajusta α e intenta nuevamente.`,
+          : steps < 15
+            ? `Ejecuta al menos 15 pasos de carrera (actual: ${steps}) para evaluar la estabilidad.`
+            : !momentumOk
+              ? 'Adam convergió, pero Momentum no redujo suficiente pérdida; calibra β y α para ambos.'
+              : `Pérdida actual de Adam: ${loss.toFixed(3)}. Ajusta α e intenta nuevamente.`,
       };
     }
 

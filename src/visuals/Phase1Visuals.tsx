@@ -1387,7 +1387,11 @@ export function M6Visual({ theme }: ModuleVisualProps) {
   const evalClaim = (n: number) => {
     if (claim === 'euler') {
       const val = n * n + n + 41;
-      return { expr: `${n}² + ${n} + 41 = ${val}`, holds: isPrime(val), hint: 'Prueba n = 40 o n = 41' };
+      const expr =
+        n === 40
+          ? `${n}² + ${n} + 41 = 1681 = 41 × 41 (no es primo)`
+          : `${n}² + ${n} + 41 = ${val}`;
+      return { expr, holds: isPrime(val), hint: 'Prueba n = 40 o n = 41' };
     }
     if (claim === 'mersenne') {
       const val = Math.pow(2, n) - 1;

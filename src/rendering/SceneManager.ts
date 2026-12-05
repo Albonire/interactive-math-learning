@@ -136,8 +136,11 @@ export class SceneManager {
   private targetCamPos: THREE.Vector3 | null = null;
   private targetCamLook: THREE.Vector3 | null = null;
 
-  private frameId = 0;
+  private rafId: number | null = null;
+  private softwareTimerId: number | null = null;
   private disposed = false;
+  private contextLost = false;
+  private gpuLoopActive = false;
   private renderBusy = false;
   private renderDirty = false;
   private lastRenderedCamPos = new THREE.Vector3();
@@ -219,20 +222,33 @@ export class SceneManager {
       this.emitProjectedAnnotations(false);
       this.updateContainerAttributes();
       if (this.isSoftwareGl) this.requestSoftwareRender();
+      else this.wakeGpuLoop();
     });
     this.controls.addEventListener('end', () => {
       this.emitProjectedAnnotations(true);
       this.updateContainerAttributes();
       if (this.isSoftwareGl) this.requestSoftwareRender();
+      else this.wakeGpuLoop();
     });
 
     this.handleContextLost = (e: Event) => {
       e.preventDefault();
+      this.contextLost = true;
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+      this.gpuLoopActive = false;
       opts.onContextLost();
     };
     this.handleContextRestored = () => {
+      this.contextLost = false;
+      if (this.controller) {
+        refreshCrayonLabelSpritesInObject(this.controller.root, this.theme, true);
+      }
       opts.onContextRestored();
-      this.requestSoftwareRender();
+      if (this.isSoftwareGl) this.requestSoftwareRender();
+      else this.wakeGpuLoop();
     };
     this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost);
     this.renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored);
@@ -248,12 +264,13 @@ export class SceneManager {
         if (!this.disposed && this.controller) {
           refreshCrayonLabelSpritesInObject(this.controller.root, this.theme, true);
           if (this.isSoftwareGl) this.requestSoftwareRender();
+          else this.wakeGpuLoop();
         }
       });
     }
 
     if (!this.isSoftwareGl) {
-      this.startGpuLoop();
+      this.wakeGpuLoop();
     }
   }
 
@@ -367,6 +384,8 @@ export class SceneManager {
     this.emitProjectedAnnotations(true);
     if (this.isSoftwareGl) {
       this.requestSoftwareRender();
+    } else {
+      this.wakeGpuLoop();
     }
   }
 
@@ -397,6 +416,8 @@ export class SceneManager {
       this.updateContainerAttributes();
       if (this.isSoftwareGl) {
         this.requestSoftwareRender();
+      } else {
+        this.wakeGpuLoop();
       }
     }
   }
@@ -484,6 +505,9 @@ export class SceneManager {
     this.applyCameraViewOffset();
     this.applyPixelRatio(width, height, true);
     this.emitProjectedAnnotations(true);
+    if (!this.isSoftwareGl) {
+      this.wakeGpuLoop();
+    }
   }
 
   public syncState(
@@ -524,6 +548,9 @@ export class SceneManager {
 
     if (sceneChanged) {
       if (this.controller) {
+        if (this.activeSceneId) {
+          this.sketchAnimator.resetTrackedScene(this.activeSceneId);
+        }
         this.scene.remove(this.controller.root);
         this.controller.dispose();
       }
@@ -625,6 +652,8 @@ export class SceneManager {
 
     if (this.isSoftwareGl) {
       this.requestSoftwareRender();
+    } else {
+      this.wakeGpuLoop();
     }
   }
 
@@ -662,6 +691,7 @@ export class SceneManager {
     this.controls.update();
     this.container.dataset.explodeAmount = t.toFixed(3);
     if (this.isSoftwareGl) this.requestSoftwareRender();
+    else this.wakeGpuLoop();
   }
 
   /** Mouse-wheel zoom on/off (the wheel drives the explode while Modo Anatomía scroll is on). */
@@ -691,6 +721,7 @@ export class SceneManager {
     } else {
       this.targetCamPos = new THREE.Vector3(pose.position.x, pose.position.y, pose.position.z);
       this.targetCamLook = new THREE.Vector3(pose.target.x, pose.target.y, pose.target.z);
+      if (!this.isSoftwareGl) this.wakeGpuLoop();
     }
   }
 
@@ -716,6 +747,8 @@ export class SceneManager {
     this.updateContainerAttributes();
     if (!paused && this.isSoftwareGl && (this.drawAnimating || this.sketchAnimating)) {
       this.requestSoftwareRender();
+    } else if (!paused && !this.isSoftwareGl) {
+      this.wakeGpuLoop();
     }
   }
 
@@ -745,6 +778,8 @@ export class SceneManager {
     this.updateContainerAttributes();
     if (this.isSoftwareGl) {
       this.requestSoftwareRender();
+    } else {
+      this.wakeGpuLoop();
     }
   }
 
@@ -780,6 +815,8 @@ export class SceneManager {
     this.updateContainerAttributes();
     if (this.isSoftwareGl) {
       this.requestSoftwareRender();
+    } else {
+      this.wakeGpuLoop();
     }
   }
 
@@ -829,6 +866,8 @@ export class SceneManager {
     this.updateContainerAttributes();
     if (this.isSoftwareGl) {
       this.requestSoftwareRender();
+    } else {
+      this.wakeGpuLoop();
     }
   }
 
@@ -984,22 +1023,31 @@ export class SceneManager {
       this.updateContainerAttributes();
     }
 
-    this.controls.update();
+    if (this.controls.update()) {
+      stillMoving = true;
+      cameraMoved = true;
+    }
     if ((layersMoved || cameraMoved) && this.annotationsEnabled) {
       this.emitProjectedAnnotations(false);
     }
     return stillMoving;
   }
 
-  private startGpuLoop(): void {
+  private wakeGpuLoop(): void {
+    if (this.disposed || this.isSoftwareGl || this.contextLost || this.gpuLoopActive) return;
+    this.gpuLoopActive = true;
+    this.lastTickTime = performance.now();
     const tick = () => {
-      if (this.disposed) return;
+      if (this.disposed || this.contextLost) {
+        this.gpuLoopActive = false;
+        return;
+      }
       const now = performance.now();
 
       // Eco Mode reduces WebGL render frequency to 24 FPS (~41.7ms interval) for mobile battery savings
       const minInterval = this.ecoProfile.minFrameIntervalMs;
       if (minInterval > 0 && now - this.lastGpuRenderTime < minInterval) {
-        this.frameId = requestAnimationFrame(tick);
+        this.rafId = requestAnimationFrame(tick);
         return;
       }
 
@@ -1007,11 +1055,17 @@ export class SceneManager {
       this.lastTickTime = now;
       this.lastGpuRenderTime = now;
 
-      this.stepAnimations(dt, now);
+      const stillMoving = this.stepAnimations(dt, now);
       this.renderer.render(this.scene, this.camera);
-      this.frameId = requestAnimationFrame(tick);
+
+      if (stillMoving || this.dustAnimating) {
+        this.rafId = requestAnimationFrame(tick);
+      } else {
+        this.gpuLoopActive = false;
+        this.rafId = null;
+      }
     };
-    this.frameId = requestAnimationFrame(tick);
+    this.rafId = requestAnimationFrame(tick);
   }
 
   private afterSoftwareDraw(cb: () => void, cooldownOverrideMs?: number): void {
@@ -1022,33 +1076,39 @@ export class SceneManager {
         const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl.flush();
         const poll = () => {
-          if (this.disposed) return;
+          if (this.disposed) {
+            if (sync) gl.deleteSync(sync);
+            return;
+          }
           const state = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
           if (state === gl.UNSIGNALED) {
-            this.frameId = window.setTimeout(poll, 5);
+            this.softwareTimerId = window.setTimeout(poll, 5);
           } else {
             if (sync) gl.deleteSync(sync);
-            this.frameId = window.setTimeout(cb, cooldown);
+            this.softwareTimerId = window.setTimeout(cb, cooldown);
           }
         };
-        this.frameId = window.setTimeout(poll, 5);
+        this.softwareTimerId = window.setTimeout(poll, 5);
         return;
       }
     } catch {
       // Fallback
     }
-    this.frameId = window.setTimeout(cb, cooldown + 15);
+    this.softwareTimerId = window.setTimeout(cb, cooldown + 15);
   }
 
   private requestSoftwareRender(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.contextLost) return;
     if (this.renderBusy) {
       this.renderDirty = true;
       return;
     }
     this.renderBusy = true;
-    this.frameId = requestAnimationFrame(() => {
-      if (this.disposed) return;
+    this.rafId = requestAnimationFrame(() => {
+      if (this.disposed || this.contextLost) {
+        this.renderBusy = false;
+        return;
+      }
       this.renderDirty = false;
       const now = performance.now();
       const keepAnimating = this.stepAnimations(0.03, now);
@@ -1087,12 +1147,22 @@ export class SceneManager {
 
   public setBeatPulse(pulse: number): void {
     this.rhythmBeatPulse = Math.max(0, Math.min(1, Number.isFinite(pulse) ? pulse : 0));
+    if (!this.isSoftwareGl && this.nibMarker.isVisible()) {
+      this.wakeGpuLoop();
+    }
   }
 
   public dispose(): void {
     this.disposed = true;
-    cancelAnimationFrame(this.frameId);
-    window.clearTimeout(this.frameId);
+    this.gpuLoopActive = false;
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    if (this.softwareTimerId !== null) {
+      window.clearTimeout(this.softwareTimerId);
+      this.softwareTimerId = null;
+    }
     if (this.projTrailingTimer !== null) {
       window.clearTimeout(this.projTrailingTimer);
       this.projTrailingTimer = null;

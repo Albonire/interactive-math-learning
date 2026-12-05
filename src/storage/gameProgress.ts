@@ -1,21 +1,20 @@
 /**
  * Game layer of the cartographer's notebook: "trazos" (XP), daily goal, levels and achievements.
  *
- * Design rules (see Sailer & Homner 2020: gamification helps when it is tied to learning and has
- * a narrative frame):
- *  - Trazos are only granted for actions that produce learning (solving a challenge step, finishing
- *    the 3D walkthrough, running the code, sealing, recalling in a spaced review, answering a new
- *    practice question right at first try).
- *  - Every award has a unique key and is granted at most once, so repeating an action cannot farm
- *    points. Reviews are keyed by day, so each due review counts once.
- *  - Achievements, once earned, are kept with their date.
- *
- * Pure functions (dates passed in as YYYY-MM-DD) + a small shared store, like studyRhythm.
+ * Hardened persistence:
+ *  - Strict calendar date validation (rejects invalid dates like "9999-99-99" or "2026-02-31").
+ *  - Prototype-pollution key guard and cap on award entries.
+ *  - Non-retroactive `goalMetDays` tracking so lowering the daily goal never spoofs `goal-7`.
+ *  - Cross-tab `storage` sync + corrupt storage overwrite when resetting to EMPTY_GAME.
  */
 import { useCallback, useSyncExternalStore } from 'react';
 
 export const DAILY_GOAL_OPTIONS = [20, 40, 60] as const;
 export type DailyGoal = (typeof DAILY_GOAL_OPTIONS)[number];
+
+export const GAME_SCHEMA_VERSION = 2;
+const MAX_AWARDS = 2000;
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export const XP = {
   challengeStep: 10,
@@ -24,6 +23,7 @@ export const XP = {
   seal: 30,
   review: 20,
   practice: 5,
+  lab3dChallenge: 20,
 } as const;
 
 export interface AwardEntry {
@@ -32,12 +32,21 @@ export interface AwardEntry {
 }
 
 export interface GameState {
+  schemaVersion?: number;
   awards: Record<string, AwardEntry>;
   goal: DailyGoal;
+  /** Distinct days on which the learner actually met the goal that was active that day. */
+  goalMetDays?: string[];
   achievements: Record<string, string>;
 }
 
-export const EMPTY_GAME: GameState = { awards: {}, goal: 40, achievements: {} };
+export const EMPTY_GAME: GameState = {
+  schemaVersion: GAME_SCHEMA_VERSION,
+  awards: {},
+  goal: 40,
+  goalMetDays: [],
+  achievements: {},
+};
 
 export const LEVELS = [
   { name: 'Primer trazo', floor: 0 },
@@ -47,14 +56,50 @@ export const LEVELS = [
   { name: 'Atlas', floor: 1200 },
 ] as const;
 
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Validates that a YYYY-MM-DD string is a real calendar date within a sane year range. */
+export function isValidCalendarDay(day: string): boolean {
+  if (!DAY_RE.test(day)) return false;
+  const [y, m, d] = day.split('-').map(Number);
+  if (y < 2020 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
 export function grantAward(
   state: GameState,
   key: string,
   xp: number,
   today: string
 ): { state: GameState; granted: boolean } {
-  if (!key || state.awards[key] || !(xp > 0)) return { state, granted: false };
-  return { state: { ...state, awards: { ...state.awards, [key]: { xp, day: today } } }, granted: true };
+  if (
+    !key ||
+    key.length > 80 ||
+    FORBIDDEN_KEYS.has(key) ||
+    Object.prototype.hasOwnProperty.call(state.awards, key) ||
+    !Number.isInteger(xp) ||
+    xp <= 0 ||
+    !isValidCalendarDay(today)
+  ) {
+    return { state, granted: false };
+  }
+  const nextAwards = { ...state.awards, [key]: { xp, day: today } };
+  const nextTodayXp = Object.values(nextAwards).reduce((a, e) => a + (e.day === today ? e.xp : 0), 0);
+  const existingMet = state.goalMetDays ?? [];
+  const nextMet =
+    nextTodayXp >= state.goal && !existingMet.includes(today)
+      ? [...existingMet, today].sort()
+      : existingMet;
+  return {
+    state: {
+      ...state,
+      schemaVersion: GAME_SCHEMA_VERSION,
+      awards: nextAwards,
+      goalMetDays: nextMet,
+    },
+    granted: true,
+  };
 }
 
 export function totalXp(state: GameState): number {
@@ -74,8 +119,15 @@ export function levelFor(total: number): { index: number; name: string; floor: n
   return { index, name: LEVELS[index].name, floor, next, progress: Math.max(0, Math.min(1, progress)) };
 }
 
-/** Days on which the daily goal was met (for the "constancia" achievement). */
+/**
+ * Days on which the daily goal was met (for the "constancia" achievement).
+ * Uses persisted `goalMetDays` when present so lowering `state.goal` later does not
+ * retroactively unlock achievements for past days that missed their original goal.
+ */
 export function daysGoalMet(state: GameState): number {
+  if (Array.isArray(state.goalMetDays)) {
+    return state.goalMetDays.length;
+  }
   const per = new Map<string, number>();
   for (const e of Object.values(state.awards)) per.set(e.day, (per.get(e.day) ?? 0) + e.xp);
   let n = 0;
@@ -125,30 +177,58 @@ export function recordAchievements(state: GameState, ids: string[], today: strin
   return { ...state, achievements };
 }
 
-const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 /** Validates untrusted data (storage or an imported backup). */
 export function sanitizeGame(raw: unknown): GameState {
-  if (!raw || typeof raw !== 'object') return EMPTY_GAME;
+  if (!raw || typeof raw !== 'object') {
+    return { ...EMPTY_GAME, awards: {}, goalMetDays: [], achievements: {} };
+  }
   const r = raw as Partial<GameState>;
   const awards: Record<string, AwardEntry> = {};
   if (r.awards && typeof r.awards === 'object') {
+    let count = 0;
     for (const [k, v] of Object.entries(r.awards)) {
+      if (count >= MAX_AWARDS) break;
+      if (FORBIDDEN_KEYS.has(k) || k.length === 0 || k.length > 80) continue;
       const e = v as Partial<AwardEntry>;
-      if (k.length <= 80 && typeof e?.xp === 'number' && e.xp > 0 && e.xp <= 100 && typeof e.day === 'string' && DAY_RE.test(e.day)) {
+      if (
+        typeof e?.xp === 'number' &&
+        Number.isInteger(e.xp) &&
+        e.xp > 0 &&
+        e.xp <= 100 &&
+        typeof e.day === 'string' &&
+        isValidCalendarDay(e.day)
+      ) {
         awards[k] = { xp: e.xp, day: e.day };
+        count++;
       }
     }
   }
+
   const goal = (DAILY_GOAL_OPTIONS as readonly number[]).includes(r.goal as number) ? (r.goal as DailyGoal) : 40;
+
+  let goalMetDays: string[];
+  if (Array.isArray(r.goalMetDays)) {
+    goalMetDays = Array.from(
+      new Set(r.goalMetDays.filter((d): d is string => typeof d === 'string' && isValidCalendarDay(d)))
+    ).sort();
+  } else {
+    // Migrate v1 data: compute once against the persisted goal.
+    const per = new Map<string, number>();
+    for (const e of Object.values(awards)) per.set(e.day, (per.get(e.day) ?? 0) + e.xp);
+    goalMetDays = Array.from(per.entries())
+      .filter(([, xp]) => xp >= goal)
+      .map(([day]) => day)
+      .sort();
+  }
+
   const achievements: Record<string, string> = {};
   if (r.achievements && typeof r.achievements === 'object') {
     const known = new Set(ACHIEVEMENTS.map((a) => a.id));
     for (const [k, v] of Object.entries(r.achievements)) {
-      if (known.has(k) && typeof v === 'string' && DAY_RE.test(v)) achievements[k] = v;
+      if (known.has(k) && typeof v === 'string' && isValidCalendarDay(v)) achievements[k] = v;
     }
   }
-  return { awards, goal, achievements };
+  return { schemaVersion: GAME_SCHEMA_VERSION, awards, goal, goalMetDays, achievements };
 }
 
 // ── Shared store ──────────────────────────────────────────────────────────────
@@ -156,23 +236,35 @@ export function sanitizeGame(raw: unknown): GameState {
 const STORAGE_KEY = 'bibifold_game_v1';
 let current: GameState | null = null;
 const listeners = new Set<() => void>();
+let storageListenerBound = false;
 
 function load(): GameState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    return raw ? sanitizeGame(JSON.parse(raw)) : EMPTY_GAME;
+    return raw ? sanitizeGame(JSON.parse(raw)) : { ...EMPTY_GAME, awards: {}, goalMetDays: [], achievements: {} };
   } catch {
-    return EMPTY_GAME;
+    return { ...EMPTY_GAME, awards: {}, goalMetDays: [], achievements: {} };
   }
 }
 
+function bindStorageSync(): void {
+  if (storageListenerBound || typeof window === 'undefined') return;
+  storageListenerBound = true;
+  window.addEventListener('storage', (e) => {
+    if (e.key !== STORAGE_KEY) return;
+    current = load();
+    listeners.forEach((l) => l());
+  });
+}
+
 function getGame(): GameState {
+  bindStorageSync();
   if (current === null) current = typeof window === 'undefined' ? EMPTY_GAME : load();
   return current;
 }
 
-function setGame(next: GameState): void {
-  if (next === getGame()) return;
+function setGame(next: GameState, forcePersist = false): void {
+  if (!forcePersist && next === getGame()) return;
   current = next;
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
@@ -187,10 +279,11 @@ export function getGameSnapshot(): GameState {
 }
 
 export function replaceGame(next: GameState): void {
-  setGame(sanitizeGame(next));
+  setGame(sanitizeGame(next), true);
 }
 
 function subscribe(l: () => void): () => void {
+  bindStorageSync();
   listeners.add(l);
   return () => listeners.delete(l);
 }
@@ -221,7 +314,7 @@ export function useGameProgress() {
     total,
     todayXp: xpOnDay(state, today()),
     level: levelFor(total),
-    has: (key: string) => Boolean(state.awards[key]),
+    has: (key: string) => Object.prototype.hasOwnProperty.call(state.awards, key),
     award,
     setGoal,
     syncAchievements,

@@ -345,7 +345,7 @@ export function M9Visual({ theme }: ModuleVisualProps) {
           }
           caption="Compara el número exacto de operaciones para n: observa cómo 2ⁿ domina de golpe a cualquier polinomio."
         >
-          <svg viewBox="0 0 540 164" className="w-full h-auto max-h-[210px]" role="img" aria-label="Comparación Big-O dibujada a mano">
+          <svg viewBox="0 0 540 202" className="w-full h-auto max-h-[240px]" role="img" aria-label="Comparación Big-O dibujada a mano">
             {bigOCurves.map((c, idx) => {
               const val = c.fn(nBigO);
               const maxVal = Math.pow(2, nBigO);
@@ -457,7 +457,16 @@ export function M10Visual({ theme }: ModuleVisualProps) {
         <VisualStageCard
           controls={
             <>
-              <ParamSlider label="Módulo n" value={modM} min={4} max={12} onChange={setModM} />
+              <ParamSlider
+                label="Módulo n"
+                value={modM}
+                min={4}
+                max={12}
+                onChange={(nextM) => {
+                  setModM(nextM);
+                  setMultA((a) => Math.min(a, nextM - 1));
+                }}
+              />
               <ParamSlider label="Salto a" value={multA} min={1} max={modM - 1} onChange={setMultA} />
             </>
           }

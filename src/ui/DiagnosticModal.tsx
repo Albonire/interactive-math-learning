@@ -1,5 +1,6 @@
 import { createSessionSalt, shuffledOptionOrder } from '../core/optionShuffle';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useFocusTrap } from './FocusTrap';
 import {
   DIAGNOSTIC_QUESTIONS,
   FAST_TRACK_THRESHOLD_PERCENT,
@@ -111,16 +112,13 @@ export function DiagnosticModal({
   // Shuffle display order per question (answers stay stored by original index), so the
   // correct option cannot be inferred from its position. A new salt per run of the test.
   const [salt, setSalt] = useState(createSessionSalt);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
-  // Escape closes the dialog, like the curriculum map.
+  useFocusTrap(dialogRef, open, onClose);
+
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+    setReport(existingReport);
+  }, [existingReport]);
 
   if (!open) return null;
 
@@ -144,13 +142,20 @@ export function DiagnosticModal({
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Fase 0: Diagnóstico de vacíos"
       data-testid="diagnostic-modal"
       className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 bg-black/50"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="sketch-modal notebook-paper-bg w-full max-w-[780px] max-h-[92dvh] flex flex-col overflow-hidden">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Fase 0: Diagnóstico de vacíos"
+        className="sketch-modal notebook-paper-bg w-full max-w-[780px] max-h-[92dvh] flex flex-col overflow-hidden"
+      >
         {/* Header */}
         <div className="px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 shrink-0">
           <div>

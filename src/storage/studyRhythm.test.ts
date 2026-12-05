@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EMPTY_RHYTHM,
+  STUDY_RHYTHM_SCHEMA_VERSION,
   addDays,
   applyReviewResult,
   currentStreak,
@@ -51,7 +52,11 @@ test('due reviews are listed most overdue first, and old seals get scheduled', (
 
 test('backups carry the study rhythm and import it sanitized', async () => {
   const { exportProgressJson, parseImportedProgressJson, createDefaultPersistedData } = await import('./localTelemetry');
-  const rhythm = { activeDays: ['2026-11-26', '2026-11-27'], reviews: { M3: { stage: 2, due: '2026-12-04' } } };
+  const rhythm = {
+    schemaVersion: STUDY_RHYTHM_SCHEMA_VERSION,
+    activeDays: ['2026-11-26', '2026-11-27'],
+    reviews: { M3: { stage: 2, due: '2026-12-04' } },
+  };
   const json = exportProgressJson(createDefaultPersistedData(), ['a'], rhythm);
   const back = parseImportedProgressJson(json);
   assert.ok(back.ok);
@@ -70,5 +75,11 @@ test('backups carry the study rhythm and import it sanitized', async () => {
   };
   const bad = parseImportedProgressJson(JSON.stringify(legacy));
   assert.ok(bad.ok);
-  if (bad.ok) assert.deepEqual(bad.studyRhythm, { activeDays: ['2026-11-27'], reviews: { M5: { stage: 1, due: '2026-12-01' } } });
+  if (bad.ok) {
+    assert.deepEqual(bad.studyRhythm, {
+      schemaVersion: STUDY_RHYTHM_SCHEMA_VERSION,
+      activeDays: ['2026-11-27'],
+      reviews: { M5: { stage: 1, due: '2026-12-01' } },
+    });
+  }
 });

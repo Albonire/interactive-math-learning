@@ -60,10 +60,10 @@ export const CODELAB_SPECS: Record<SceneId, CodeLabSpec> = {
       },
     ],
     memoryCells: [
-      { label: 'v1 [f32;3]', rustDetail: 'Stack · 12 B contiguos', javaDetail: 'Heap float[3] · 28 B con cabecera', bytes: 12, crayon: 'cobalt' },
-      { label: 'v2 [f32;3]', rustDetail: 'Stack · 12 B contiguos', javaDetail: 'Heap float[3] · 28 B con cabecera', bytes: 12, crayon: 'vermilion' },
-      { label: 'v3 [f32;3]', rustDetail: 'Stack · 12 B contiguos', javaDetail: 'Heap float[3] · 28 B con cabecera', bytes: 12, crayon: 'ochre' },
-      { label: 'vol (f32)', rustDetail: 'Registro xmm0 · 4 B', javaDetail: 'Slot primitivo stack · 4 B', bytes: 4, crayon: 'sage' },
+      { label: 'v1 [f32;3]', javaLabel: 'float[3] v1', rustDetail: 'Stack · 12 B contiguos', javaDetail: 'Heap float[3] · 28 B con cabecera', bytes: 12, crayon: 'cobalt' },
+      { label: 'v2 [f32;3]', javaLabel: 'float[3] v2', rustDetail: 'Stack · 12 B contiguos', javaDetail: 'Heap float[3] · 28 B con cabecera', bytes: 12, crayon: 'vermilion' },
+      { label: 'v3 [f32;3]', javaLabel: 'float[3] v3', rustDetail: 'Stack · 12 B contiguos', javaDetail: 'Heap float[3] · 28 B con cabecera', bytes: 12, crayon: 'ochre' },
+      { label: 'vol (f32)', javaLabel: 'float vol', rustDetail: 'Registro xmm0 · 4 B', javaDetail: 'Slot primitivo stack · 4 B', bytes: 4, crayon: 'sage' },
     ],
     hint: 'Primero calcula v2 × v3, luego proyecta con dot3(v1, cross), toma el valor absoluto y por último comprueba el umbral de colapso.',
   },
@@ -97,6 +97,7 @@ export const CODELAB_SPECS: Record<SceneId, CodeLabSpec> = {
       },
     ],
     correctOrder: ['svd-b1', 'svd-b2', 'svd-b3', 'svd-b4'],
+    alternativeOrders: [['svd-b1', 'svd-b2', 'svd-b4', 'svd-b3']],
     slots: [
       {
         id: 'det2',
@@ -110,8 +111,8 @@ export const CODELAB_SPECS: Record<SceneId, CodeLabSpec> = {
       },
     ],
     memoryCells: [
-      { label: 'Mat3 [f32;9]', rustDetail: '#[repr(C)] · 36 B contiguos', javaDetail: 'float[9] plano · 52 B total', bytes: 36, crayon: 'cobalt' },
-      { label: 'σ [f32;3]', rustDetail: 'Stack · 12 B valores singulares', javaDetail: 'float[3] · 28 B total', bytes: 12, crayon: 'ochre' },
+      { label: 'Mat3 [f32;9]', javaLabel: 'float[9] Mat3', rustDetail: '#[repr(C)] · 36 B contiguos', javaDetail: 'float[9] plano · 52 B total', bytes: 36, crayon: 'cobalt' },
+      { label: 'σ [f32;3]', javaLabel: 'float[3] σ', rustDetail: 'Stack · 12 B valores singulares', javaDetail: 'float[3] · 28 B total', bytes: 12, crayon: 'ochre' },
       { label: 'det / flags', rustDetail: 'Registros CPU · 6 B', javaDetail: 'Primitivos locales · 6 B', bytes: 6, crayon: 'vermilion' },
     ],
     hint: 'Calcula primero el menor 2×2 (a11*a22 - a12*a21), multiplica por a33, verifica si es singular y finalmente detecta si det < 0.',
@@ -136,7 +137,7 @@ export const CODELAB_SPECS: Record<SceneId, CodeLabSpec> = {
       {
         id: 'eig-b3',
         rustCode: 'let (nx, ny) = {{slot:norm_step}};',
-        javaCode: 'double nx = {{slot:norm_step}}; // idem ny',
+        javaCode: 'double[] n = {{slot:norm_step}}; double nx = n[0], ny = n[1];',
         slotId: 'norm_step',
       },
       {
@@ -152,15 +153,15 @@ export const CODELAB_SPECS: Record<SceneId, CodeLabSpec> = {
         prompt: 'Normaliza A·v para evitar desbordamiento numérico tras muchas iteraciones:',
         correctOptionId: 'divide',
         options: [
-          { id: 'divide', rustCode: '(av_x / norm, av_y / norm)', javaCode: 'avX / norm', label: 'Dividir entre norm' },
-          { id: 'multiply', rustCode: '(av_x * norm, av_y * norm)', javaCode: 'avX * norm', label: 'Multiplicar por norm' },
-          { id: 'raw', rustCode: '(av_x, av_y)', javaCode: 'avX', label: 'Dejar sin normalizar' },
+          { id: 'divide', rustCode: '(av_x / norm, av_y / norm)', javaCode: 'new double[]{ avX / norm, avY / norm }', label: 'Dividir entre norm' },
+          { id: 'multiply', rustCode: '(av_x * norm, av_y * norm)', javaCode: 'new double[]{ avX * norm, avY * norm }', label: 'Multiplicar por norm' },
+          { id: 'raw', rustCode: '(av_x, av_y)', javaCode: 'new double[]{ avX, avY }', label: 'Dejar sin normalizar' },
         ],
       },
     ],
     memoryCells: [
-      { label: 'A [[f64;2];2]', rustDetail: 'Stack · 32 B alineados', javaDetail: 'double[4] plano · 48 B', bytes: 32, crayon: 'cobalt' },
-      { label: 'v [f64;2]', rustDetail: 'Registros xmm · 16 B', javaDetail: '2 doubles locales · 16 B', bytes: 16, crayon: 'ochre' },
+      { label: 'A [[f64;2];2]', javaLabel: 'double[4] A', rustDetail: 'Stack · 32 B alineados', javaDetail: 'double[4] plano · 48 B', bytes: 32, crayon: 'cobalt' },
+      { label: 'v [f64;2]', javaLabel: 'double[2] v', rustDetail: 'Registros xmm · 16 B', javaDetail: '2 doubles locales · 16 B', bytes: 16, crayon: 'ochre' },
       { label: 'λ (Rayleigh)', rustDetail: 'Registro f64 · 8 B', javaDetail: 'double local · 8 B', bytes: 8, crayon: 'sage' },
     ],
     hint: 'Aplica A·v, calcula su norma segura, divide por la norma para mantener ||v||=1 y evalúa el cociente de Rayleigh vᵀAv.',
@@ -202,15 +203,15 @@ export const CODELAB_SPECS: Record<SceneId, CodeLabSpec> = {
         correctOptionId: 'tanh',
         options: [
           { id: 'tanh', rustCode: 'pre.tanh()', javaCode: '(float) Math.tanh(pre)', label: 'tanh(pre)' },
-          { id: 'zero', rustCode: '0.0', javaCode: '0.0f', label: '0.0 (colapsa la altura)' },
+          { id: 'zero', rustCode: '0.0', javaCode: '0.0f', label: '0.0' },
           { id: 'linear', rustCode: 'pre * 0.0 + 1.0', javaCode: '1.0f', label: 'Constante 1.0' },
         ],
       },
     ],
     memoryCells: [
-      { label: 'points [f32;3]×96', rustDetail: 'Vec<[f32;3]> · 1,152 B', javaDetail: 'float[288] SoA/AoS · 1,168 B', bytes: 1152, crayon: 'plum' },
-      { label: 'W, b, γ', rustDetail: '3 × f32 en registros · 12 B', javaDetail: '3 floats primitivos · 12 B', bytes: 12, crayon: 'cobalt' },
-      { label: 'plane_y', rustDetail: 'Umbral escalar · 4 B', javaDetail: 'float local · 4 B', bytes: 4, crayon: 'sage' },
+      { label: 'points [f32;3]×96', javaLabel: 'float[288] points', rustDetail: 'Vec<[f32;3]> · 1,152 B', javaDetail: 'float[288] SoA/AoS · 1,168 B', bytes: 1152, crayon: 'plum' },
+      { label: 'W, b, γ', javaLabel: 'float W, b, γ', rustDetail: '3 × f32 en registros · 12 B', javaDetail: '3 floats primitivos · 12 B', bytes: 12, crayon: 'cobalt' },
+      { label: 'plane_y', javaLabel: 'float planeY', rustDetail: 'Umbral escalar · 4 B', javaDetail: 'float local · 4 B', bytes: 4, crayon: 'sage' },
     ],
     hint: 'Evalúa primero la distancia radial r², proyecta weight*r² + bias, aplica tanh(pre) escalado por fold y clasifica contra plane_y.',
   },
@@ -224,7 +225,7 @@ export const CODELAB_SPECS: Record<SceneId, CodeLabSpec> = {
       {
         id: 'par-b1',
         rustCode: 'let (nx, ny, nz) = {{slot:normal_vec}};',
-        javaCode: 'double nx = {{slot:normal_vec}}; // (-fx, 1, -fy)',
+        javaCode: 'double[] n = {{slot:normal_vec}}; double nx = n[0], ny = n[1], nz = n[2];',
         slotId: 'normal_vec',
       },
       {
@@ -250,15 +251,15 @@ export const CODELAB_SPECS: Record<SceneId, CodeLabSpec> = {
         prompt: 'Vector normal perpendicular a las tangentes (1, fx, 0) y (0, fy, 1):',
         correctOptionId: 'neg_grad',
         options: [
-          { id: 'neg_grad', rustCode: '(-fx, 1.0, -fy)', javaCode: '-fx', label: '(-fx, 1.0, -fy)' },
-          { id: 'pos_grad', rustCode: '(fx, 0.0, fy)', javaCode: 'fx', label: '(fx, 0.0, fy) [horizontal]' },
-          { id: 'flat', rustCode: '(0.0, 1.0, 0.0)', javaCode: '0.0', label: '(0, 1, 0) [ignora pendiente]' },
+          { id: 'neg_grad', rustCode: '(-fx, 1.0, -fy)', javaCode: 'new double[]{ -fx, 1.0, -fy }', label: '(-fx, 1.0, -fy)' },
+          { id: 'pos_grad', rustCode: '(fx, 0.0, fy)', javaCode: 'new double[]{ fx, 0.0, fy }', label: '(fx, 0.0, fy)' },
+          { id: 'flat', rustCode: '(0.0, 1.0, 0.0)', javaCode: 'new double[]{ 0.0, 1.0, 0.0 }', label: '(0, 1, 0)' },
         ],
       },
     ],
     memoryCells: [
-      { label: 'PartialJet (z,fx,fy)', rustDetail: 'Tuple (f64, f64, f64) · 24 B', javaDetail: 'record PartialJet · 40 B', bytes: 24, crayon: 'vermilion' },
-      { label: 'unit_n [f64;3]', rustDetail: 'Stack · 24 B', javaDetail: 'double[3] · 40 B', bytes: 24, crayon: 'sage' },
+      { label: 'PartialJet (z,fx,fy)', javaLabel: 'record PartialJet', rustDetail: 'Tuple (f64, f64, f64) · 24 B', javaDetail: 'record PartialJet · 40 B', bytes: 24, crayon: 'vermilion' },
+      { label: 'unit_n [f64;3]', javaLabel: 'double[3] unitN', rustDetail: 'Stack · 24 B', javaDetail: 'double[3] · 40 B', bytes: 24, crayon: 'sage' },
     ],
     hint: 'La normal ascendente de z = f(x, y) apunta en (-fx, 1, -fy); normalízala dividiendo entre su longitud antes de usarla.',
   },
@@ -292,6 +293,7 @@ export const CODELAB_SPECS: Record<SceneId, CodeLabSpec> = {
       },
     ],
     correctOrder: ['ad-b1', 'ad-b2', 'ad-b3', 'ad-b4'],
+    alternativeOrders: [['ad-b1', 'ad-b2', 'ad-b4', 'ad-b3']],
     slots: [
       {
         id: 'chain_x',
@@ -299,14 +301,14 @@ export const CODELAB_SPECS: Record<SceneId, CodeLabSpec> = {
         correctOptionId: 'both_branches',
         options: [
           { id: 'both_branches', rustCode: 'y + w * (w * x).cos()', javaCode: 'y + w * Math.cos(w * x)', label: 'y + w * cos(w*x)' },
-          { id: 'only_sin', rustCode: 'w * (w * x).cos()', javaCode: 'w * Math.cos(w * x)', label: 'w * cos(w*x) [falta rama x·y]' },
-          { id: 'no_chain', rustCode: 'y + (w * x).cos()', javaCode: 'y + Math.cos(w * x)', label: 'y + cos(w*x) [falta factor w]' },
+          { id: 'only_sin', rustCode: 'w * (w * x).cos()', javaCode: 'w * Math.cos(w * x)', label: 'w * cos(w*x)' },
+          { id: 'no_chain', rustCode: 'y + (w * x).cos()', javaCode: 'y + Math.cos(w * x)', label: 'y + cos(w*x)' },
         ],
       },
     ],
     memoryCells: [
-      { label: 'TapeNode[] (8 nodos)', rustDetail: 'Vec<TapeNode> arena · 192 B', javaDetail: 'double[] val + grad · 160 B', bytes: 192, crayon: 'sage' },
-      { label: 'grad_x, grad_y', rustDetail: 'Registros f64 · 16 B', javaDetail: '2 doubles locales · 16 B', bytes: 16, crayon: 'vermilion' },
+      { label: 'TapeNode[] (8 nodos)', javaLabel: 'double[] val + grad', rustDetail: 'Vec<TapeNode> arena · 192 B', javaDetail: 'double[] val + grad · 160 B', bytes: 192, crayon: 'sage' },
+      { label: 'grad_x, grad_y', javaLabel: 'double gradX, gradY', rustDetail: 'Registros f64 · 16 B', javaDetail: '2 doubles locales · 16 B', bytes: 16, crayon: 'vermilion' },
     ],
     hint: 'Evalúa primero las activaciones forward, inicializa grad_out = 1.0 y suma las derivadas locales de ambas ramas que salen de x.',
   },
@@ -340,6 +342,7 @@ export const CODELAB_SPECS: Record<SceneId, CodeLabSpec> = {
       },
     ],
     correctOrder: ['opt-b1', 'opt-b2', 'opt-b3', 'opt-b4'],
+    alternativeOrders: [['opt-b2', 'opt-b1', 'opt-b3', 'opt-b4']],
     slots: [
       {
         id: 'adam_ratio',
@@ -347,15 +350,15 @@ export const CODELAB_SPECS: Record<SceneId, CodeLabSpec> = {
         correctOptionId: 'safe_sqrt',
         options: [
           { id: 'safe_sqrt', rustCode: 'm / (v.sqrt() + 1e-8)', javaCode: 'm / ((float) Math.sqrt(v) + 1e-8f)', label: 'm / (sqrt(v) + 1e-8)' },
-          { id: 'no_eps', rustCode: 'm / v.sqrt()', javaCode: 'm / (float) Math.sqrt(v)', label: 'm / sqrt(v) [NaN si g=0]' },
-          { id: 'wrong_sign', rustCode: '-m / (v.sqrt() + 1e-8)', javaCode: '-m / ((float) Math.sqrt(v) + 1e-8f)', label: '-m / (sqrt(v)+1e-8) [asciende]' },
+          { id: 'no_eps', rustCode: 'm / v.sqrt()', javaCode: 'm / (float) Math.sqrt(v)', label: 'm / sqrt(v)' },
+          { id: 'wrong_sign', rustCode: '-m / (v.sqrt() + 1e-8)', javaCode: '-m / ((float) Math.sqrt(v) + 1e-8f)', label: '-m / (sqrt(v) + 1e-8)' },
         ],
       },
     ],
     memoryCells: [
-      { label: 'theta [f32;P]', rustDetail: 'Buffer de pesos · 4P B', javaDetail: 'float[] theta · 4P B', bytes: 4, crayon: 'cobalt' },
-      { label: 'm [f32;P]', rustDetail: '1.er momento · 4P B', javaDetail: 'float[] m · 4P B', bytes: 4, crayon: 'ochre' },
-      { label: 'v [f32;P]', rustDetail: '2.º momento · 4P B', javaDetail: 'float[] v · 4P B', bytes: 4, crayon: 'sage' },
+      { label: 'theta [f32;P]', javaLabel: 'float[P] theta', rustDetail: 'Buffer de pesos · 4P B', javaDetail: 'float[] theta · 4P B', bytes: 4, crayon: 'cobalt' },
+      { label: 'm [f32;P]', javaLabel: 'float[P] m', rustDetail: '1.er momento · 4P B', javaDetail: 'float[] m · 4P B', bytes: 4, crayon: 'ochre' },
+      { label: 'v [f32;P]', javaLabel: 'float[P] v', rustDetail: '2.º momento · 4P B', javaDetail: 'float[] v · 4P B', bytes: 4, crayon: 'sage' },
     ],
     hint: 'Actualiza m y v antes de calcular el paso adaptativo m / (sqrt(v) + 1e-8), y luego resta step a theta.',
   },
@@ -396,14 +399,14 @@ export const CODELAB_SPECS: Record<SceneId, CodeLabSpec> = {
         correctOptionId: 'square',
         options: [
           { id: 'square', rustCode: 'err * err', javaCode: 'err * err', label: 'err * err' },
-          { id: 'raw_err', rustCode: 'err', javaCode: 'err', label: 'err (errores + y - se cancelan)' },
-          { id: 'cube', rustCode: 'err * err * err', javaCode: 'err * err * err', label: 'err³ (puede ser negativo)' },
+          { id: 'raw_err', rustCode: 'err', javaCode: 'err', label: 'err' },
+          { id: 'cube', rustCode: 'err * err * err', javaCode: 'err * err * err', label: 'err³' },
         ],
       },
     ],
     memoryCells: [
-      { label: 'grid [f32;625]', rustDetail: 'Box<[f32;625]> move · 2.5 KB', javaDetail: 'float[625] plano · 2.5 KB', bytes: 2500, crayon: 'sage' },
-      { label: 'DNA [f32;5]', rustDetail: '5 pesos en Stack · 20 B', javaDetail: 'float[5] · 36 B', bytes: 20, crayon: 'cobalt' },
+      { label: 'grid [f32;625]', javaLabel: 'float[625] grid', rustDetail: 'Box<[f32;625]> move · 2.5 KB', javaDetail: 'float[625] plano · 2.5 KB', bytes: 2500, crayon: 'sage' },
+      { label: 'DNA [f32;5]', javaLabel: 'float[5] dna', rustDetail: '5 pesos en Stack · 20 B', javaDetail: 'float[5] · 36 B', bytes: 20, crayon: 'cobalt' },
     ],
     hint: 'Inicializa el acumulador en 0, calcula err = pred - target, suma err * err y divide al final entre n.',
   },
@@ -773,7 +776,8 @@ export function evaluateCodeLabSubmission(
 ): CodeLabEvaluationResult {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const spec = CODELAB_SPECS[sceneId];
-  const orderCorrect = arraysEqual(submittedOrder, spec.correctOrder);
+  const validOrders = [spec.correctOrder, ...(spec.alternativeOrders ?? [])];
+  const orderCorrect = validOrders.some((ord) => arraysEqual(submittedOrder, ord));
   const slotsCorrect = spec.slots.every(
     (slot) => slotChoices[slot.id] === slot.correctOptionId
   );
@@ -794,6 +798,7 @@ export function evaluateCodeLabSubmission(
 
   return {
     passedAll,
+    passed: passedAll,
     orderCorrect,
     slotsCorrect,
     tests,

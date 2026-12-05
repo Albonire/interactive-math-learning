@@ -13,13 +13,27 @@ function notifyKatexFontListeners(): void {
   for (const fn of katexFontListeners) fn();
 }
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function ensureKatexFontsPrimed(): void {
   if (katexFontsPrimed || typeof document === 'undefined' || !document.fonts) return;
   katexFontsPrimed = true;
 
+  // Include bold and italic weights so \mathbf{v}, \mathbf{x}, \mathbf{y}, \mathbf{0}
+  // never render invisible on first paint before the user interacts.
   const fontQueries = [
     '400 1em KaTeX_Main',
+    '700 1em KaTeX_Main',
+    'italic 1em KaTeX_Main',
     'italic 1em KaTeX_Math',
+    '700 italic 1em KaTeX_Math',
     '400 1em KaTeX_Size1',
     '400 1em KaTeX_Size2',
     '400 1em KaTeX_AMS',
@@ -30,10 +44,6 @@ function ensureKatexFontsPrimed(): void {
   });
 
   document.fonts.ready.then(() => {
-    notifyKatexFontListeners();
-  });
-
-  document.fonts.addEventListener?.('loadingdone', () => {
     notifyKatexFontListeners();
   });
 }
@@ -49,14 +59,15 @@ export function KatexInline({
   latex: string;
   className?: string;
 }) {
-  const [fontRev, setFontRev] = useState(() => (katexFontsReady ? 1 : 0));
+  const [fontsReady, setFontsReady] = useState(() => katexFontsReady);
 
   useEffect(() => {
     ensureKatexFontsPrimed();
     if (katexFontsReady) {
-      setFontRev((r) => (r === 0 ? 1 : r));
+      setFontsReady(true);
+      return;
     }
-    const onFonts = () => setFontRev((r) => r + 1);
+    const onFonts = () => setFontsReady(true);
     katexFontListeners.add(onFonts);
     return () => {
       katexFontListeners.delete(onFonts);
@@ -72,14 +83,13 @@ export function KatexInline({
         output: 'html',
       });
     } catch {
-      return latex;
+      return escapeHtml(latex);
     }
   }, [latex]);
 
   return (
     <span
-      key={fontRev > 0 ? 'katex-ready' : 'katex-init'}
-      data-katex-ready={fontRev > 0 ? 'true' : 'false'}
+      data-katex-ready={fontsReady ? 'true' : 'false'}
       className={`katex-crayon-inline ${className}`.trim()}
       dangerouslySetInnerHTML={{ __html: html }}
     />
@@ -119,7 +129,7 @@ export function ScrubToken({
   };
 
   const handlePointerDown = (e: PointerEvent<HTMLButtonElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
+    e.currentTarget.setPointerCapture?.(e.pointerId);
     dragRef.current = { startX: e.clientX, startVal: value };
     onFocusToken(param);
   };
@@ -137,7 +147,9 @@ export function ScrubToken({
 
   const handlePointerUp = (e: PointerEvent<HTMLButtonElement>) => {
     if (dragRef.current) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
       dragRef.current = null;
       onFocusToken(null);
     }
@@ -175,7 +187,7 @@ export function ScrubToken({
       onFocus={() => onFocusToken(param)}
       onBlur={() => onFocusToken(null)}
       onKeyDown={handleKeyDown}
-      className={`group relative inline-flex flex-col items-center px-2 py-0.5 cursor-ew-resize select-none transition-opacity duration-150 whitespace-nowrap shrink-0 ${
+      className={`group relative inline-flex flex-col items-center px-2 py-0.5 cursor-ew-resize select-none touch-none transition-opacity duration-150 whitespace-nowrap shrink-0 ${
         dimmed ? 'opacity-30' : 'opacity-100'
       }`}
     >

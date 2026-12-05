@@ -1,5 +1,6 @@
 import { StudyTrail } from './StudyTrail';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useFocusTrap } from './FocusTrap';
 import rough from 'roughjs';
 import {
   METHODOLOGY_NOTES,
@@ -234,6 +235,16 @@ export function CurriculumMapModal({
   const [confirmReset, setConfirmReset] = useState(false);
   const [importFeedback, setImportFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useFocusTrap(dialogRef, open, onClose);
+
+  useEffect(() => {
+    if (!open) {
+      setConfirmReset(false);
+      setImportFeedback(null);
+    }
+  }, [open]);
 
   if (!open) return null;
 
@@ -263,13 +274,20 @@ export function CurriculumMapModal({
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Plan de estudio visual (7 Fases, 32 Módulos)"
       data-testid="curriculum-map-modal"
       className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 bg-black/50"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="sketch-modal notebook-paper-bg w-full max-w-[1040px] max-h-[92dvh] flex flex-col overflow-hidden">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Plan de estudio visual (7 Fases, 32 Módulos)"
+        className="sketch-modal notebook-paper-bg w-full max-w-[1040px] max-h-[92dvh] flex flex-col overflow-hidden"
+      >
         {/* Header */}
         <div className="px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 shrink-0">
           <div>

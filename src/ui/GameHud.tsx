@@ -1,7 +1,6 @@
 /**
  * Cartographer's notebook HUD: today's trazos against the daily goal (a hand-drawn ring), the
- * current level, and a panel with the level path, goal choice and achievement stamps.
- * Plus GameToasts: short crayon notes when trazos, the daily goal or an achievement are earned.
+ * current level, and a scrollable accessible panel with achievements + clean toast timers.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getCrayonHex } from '../core/palette';
@@ -14,6 +13,7 @@ import {
   type GameState,
 } from '../storage/gameProgress';
 import { handifySvgTree } from '../visuals/handDrawnSvg';
+import { useFocusTrap } from './FocusTrap';
 import { CrayonProgressStroke } from './RoughElements';
 
 /** "2026-11-28" → "28 nov" (local calendar day, no time-zone shift). */
@@ -63,17 +63,18 @@ function GoalRing({ theme, fraction, size = 30 }: { theme: ThemeMode; fraction: 
 export function GameHud({ theme, state, total, todayXp, level, onSetGoal, onShowGuide }: HudProps) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+
+  const close = useCallback(() => setOpen(false), []);
+  useFocusTrap(panelRef, open, close);
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
     const onDown = (e: PointerEvent) => {
       if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
     };
-    window.addEventListener('keydown', onKey);
     window.addEventListener('pointerdown', onDown);
     return () => {
-      window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerdown', onDown);
     };
   }, [open]);
@@ -100,10 +101,12 @@ export function GameHud({ theme, state, total, todayXp, level, onSetGoal, onShow
 
       {open && (
         <div
+          ref={panelRef}
+          tabIndex={-1}
           role="dialog"
           aria-label="Cuaderno de logros"
           data-testid="game-panel"
-          className="margin-note-slip absolute right-0 top-[calc(100%+8px)] z-50 w-[min(92vw,360px)] p-4 space-y-3.5"
+          className="margin-note-slip absolute right-0 top-[calc(100%+8px)] z-50 w-[min(92vw,360px)] max-h-[75dvh] overflow-y-auto notebook-scroll p-4 space-y-3.5"
           style={{ backgroundColor: theme === 'paper' ? 'rgba(253,250,241,0.98)' : 'rgba(20,25,34,0.98)' }}
         >
           <div>
@@ -138,7 +141,7 @@ export function GameHud({ theme, state, total, todayXp, level, onSetGoal, onShow
               ))}
             </div>
             <p className="mt-1 font-hand text-[12.5px] text-[var(--text-muted)]">
-              Un reto resuelto da 10, ejecutar el código 10, sellar un módulo 30, un repaso recordado 20.
+              Un reto resuelto da 10, ejecutar el código 10, un reto 3D da 20, sellar un módulo 30, un repaso 20.
             </p>
           </div>
 
@@ -196,12 +199,26 @@ export interface GameToast {
 export function useGameToasts() {
   const [toasts, setToasts] = useState<GameToast[]>([]);
   const nextId = useRef(1);
+  const timersRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+      timers.clear();
+    };
+  }, []);
+
   const push = useCallback((t: Omit<GameToast, 'id'>) => {
     const id = nextId.current++;
-    // Keep at most three on screen; the oldest leaves first.
     setToasts((prev) => [...prev.slice(-2), { ...t, id }]);
-    window.setTimeout(() => setToasts((prev) => prev.filter((x) => x.id !== id)), t.tone === 'xp' ? 2400 : 4200);
+    const timerId = window.setTimeout(() => {
+      timersRef.current.delete(timerId);
+      setToasts((prev) => prev.filter((x) => x.id !== id));
+    }, t.tone === 'xp' ? 2400 : 4200);
+    timersRef.current.add(timerId);
   }, []);
+
   return { toasts, push };
 }
 

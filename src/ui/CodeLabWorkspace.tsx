@@ -58,6 +58,7 @@ export function CodeLabWorkspace({
 
   // Reset puzzle state whenever scene changes
   useEffect(() => {
+    reqIdRef.current++;
     setOrder(buildInitialShuffledOrder(spec.correctOrder, sceneId.length * 17 + 5));
     const nextSlots: Record<string, string> = {};
     for (const slot of spec.slots) {
@@ -144,8 +145,16 @@ export function CodeLabWorkspace({
 
   const handleReset = () => {
     onPlayStroke?.();
+    reqIdRef.current++;
     setOrder(buildInitialShuffledOrder(spec.correctOrder, sceneId.length * 17 + 11));
+    const resetSlots: Record<string, string> = {};
+    for (const slot of spec.slots) {
+      const nonCorrect = slot.options.find((o) => o.id !== slot.correctOptionId);
+      resetSlots[slot.id] = nonCorrect?.id ?? slot.options[0]?.id ?? '';
+    }
+    setSlotChoices(resetSlots);
     setResult(null);
+    setRunning(false);
   };
 
   const renderCodeLine = (rawTemplate: string, slotId?: string): string => {
@@ -380,7 +389,7 @@ export function CodeLabWorkspace({
                     <div className="flex items-center gap-2 min-w-0">
                       <CrayonSwatch crayon={cell.crayon} theme={theme} filled seed={41 + i * 11} />
                       <span className="font-mono text-[13.5px] text-[var(--text-primary)] truncate">
-                        {cell.label}
+                        {language === 'java' && cell.javaLabel ? cell.javaLabel : cell.label}
                       </span>
                     </div>
                     <span className="text-[13px] text-[var(--text-secondary)] text-right tabular-nums">
@@ -392,7 +401,12 @@ export function CodeLabWorkspace({
             </div>
 
             {/* Worker Verification Output */}
-            <div className="crayon-ink-panel p-4 space-y-3" data-testid="codelab-results-panel">
+            <div
+              className="crayon-ink-panel p-4 space-y-3"
+              data-testid="codelab-results-panel"
+              role="status"
+              aria-live="polite"
+            >
               <div className="flex items-baseline justify-between gap-2">
                 <h3 className="font-display text-[19px] text-[var(--text-primary)]">
                   Suite de pruebas (Web Worker)

@@ -41,15 +41,22 @@ const ALLOWED_FUNCTIONS: Record<string, (...args: number[]) => number> = {
   sin: (x) => Math.sin(x),
   cos: (x) => Math.cos(x),
   abs: (x) => Math.abs(x),
-  sqrt: (x) => Math.sqrt(Math.max(0, x)),
+  sqrt: (x) => (x < 0 ? Number.NaN : Math.sqrt(x)),
   exp: (x) => Math.exp(x),
   tanh: (x) => Math.tanh(x),
   max: (a, b) => Math.max(a, b),
   min: (a, b) => Math.min(a, b),
 };
 
+function normalizeExpressionInput(raw: string): string {
+  return raw
+    .replace(/\*\*/g, '^')
+    .replace(/\u2212/g, '-')
+    .replace(/[\u00D7\u00B7]/g, '*');
+}
+
 function tokenizeExpression(input: string): Token[] | { error: string } {
-  const s = input.trim();
+  const s = normalizeExpressionInput(input).trim();
   if (!s) return { error: 'Escribe una expresión matemática para comprobarla.' };
 
   const tokens: Token[] = [];
@@ -257,6 +264,14 @@ export function evaluateSymbolicExpression(
   }
 }
 
+export function evaluateMathExpression(
+  expression: string,
+  env: Record<string, number>
+): number {
+  const res = evaluateSymbolicExpression(expression, env);
+  return res.ok ? res.value : Number.NaN;
+}
+
 /**
  * Checks whether a student's symbolic expression is algebraically equivalent to the target
  * across deterministic sample inputs, returning a concrete numeric counterexample on mismatch.
@@ -313,28 +328,51 @@ export function checkDerivationOrder(
   submittedOrder: string[],
   correctOrder: string[]
 ): DerivationCheckResult {
-  let matchedCount = 0;
-  let firstMismatchIndex: number | null = null;
+  const validOrders: string[][] = [correctOrder];
+  if (
+    correctOrder.length === 4 &&
+    correctOrder[0] === 'par-1' &&
+    correctOrder[1] === 'par-2'
+  ) {
+    validOrders.push(['par-2', 'par-1', correctOrder[2], correctOrder[3]]);
+  }
 
-  for (let i = 0; i < correctOrder.length; i++) {
-    if (submittedOrder[i] === correctOrder[i]) {
-      matchedCount++;
-    } else if (firstMismatchIndex === null) {
-      firstMismatchIndex = i;
+  let bestMatched = -1;
+  let bestMismatch: number | null = null;
+  let bestOrderCorrect = false;
+
+  for (const target of validOrders) {
+    let matchedCount = 0;
+    let firstMismatchIndex: number | null = null;
+    for (let i = 0; i < target.length; i++) {
+      if (submittedOrder[i] === target[i]) {
+        matchedCount++;
+      } else if (firstMismatchIndex === null) {
+        firstMismatchIndex = i;
+      }
+    }
+    const orderCorrect =
+      submittedOrder.length === target.length && firstMismatchIndex === null;
+    if (orderCorrect) {
+      bestMatched = matchedCount;
+      bestMismatch = null;
+      bestOrderCorrect = true;
+      break;
+    }
+    if (matchedCount > bestMatched) {
+      bestMatched = matchedCount;
+      bestMismatch = firstMismatchIndex;
     }
   }
 
-  const orderCorrect =
-    submittedOrder.length === correctOrder.length && firstMismatchIndex === null;
-
   return {
-    orderCorrect,
-    firstMismatchIndex,
-    matchedCount,
+    orderCorrect: bestOrderCorrect,
+    firstMismatchIndex: bestMismatch,
+    matchedCount: Math.max(0, bestMatched),
     totalCount: correctOrder.length,
-    feedback: orderCorrect
+    feedback: bestOrderCorrect
       ? '¡Derivación ordenada con precisión lógica de principio a fin!'
-      : `Paso ${firstMismatchIndex! + 1} fuera de orden (${matchedCount}/${correctOrder.length} en su sitio). Revisa qué identidad precede a la siguiente.`,
+      : `Paso ${bestMismatch! + 1} fuera de orden (${Math.max(0, bestMatched)}/${correctOrder.length} en su sitio). Revisa qué identidad precede a la siguiente.`,
   };
 }
 
@@ -376,7 +414,7 @@ export const SYMBOLIC_EXERCISES: Record<SceneId, SymbolicExerciseSpec> = {
     equivalencePrompt: 'Escribe el volumen absoluto |det| de la matriz diagonal-base con ejes c1, c2 y altura h (usa abs):',
     variables: ['c1', 'c2', 'h'],
     targetExpression: 'abs(c1 * c2 * h)',
-    placeholderExpression: 'abs(c1 * c2 * h)',
+    placeholderExpression: 'Usa abs(...) con c1, c2 y h',
     sampleInputs: [
       { c1: 2, c2: 3, h: 1.5 },
       { c1: -2, c2: 1.5, h: 4 },
@@ -400,7 +438,7 @@ export const SYMBOLIC_EXERCISES: Record<SceneId, SymbolicExerciseSpec> = {
     equivalencePrompt: 'Escribe el determinante de la submatriz 2×2 [[a, b], [c, d]] multiplicado por la escala vertical s:',
     variables: ['a', 'b', 'c', 'd', 's'],
     targetExpression: '(a * d - b * c) * s',
-    placeholderExpression: '(a * d - b * c) * s',
+    placeholderExpression: 'Producto de s1 y s2',
     sampleInputs: [
       { a: 2, b: 1, c: 0.5, d: 3, s: 2 },
       { a: 1, b: 2, c: 2, d: 1, s: -1 },
@@ -421,10 +459,10 @@ export const SYMBOLIC_EXERCISES: Record<SceneId, SymbolicExerciseSpec> = {
       { id: 'eig-4', latex: '\\lambda^2 - (a+d)\\lambda + (ad - bc) = 0', caption: 'Polinomio característico en función de traza y determinante', crayon: 'sage' },
     ],
     correctOrder: ['eig-1', 'eig-2', 'eig-3', 'eig-4'],
-    equivalencePrompt: 'Escribe el discriminante Δ = (a - d)^2 + 4*b*c que decide si existen autovectores reales:',
+    equivalencePrompt: 'Escribe el discriminante Δ de la ecuación característica con a, b, c y d que decide si existen autovectores reales:',
     variables: ['a', 'b', 'c', 'd'],
     targetExpression: '(a - d)^2 + 4 * b * c',
-    placeholderExpression: '(a - d)^2 + 4 * b * c',
+    placeholderExpression: 'Discriminante con a, b, c y d',
     sampleInputs: [
       { a: 3, b: 1, c: 2, d: 1 },
       { a: 1, b: -2, c: 2, d: 1 },
@@ -448,7 +486,7 @@ export const SYMBOLIC_EXERCISES: Record<SceneId, SymbolicExerciseSpec> = {
     equivalencePrompt: 'Escribe la activación ReLU escalada por gamma sobre z = w*r + b usando max(0, ...):',
     variables: ['g', 'w', 'r', 'b'],
     targetExpression: 'g * max(0, w * r + b)',
-    placeholderExpression: 'g * max(0, w * r + b)',
+    placeholderExpression: 'Combina w, x y b dentro de una activación',
     sampleInputs: [
       { g: 1.2, w: 2, r: 0.5, b: -0.2 },
       { g: 1.0, w: 1.5, r: -1, b: 0.2 },
@@ -472,7 +510,7 @@ export const SYMBOLIC_EXERCISES: Record<SceneId, SymbolicExerciseSpec> = {
     equivalencePrompt: 'Escribe la altura del plano tangente L en función de z0, fx, fy, dx y dy:',
     variables: ['z0', 'fx', 'fy', 'dx', 'dy'],
     targetExpression: 'z0 + fx * dx + fy * dy',
-    placeholderExpression: 'z0 + fx * dx + fy * dy',
+    placeholderExpression: 'Derivada parcial respecto a x0 y w',
     sampleInputs: [
       { z0: 1.2, fx: -0.5, fy: 0.8, dx: 0.4, dy: -0.2 },
       { z0: -0.5, fx: 2, fy: 1.5, dx: 1, dy: 2 },
@@ -496,7 +534,7 @@ export const SYMBOLIC_EXERCISES: Record<SceneId, SymbolicExerciseSpec> = {
     equivalencePrompt: 'Escribe la derivada exacta ∂f/∂x de f(x, y) = x*y + sin(w*x):',
     variables: ['x', 'y', 'w'],
     targetExpression: 'y + w * cos(w * x)',
-    placeholderExpression: 'y + w * cos(w * x)',
+    placeholderExpression: 'Suma las dos ramas que dependen de x',
     sampleInputs: [
       { x: 0.7, y: 0.6, w: 1.6 },
       { x: -1.1, y: 2.0, w: 0.8 },
@@ -517,10 +555,10 @@ export const SYMBOLIC_EXERCISES: Record<SceneId, SymbolicExerciseSpec> = {
       { id: 'opt-4', latex: '\\theta_t = \\theta_{t-1} - \\alpha \\frac{m_t}{\\sqrt{v_t} + \\epsilon}', caption: 'Paso normalizado por curvatura para evitar explosiones', crayon: 'sage' },
     ],
     correctOrder: ['opt-1', 'opt-2', 'opt-3', 'opt-4'],
-    equivalencePrompt: 'Escribe la actualización de un paso de descenso con inercia: th - a * (b * vel + g):',
+    equivalencePrompt: 'Escribe la actualización de un paso de descenso con inercia usando el parámetro th, la tasa a, el momento b, la velocidad vel y el gradiente g:',
     variables: ['th', 'a', 'b', 'vel', 'g'],
     targetExpression: 'th - a * (b * vel + g)',
-    placeholderExpression: 'th - a * (b * vel + g)',
+    placeholderExpression: 'Actualización con theta, lr y g',
     sampleInputs: [
       { th: 1.5, a: 0.1, b: 0.8, vel: 0.5, g: 1.2 },
       { th: -0.4, a: 0.05, b: 0.9, vel: -0.3, g: 0.7 },
@@ -544,7 +582,7 @@ export const SYMBOLIC_EXERCISES: Record<SceneId, SymbolicExerciseSpec> = {
     equivalencePrompt: 'Escribe el error cuadrático medio (MSE) para dos predicciones (p1, p2) frente a objetivos (t1, t2):',
     variables: ['p1', 't1', 'p2', 't2'],
     targetExpression: '((p1 - t1)^2 + (p2 - t2)^2) / 2',
-    placeholderExpression: '((p1 - t1)^2 + (p2 - t2)^2) / 2',
+    placeholderExpression: 'Error cuadrático medio con y y yhat',
     sampleInputs: [
       { p1: 2, t1: 1, p2: 4, t2: 2 },
       { p1: -1, t1: 0.5, p2: 0.5, t2: 0.5 },
@@ -553,3 +591,5 @@ export const SYMBOLIC_EXERCISES: Record<SceneId, SymbolicExerciseSpec> = {
     hint: 'Eleva al cuadrado cada residuo (p1 - t1)^2 y (p2 - t2)^2, súmalos y divide entre 2.',
   },
 };
+
+export const SYMBOLIC_LESSONS = SYMBOLIC_EXERCISES;

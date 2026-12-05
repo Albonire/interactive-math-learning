@@ -37,6 +37,7 @@ import {
   type ParamInteractionSample,
 } from './ai/aiHintEngine';
 import {
+  clearAllFreehandStrokes,
   loadAllFreehandStrokes,
   saveSceneFreehandStrokes,
   type FreehandStoreMap,
@@ -78,8 +79,8 @@ import {
 import { TopBar } from './ui/TopBar';
 import { AnatomyScrollRail } from './ui/AnatomyScrollRail';
 import { useScrollAnatomy } from './rendering/useScrollAnatomy';
-import { EMPTY_RHYTHM, replaceStudyRhythm } from './storage/studyRhythm';
-import { EMPTY_GAME, replaceGame } from './storage/gameProgress';
+import { EMPTY_RHYTHM, localDay, replaceStudyRhythm } from './storage/studyRhythm';
+import { EMPTY_GAME, XP, getGameSnapshot, grantAward, replaceGame } from './storage/gameProgress';
 import { CoursePipelineDock } from './ui/CoursePipelineDock';
 import { SlideDrawer } from './ui/SlideDrawer';
 import { CurriculumMapModal } from './ui/CurriculumMapModal';
@@ -93,12 +94,35 @@ import { SymbolicWorkspace } from './ui/SymbolicWorkspace';
 import { CodeLabWorkspace } from './ui/CodeLabWorkspace';
 import { ModuleWorkspace } from './ui/ModuleWorkspace';
 import { DiagnosticModal } from './ui/DiagnosticModal';
+import { resetWelcomeSeen } from './ui/WelcomeGuide';
 import { STUDY_MODULES } from './core/studyPlan';
 import type { StudyModuleId } from './core/studyPlanTypes';
 import type { DiagnosticReport } from './core/diagnostic';
 import { CrayonSvgDefs, RoughUnderline, WebGLFallbackSvg } from './ui/RoughElements';
 
 const LESSON_PROGRESS_KEY = 'bibifold_completed_steps_v1';
+const THEME_STORAGE_KEY = 'bibifold_theme_v1';
+const VIEW_STORAGE_KEY = 'bibifold_view_v1';
+
+function loadInitialTheme(): ThemeMode {
+  try {
+    const v = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (v === 'paper' || v === 'chalkboard') return v;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'paper';
+}
+
+function loadInitialAppView(): 'module' | 'lab3d' {
+  try {
+    const v = window.localStorage.getItem(VIEW_STORAGE_KEY);
+    if (v === 'module' || v === 'lab3d') return v;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'module';
+}
 
 function loadCompletedSteps(): Set<string> {
   try {
@@ -130,14 +154,15 @@ function defaultParamsFor(sceneId: SceneId): Record<string, number> {
 export default function App() {
   const [aiData, setAiData] = useState<PersistedAiData>(() => loadPersistedAiData());
   const initialSceneId: SceneId = aiData.lastSceneId ?? 'lin-span';
-  const [appView, setAppView] = useState<'module' | 'lab3d'>('module');
+  const [appView, setAppView] = useState<'module' | 'lab3d'>(() => loadInitialAppView());
   const [activeModuleId, setActiveModuleId] = useState<StudyModuleId>(
     () => aiData.activeModuleId ?? 'M1'
   );
   const [diagnosticOpen, setDiagnosticOpen] = useState<boolean>(false);
+  const [resetEpoch, setResetEpoch] = useState<number>(0);
 
   const [sceneId, setSceneId] = useState<SceneId>(initialSceneId);
-  const [theme, setTheme] = useState<ThemeMode>('paper');
+  const [theme, setTheme] = useState<ThemeMode>(() => loadInitialTheme());
   const themeRef = useRef<ThemeMode>(theme);
   themeRef.current = theme;
   const [ecoMode, setEcoMode] = useState<boolean>(() => loadInitialEcoMode());
@@ -294,7 +319,7 @@ export default function App() {
   const sceneMeta = SCENES[sceneId];
   const activeLesson = GUIDED_LESSONS[sceneId];
 
-  // Sync HTML .dark & .eco-mode classes
+  // Sync HTML .dark & .eco-mode classes and persist theme/view
   useEffect(() => {
     const rootEl = document.documentElement;
     if (theme === 'chalkboard') {
@@ -302,7 +327,20 @@ export default function App() {
     } else {
       rootEl.classList.remove('dark');
     }
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage errors
+    }
   }, [theme]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(VIEW_STORAGE_KEY, appView);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [appView]);
 
   useEffect(() => {
     const rootEl = document.documentElement;
@@ -693,19 +731,21 @@ export default function App() {
     if (!optimizerRunning || sceneId !== 'calc-optimizers' || (introOpen && !introPlaying)) return;
     const intervalMs = getEcoRenderProfile(ecoMode, false).optimizerIntervalMs;
     const id = window.setInterval(() => {
+      const lr = paramValuesRef.current.lr ?? 0.06;
+      const beta = paramValuesRef.current.beta ?? 0.82;
       setOptimizerProbes((prev) =>
         prev.map((probe) =>
           stepOptimizerProbe(
             probe,
             landscape,
-            paramValues.lr ?? 0.06,
-            paramValues.beta ?? 0.82
+            lr,
+            beta
           )
         )
       );
     }, intervalMs);
     return () => window.clearInterval(id);
-  }, [optimizerRunning, sceneId, landscape, paramValues.lr, paramValues.beta, ecoMode, introOpen, introPlaying]);
+  }, [optimizerRunning, sceneId, landscape, ecoMode, introOpen, introPlaying]);
 
   // Real-time AI Hint detector for Lesson 7 optimizer divergence or vanishing-step stagnation
   useEffect(() => {
@@ -933,14 +973,15 @@ export default function App() {
     managerRef.current?.setViewportOffset(hasLeftCard ? -0.055 : 0, 0.068);
   }, [introOpen, sceneId, introBeatIdx]);
 
-  // Keyboard shortcuts: H collapses bottom practice bar, L toggles 3D Legend, D toggles Escritura Libre, Escape closes overlays
+  // Keyboard shortcuts: H collapses bottom practice bar, L toggles 3D Legend, D toggles Escritura Libre, Escape closes non-modal overlays
   useEffect(() => {
-    if (introOpen) return;
+    if (appView !== 'lab3d' || introOpen) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'h' || e.key === 'H') {
         setAnatomyCollapsed((v) => !v);
-      } else if ((e.key === 'l' || e.key === 'L') && !mapOpen && drawerMode === 'closed') {
+      } else if ((e.key === 'l' || e.key === 'L') && !mapOpen && !diagnosticOpen && drawerMode === 'closed') {
         setLegendOpen((prev) => {
           const next = !prev;
           if (next) {
@@ -953,20 +994,21 @@ export default function App() {
         (e.key === 'd' || e.key === 'D') &&
         workspaceMode === 'webgl3d' &&
         !mapOpen &&
+        !diagnosticOpen &&
         drawerMode === 'closed'
       ) {
         audioEngineRef.current?.unlock();
         setFreehandActive((v) => !v);
       } else if (e.key === 'Escape') {
-        if (mapOpen) setMapOpen(false);
-        else if (drawerMode !== 'closed') setDrawerMode('closed');
+        if (mapOpen || diagnosticOpen) return;
+        if (drawerMode !== 'closed') setDrawerMode('closed');
         else if (freehandActive) setFreehandActive(false);
         else if (activeAiHint) setActiveAiHint(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [introOpen, mapOpen, drawerMode, workspaceMode, freehandActive, activeAiHint, theme]);
+  }, [appView, introOpen, mapOpen, diagnosticOpen, drawerMode, workspaceMode, freehandActive, activeAiHint, theme]);
 
   const handleParamChange = useCallback(
     (id: string, nextVal: number) => {
@@ -1377,9 +1419,17 @@ export default function App() {
     if (!activeChallenge) return;
 
     const currentAdam = optimizerProbes[2];
+    const currentMom = optimizerProbes[1];
     const adamLoss = currentAdam
       ? evaluateLossLandscape(currentAdam.x, currentAdam.y, landscape).loss
       : 2.0;
+    const momInit = createInitialOptimizerProbes(landscape)[1];
+    const momentumLoss = currentMom
+      ? evaluateLossLandscape(currentMom.x, currentMom.y, landscape).loss
+      : undefined;
+    const momentumInitialLoss = momInit
+      ? evaluateLossLandscape(momInit.x, momInit.y, landscape).loss
+      : undefined;
 
     const res = evaluateChallengeAttempt(activeChallenge, paramValues, {
       activation,
@@ -1387,6 +1437,9 @@ export default function App() {
       adamLoss,
       adamSteps: currentAdam?.stepCount ?? 0,
       adamDiverged: currentAdam?.diverged ?? false,
+      momentumLoss,
+      momentumInitialLoss,
+      momentumDiverged: currentMom?.diverged ?? false,
       symbolicTargetIdx,
     });
 
@@ -1437,6 +1490,15 @@ export default function App() {
     });
 
     if (res.solved) {
+      const awarded = grantAward(
+        getGameSnapshot(),
+        `lab3d:${activeChallenge.sceneId}`,
+        XP.lab3dChallenge,
+        localDay()
+      );
+      if (awarded.granted) {
+        replaceGame(awarded.state);
+      }
       setCelebrationStamp({
         key: `challenge-${activeChallenge.sceneId}-${Date.now()}`,
         title: '¡Reto Superado!',
@@ -1652,6 +1714,9 @@ export default function App() {
           ecoMode={ecoMode}
           audioEnabled={audioEnabled}
           onBackToModule={() => {
+            stopSymbolicWorker();
+            cancelParamAnim();
+            setOptimizerRunning(false);
             setDrawerMode('closed');
             setIntroOpen(false);
             setAppView('module');
@@ -1749,6 +1814,7 @@ export default function App() {
         {/* 32-Module Escalera Workspace (Default Primary Experience) */}
         {appView === 'module' && (
           <ModuleWorkspace
+            key={`${activeModuleId}-${resetEpoch}`}
             moduleId={activeModuleId}
             theme={theme}
             completedModuleIds={completedModuleSet}
@@ -2160,7 +2226,10 @@ export default function App() {
         theme={theme}
         onSelectModule={handleSelectModule}
         onOpen3DScene={handleOpen3DScene}
-        onOpenDiagnostic={() => setDiagnosticOpen(true)}
+        onOpenDiagnostic={() => {
+          setMapOpen(false);
+          setDiagnosticOpen(true);
+        }}
         onClose={() => setMapOpen(false)}
         onExportProgress={handleExportProgress}
         onImportProgress={handleImportProgress}
@@ -2176,6 +2245,13 @@ export default function App() {
           saveCompletedSteps(emptySteps);
           replaceStudyRhythm(EMPTY_RHYTHM);
           replaceGame(EMPTY_GAME);
+          resetWelcomeSeen();
+          clearAllFreehandStrokes();
+          setFreehandStore({});
+          setLegendOpen(false);
+          setFreehandActive(false);
+          setAppView('module');
+          setResetEpoch((n) => n + 1);
           seenIntrosRef.current = new Set();
           setParamValues(defaultParamsFor(sceneId));
           setLayers(SCENES[sceneId].defaultLayers.map((l) => ({ ...l })));

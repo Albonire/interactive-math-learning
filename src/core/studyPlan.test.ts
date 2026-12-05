@@ -82,17 +82,23 @@ test('navigation, phase progress, and recommendation helpers behave predictably'
 });
 
 test('Phase 0 diagnostic applies 80% threshold, isolates misconceptions, and recommends entry point', () => {
-  // All correct -> all blocks fast-track, recommend M7 (Phase 2)
+  // All correct -> all blocks fast-track, recommend M28 (ML Avanzado)
   const allRight: Record<string, number> = {};
   for (const q of DIAGNOSTIC_QUESTIONS) allRight[q.id] = q.correctIndex;
   const perfect = evaluateDiagnostic(allRight);
   assert.equal(perfect.overallPercent, 100);
   assert.equal(perfect.detectedMisconceptions.length, 0);
   assert.equal(perfect.fastTrackModules.length, 9);
-  assert.equal(perfect.recommendedEntryModule, 'M7');
+  assert.equal(perfect.recommendedEntryModule, 'M28');
 
   // Miss M2 and M5 -> both flagged cursar-completo, M2 recommended as entry
-  const partial = { ...allRight, 'diag-m2-pow': 1, 'diag-m5-quant': 1 };
+  const wrongFor = (id: string) =>
+    ((DIAGNOSTIC_QUESTIONS.find((q) => q.id === id)!.correctIndex + 1) % 4);
+  const partial = {
+    ...allRight,
+    'diag-m2-pow': wrongFor('diag-m2-pow'),
+    'diag-m5-quant': wrongFor('diag-m5-quant'),
+  };
   const report = evaluateDiagnostic(partial);
   assert.deepEqual(report.fullStudyModules, ['M2', 'M5']);
   assert.equal(report.recommendedEntryModule, 'M2');

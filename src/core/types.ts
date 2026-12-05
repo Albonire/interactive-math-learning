@@ -165,6 +165,7 @@ export interface CodeLabParsonsBlock {
 
 export interface CodeLabMemoryCell {
   label: string;
+  javaLabel?: string;
   rustDetail: string;
   javaDetail: string;
   bytes: number;
@@ -182,6 +183,7 @@ export interface CodeLabTestCaseResult {
 
 export interface CodeLabEvaluationResult {
   passedAll: boolean;
+  passed: boolean;
   orderCorrect: boolean;
   slotsCorrect: boolean;
   tests: CodeLabTestCaseResult[];
@@ -196,6 +198,7 @@ export interface CodeLabSpec {
   complexity: string;
   blocks: CodeLabParsonsBlock[];
   correctOrder: string[];
+  alternativeOrders?: string[][];
   slots: CodeLabSlotSpec[];
   memoryCells: CodeLabMemoryCell[];
   hint: string;

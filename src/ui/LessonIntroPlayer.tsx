@@ -20,6 +20,7 @@ interface LessonIntroPlayerProps {
   onFinish: () => void;
   onPlayingChange?: (playing: boolean) => void;
   onReplaySketch?: () => void;
+  userInteracted?: boolean;
 }
 
 /**
@@ -36,6 +37,7 @@ export function LessonIntroPlayer({
   onFinish,
   onPlayingChange,
   onReplaySketch,
+  userInteracted,
 }: LessonIntroPlayerProps) {
   const beats = intro.beats;
   const beat = beats[beatIndex] ?? beats[0];
@@ -86,9 +88,31 @@ export function LessonIntroPlayer({
     return () => window.clearInterval(id);
   }, [playing, beat.durationMs, beatIndex, beats.length, onChangeBeat]);
 
+  useEffect(() => {
+    if (userInteracted) setPlaying(false);
+  }, [userInteracted]);
+
+  // Pause automatic beat progression when the learner orbits or interacts with the 3D viewport
+  useEffect(() => {
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.target instanceof Element && e.target.closest('[data-testid="webgl-viewport"]')) {
+        setPlaying(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    return () => window.removeEventListener('pointerdown', onPointerDown, true);
+  }, []);
+
   // Keyboard navigation: Right advances, Left goes back, Space/P toggles Pausa Narrativa, Escape enters practice
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
       if (e.key === 'Escape') {
         onFinish();
       } else if (e.key === 'ArrowRight') {

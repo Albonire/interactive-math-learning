@@ -255,6 +255,15 @@ export function HandCrafted3DStage({
     [moduleId, effectiveProgress]
   );
 
+  // Size retina canvas backing store only when viewport dimensions change
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(size.w * dpr);
+    canvas.height = Math.round(size.h * dpr);
+  }, [size.w, size.h]);
+
   // Render hand-sketched 3D projection onto retina 2D canvas
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -263,8 +272,6 @@ export function HandCrafted3DStage({
     if (!ctx) return;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(size.w * dpr);
-    canvas.height = Math.round(size.h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size.w, size.h);
 

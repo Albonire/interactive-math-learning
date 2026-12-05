@@ -380,7 +380,9 @@ function applySegmentedLineStroke(
 
   if (done) {
     restoreLineBasePositions(lineObj);
-    geo.setDrawRange(0, Infinity);
+    if (!geo.userData._preserveDrawRange) {
+      geo.setDrawRange(0, Infinity);
+    }
     // Clear cached snapshot after completion so live parameter drags mutate geometry freely
     delete geo.userData._sketchBasePositions;
     delete geo.userData._sketchPatchedVertIdx;

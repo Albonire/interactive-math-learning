@@ -1,12 +1,11 @@
 /**
- * First-visit welcome for a learner who does not know the plan yet: what this is, how a module
- * works (four verbs), how the dictionary works, a daily goal, and two ways to start.
- * Shown once (remembered in localStorage, or for the session if storage is blocked) and can be
- * reopened from the achievements notebook.
+ * First-visit welcome for a visual learner: plain-language intro without intimidating jargon,
+ * focus-trapped dialog with backdrop close, and resettable state for global progress reset.
  */
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import type { ThemeMode } from '../core/types';
 import { DAILY_GOAL_OPTIONS, type DailyGoal } from '../storage/gameProgress';
+import { useFocusTrap } from './FocusTrap';
 import { CrayonStepMarker } from './RoughElements';
 
 const SEEN_KEY = 'bibifold_welcome_seen_v1';
@@ -30,16 +29,25 @@ export function markWelcomeSeen(): void {
   }
 }
 
+/** Clears welcome state when the learner triggers a full progress reset. */
+export function resetWelcomeSeen(): void {
+  seenThisSession = false;
+  try {
+    window.localStorage.removeItem(SEEN_KEY);
+  } catch {
+    // Storage blocked.
+  }
+}
+
 /** Show automatically only to a brand-new learner with no progress at all. */
 export function shouldAutoShowWelcome(opts: { seen: boolean; sealed: number; trazos: number }): boolean {
   return !opts.seen && opts.sealed === 0 && opts.trazos === 0;
 }
 
 const STEPS = [
-  { verb: 'Toca', text: 'Cada módulo abre con un reto: manipula el dibujo hasta que algo pase.' },
-  { verb: 'Recorre', text: 'Desplázate: la figura 3D cambia con cada idea, de la intuición a la fórmula.' },
-  { verb: 'Consulta', text: 'El atlas resume las representaciones, el temario y la bibliografía.' },
-  { verb: 'Programa y sella', text: 'Ejecuta el código en el navegador y responde para sellar el módulo.' },
+  { verb: 'Toca', text: 'Empieza moviendo un dibujo con tus manos para ver qué pasa antes de leer fórmulas.' },
+  { verb: 'Explora en 3D', text: 'Baja despacio: la figura se transforma paso a paso para explicar la idea visualmente.' },
+  { verb: 'Prueba y sella', text: 'Corre un ejemplo corto y responde una pregunta rápida para guardar tu avance.' },
 ] as const;
 
 interface Props {
@@ -52,32 +60,33 @@ interface Props {
 }
 
 export function WelcomeGuide({ theme, goal, onSetGoal, onStartDiagnostic, onStartHere, onClose }: Props) {
-  const primaryRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    primaryRef.current?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, true, onClose);
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-6 bg-black/45" data-testid="welcome-guide">
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-6 bg-black/45"
+      data-testid="welcome-guide"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="welcome-title"
-        className="sketch-modal notebook-paper-bg w-full max-w-[640px] max-h-[92dvh] overflow-y-auto px-5 py-5 sm:px-8 sm:py-7 space-y-5"
+        className="sketch-modal notebook-paper-bg w-full max-w-[600px] max-h-[92dvh] overflow-y-auto px-5 py-5 sm:px-8 sm:py-7 space-y-5"
       >
         <div className="space-y-1.5">
-          <div className="font-hand text-[14px] text-[var(--ui-accent)]">Cuaderno del cartógrafo</div>
+          <div className="font-hand text-[14px] text-[var(--ui-accent)]">Cuaderno interactivo</div>
           <h2 id="welcome-title" className="font-display crayon-ink text-[27px] sm:text-[31px] leading-tight text-[var(--text-primary)]">
-            Vas a dibujar el mapa de las matemáticas
+            Aprende matemáticas viendo y tocando cada idea
           </h2>
           <p className="text-[16px] leading-relaxed text-[var(--text-secondary)]">
-            32 regiones en 7 fases, de los números y la lógica hasta el álgebra lineal, la probabilidad y el
-            backpropagation. Cada región se entiende con las manos, se ve en 3D, se programa y se sella. Lo sellado
-            vuelve en repasos espaciados para que no se olvide.
+            No necesitas saber fórmulas de memoria para empezar. Aquí cada tema parte de un dibujo que puedes mover,
+            avanza paso a paso y vuelve después en repasos cortos para que no se te olvide.
           </p>
         </div>
 
@@ -94,14 +103,14 @@ export function WelcomeGuide({ theme, goal, onSetGoal, onStartDiagnostic, onStar
         </ol>
 
         <p className="text-[14.5px] text-[var(--text-secondary)]">
-          Las palabras con{' '}
-          <span className="underline decoration-wavy decoration-[var(--ui-accent)] underline-offset-[3px]">subrayado ondulado</span>{' '}
-          abren el Crayón Diccionario: tócalas cuando un término te frene.
+          Si una palabra tiene{' '}
+          <span className="underline decoration-wavy decoration-[var(--ui-accent)] underline-offset-[3px]">subrayado ondulado</span>,
+          tócala para ver una explicación simple con ejemplo.
         </p>
 
         <div>
-          <div className="font-hand text-[15px] text-[var(--text-primary)] mb-1.5">¿Cuánto quieres avanzar cada día?</div>
-          <div className="flex gap-2" role="radiogroup" aria-label="Meta diaria de trazos">
+          <div className="font-hand text-[15px] text-[var(--text-primary)] mb-1.5">¿Cuánto tiempo quieres practicar al día?</div>
+          <div className="flex gap-2" role="radiogroup" aria-label="Meta diaria de práctica">
             {DAILY_GOAL_OPTIONS.map((g) => (
               <button
                 key={g}
@@ -120,24 +129,23 @@ export function WelcomeGuide({ theme, goal, onSetGoal, onStartDiagnostic, onStar
 
         <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
           <button
-            ref={primaryRef}
-            type="button"
-            onClick={onStartDiagnostic}
-            data-testid="welcome-diagnostic"
-            className="sketch-btn flex-1 px-4 py-2.5 cursor-pointer font-display text-[17px] text-[var(--ui-accent)]"
-            data-active="true"
-          >
-            Hacer el diagnóstico primero
-            <span className="block font-hand text-[13px] text-[var(--text-muted)]">Unos minutos para saltar lo que ya sabes</span>
-          </button>
-          <button
             type="button"
             onClick={onStartHere}
             data-testid="welcome-start"
+            data-active="true"
+            className="sketch-btn flex-1 px-4 py-2.5 cursor-pointer font-display text-[17px] text-[var(--ui-accent)]"
+          >
+            Empezar desde cero (M1)
+            <span className="block font-hand text-[13px] text-[var(--text-muted)]">Sin prisa, con dibujos desde el inicio</span>
+          </button>
+          <button
+            type="button"
+            onClick={onStartDiagnostic}
+            data-testid="welcome-diagnostic"
             className="sketch-btn flex-1 px-4 py-2.5 cursor-pointer font-display text-[17px] text-[var(--text-primary)]"
           >
-            Empezar por M1
-            <span className="block font-hand text-[13px] text-[var(--text-muted)]">Desde el principio, a mi ritmo</span>
+            Hacer diagnóstico rápido
+            <span className="block font-hand text-[13px] text-[var(--text-muted)]">Si ya tienes base y quieres saltar temas</span>
           </button>
         </div>
       </div>

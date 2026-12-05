@@ -1,17 +1,20 @@
 /**
  * The study plan as a hand-drawn trail: 32 stations on a winding path, coloured by phase.
- *
- * Each station shows, at a glance, what the learner can do next:
- *  - dominado (filled, ticked), disponible (prerequisites met), bloqueado (dashed, says what is
- *    missing), repaso pendiente (ochre flag), "estás aquí" and the recommended next station.
- * Locked stations stay clickable: the trail advises, it does not imprison.
+ * Subscribes live to studyRhythm so due-review flags update immediately without remounting,
+ * and allocates horizontal viewBox margin so 3-column U-turns and labels never clip.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { getCrayonHex } from '../core/palette';
 import { STUDY_MODULES, STUDY_MODULES_LIST, STUDY_PHASES_MAP } from '../core/studyPlan';
 import type { StudyModuleId } from '../core/studyPlanTypes';
 import type { ThemeMode } from '../core/types';
-import { dueReviews, getStudyRhythmSnapshot, localDay } from '../storage/studyRhythm';
+import {
+  EMPTY_RHYTHM,
+  dueReviews,
+  getStudyRhythmSnapshot,
+  localDay,
+  subscribeStudyRhythm,
+} from '../storage/studyRhythm';
 import { handifySvgTree } from '../visuals/handDrawnSvg';
 
 interface StudyTrailProps {
@@ -45,30 +48,33 @@ export function StudyTrail({ theme, activeModuleId, completedModuleIds, onSelect
     return () => ro.disconnect();
   }, []);
 
-  const due = useMemo(() => new Set(dueReviews(getStudyRhythmSnapshot(), localDay())), []);
+  const rhythmState = useSyncExternalStore(
+    subscribeStudyRhythm,
+    getStudyRhythmSnapshot,
+    () => EMPTY_RHYTHM
+  );
+  const due = useMemo(() => new Set(dueReviews(rhythmState, localDay())), [rhythmState]);
   const next = recommendedNext(completedModuleIds);
 
-  // Logical width shrinks with the column count so labels keep a readable size on phones.
-  const W = cols === 3 ? 440 : cols === 4 ? 660 : 960;
-  const padX = cols === 3 ? 62 : 80;
-  const rowH = cols === 3 ? 140 : 150;
+  // Generous horizontal padding so U-turn control points (bulge = 52) and long station labels
+  // stay cleanly inside the viewBox even in 3-column mobile mode.
+  const W = cols === 3 ? 480 : cols === 4 ? 680 : 980;
+  const padX = cols === 3 ? 84 : 92;
+  const rowH = cols === 3 ? 142 : 152;
   const top = 86;
   const ids = STUDY_MODULES_LIST.map((m) => m.id);
   const rows = Math.ceil(ids.length / cols);
   const H = top + rows * rowH;
   const stepX = (W - padX * 2) / (cols - 1);
 
-  // Serpentine layout: left-to-right, then right-to-left, like a path down a notebook page.
   const pos = ids.map((_, i) => {
     const r = Math.floor(i / cols);
     const c = i % cols;
     const col = r % 2 === 0 ? c : cols - 1 - c;
-    // Small deterministic sway so the path never looks ruled.
     const sway = Math.sin(i * 1.7) * 9;
     return { x: padX + col * stepX, y: top + r * rowH + sway };
   });
 
-  // One smooth trail through all stations; row turns bulge outwards like a hand-drawn U-turn.
   let d = `M ${pos[0].x} ${pos[0].y}`;
   for (let i = 1; i < pos.length; i++) {
     const a = pos[i - 1];
@@ -78,7 +84,8 @@ export function StudyTrail({ theme, activeModuleId, completedModuleIds, onSelect
       const mx = (a.x + b.x) / 2;
       d += ` Q ${mx} ${(a.y + b.y) / 2 + (i % 2 === 0 ? 14 : -14)} ${b.x} ${b.y}`;
     } else {
-      const out = a.x > W / 2 ? 62 : -62;
+      const bulge = cols === 3 ? 48 : 58;
+      const out = a.x > W / 2 ? bulge : -bulge;
       d += ` C ${a.x + out} ${a.y + 10} ${b.x + out} ${b.y - 10} ${b.x} ${b.y}`;
     }
   }
@@ -137,7 +144,17 @@ export function StudyTrail({ theme, activeModuleId, completedModuleIds, onSelect
           >
             <title>{label}</title>
             {phaseStarts.has(id) && (
-              <text x={x < W / 2 ? Math.max(8, x - 40) : Math.min(W - 8, x + 40)} y={y - 54} textAnchor={x < W / 2 ? 'start' : 'end'} fontSize="15" fill={color} className="font-display" stroke={paper} strokeWidth="4" style={{ paintOrder: 'stroke' }}>
+              <text
+                x={x < W / 2 ? Math.max(12, x - 42) : Math.min(W - 12, x + 42)}
+                y={y - 54}
+                textAnchor={x < W / 2 ? 'start' : 'end'}
+                fontSize="15"
+                fill={color}
+                className="font-display"
+                stroke={paper}
+                strokeWidth="4"
+                style={{ paintOrder: 'stroke' }}
+              >
                 Fase {phase.index} · {phase.shortTitle}
               </text>
             )}

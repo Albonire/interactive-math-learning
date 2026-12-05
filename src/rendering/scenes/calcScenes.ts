@@ -185,7 +185,7 @@ export function createPartialsScene(theme: ThemeMode): BibifoldSceneController {
     markerMesh.position.set(x0, z + 0.05, y0);
     const scaleG = 0.65;
     origin.set(x0, z + 0.06, y0);
-    target.set(x0 + fx * scaleG, z + 0.06 + (fx * fx + fy * fy) * 0.2, y0 + fy * scaleG);
+    target.set(x0 + fx * scaleG, z + 0.06 + (fx * fx + fy * fy) * scaleG, y0 + fy * scaleG);
     gradVec.setEndpoints(origin, target);
   };
 
@@ -272,9 +272,11 @@ export function createAutoDiffScene(theme: ThemeMode): BibifoldSceneController {
     origin.set(x, visH + 0.08, y);
     dxVec.setEndpoints(origin, tgt.set(x + clampVec(snap.gradX), visH + 0.08, y));
     dyVec.setEndpoints(origin, tgt.set(x, visH + 0.08, y + clampVec(snap.gradY)));
+    const mag = Math.hypot(snap.gradX, snap.gradY);
+    const lift = mag > 1e-4 ? 0.16 : 0;
     totalGradVec.setEndpoints(
       origin,
-      tgt.set(x + clampVec(snap.gradX), visH + 0.24, y + clampVec(snap.gradY))
+      tgt.set(x + clampVec(snap.gradX), visH + 0.08 + lift, y + clampVec(snap.gradY))
     );
   };
 
@@ -326,6 +328,7 @@ export function createOptimizersScene(theme: ThemeMode): BibifoldSceneController
     const label = createCrayonLabelSprite(def.name, def.crayon, theme, 0.48);
     const trailPos = new Float32Array(maxTrailPts * 3);
     const trailGeo = new THREE.BufferGeometry();
+    trailGeo.userData._preserveDrawRange = true;
     trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
     trailGeo.setDrawRange(0, 0);
     const trailLine = new THREE.Line(
@@ -377,10 +380,12 @@ export function createOptimizersScene(theme: ThemeMode): BibifoldSceneController
       );
 
       const n = Math.min(maxTrailPts, p.trail.length);
+      const start = Math.max(0, p.trail.length - maxTrailPts);
       for (let k = 0; k < n; k++) {
-        h.trailPos[k * 3 + 0] = p.trail[k][0];
-        h.trailPos[k * 3 + 1] = p.trail[k][1] + 0.06;
-        h.trailPos[k * 3 + 2] = p.trail[k][2];
+        const pt = p.trail[start + k];
+        h.trailPos[k * 3 + 0] = pt[0];
+        h.trailPos[k * 3 + 1] = pt[1] + 0.06;
+        h.trailPos[k * 3 + 2] = pt[2];
       }
       (h.trailGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
       h.trailGeo.setDrawRange(0, n);

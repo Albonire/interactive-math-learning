@@ -1,19 +1,20 @@
 /**
  * Study rhythm: daily streak + spaced retrieval of mastered modules.
  *
- * Why: retrieving something you learned, at growing intervals, is one of the most reliable ways to
- * make it stick (the spacing and testing effects). A sealed module therefore comes back for a quick
- * re-check of its R-OM question after 1, 3, 7, 14 and 30 days. A miss sends it back to 1 day.
- *
- * Stored under its own localStorage key so it never collides with the main progress state.
- * All logic is pure (dates are passed in as YYYY-MM-DD strings) so it is unit-testable.
+ * Hardened persistence:
+ *  - Strict calendar date validation (rejects invalid or far-future dates like "9999-99-99").
+ *  - Cross-tab `storage` synchronization.
+ *  - Midnight rollover timer in `useStudyRhythm` so open tabs refresh streaks & due reviews.
+ *  - Safe `dueReviews` filtering against undefined entries.
  */
-import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { StudyModuleId } from '../core/studyPlanTypes';
 
 export const REVIEW_INTERVALS_DAYS = [1, 3, 7, 14, 30] as const;
+export const STUDY_RHYTHM_SCHEMA_VERSION = 2;
 const STORAGE_KEY = 'bibifold_study_rhythm_v1';
-const MAX_DAYS_KEPT = 120;
+const MAX_DAYS_KEPT = 365;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export interface ReviewEntry {
   /** Index into REVIEW_INTERVALS_DAYS of the interval that is currently running. */
@@ -23,12 +24,26 @@ export interface ReviewEntry {
 }
 
 export interface StudyRhythmState {
+  schemaVersion?: number;
   /** Distinct days (YYYY-MM-DD, ascending) with at least one real study action. */
   activeDays: string[];
   reviews: Partial<Record<StudyModuleId, ReviewEntry>>;
 }
 
-export const EMPTY_RHYTHM: StudyRhythmState = { activeDays: [], reviews: {} };
+export const EMPTY_RHYTHM: StudyRhythmState = {
+  schemaVersion: STUDY_RHYTHM_SCHEMA_VERSION,
+  activeDays: [],
+  reviews: {},
+};
+
+/** Validates that a YYYY-MM-DD string is a real calendar date within a sane year range. */
+export function isValidStudyDay(day: string): boolean {
+  if (!DAY_RE.test(day)) return false;
+  const [y, m, d] = day.split('-').map(Number);
+  if (y < 2020 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
 
 /** Local calendar day as YYYY-MM-DD (not UTC: a streak follows the learner's own midnight). */
 export function localDay(d: Date = new Date()): string {
@@ -45,9 +60,9 @@ export function addDays(day: string, n: number): string {
 }
 
 export function recordActivity(state: StudyRhythmState, today: string): StudyRhythmState {
-  if (state.activeDays.includes(today)) return state;
+  if (!isValidStudyDay(today) || state.activeDays.includes(today)) return state;
   const activeDays = [...state.activeDays, today].sort().slice(-MAX_DAYS_KEPT);
-  return { ...state, activeDays };
+  return { ...state, schemaVersion: STUDY_RHYTHM_SCHEMA_VERSION, activeDays };
 }
 
 /**
@@ -104,19 +119,28 @@ export function isDue(state: StudyRhythmState, id: StudyModuleId, today: string)
 
 /** Due modules, most overdue first. */
 export function dueReviews(state: StudyRhythmState, today: string): StudyModuleId[] {
-  return (Object.entries(state.reviews) as Array<[StudyModuleId, ReviewEntry]>)
-    .filter(([, r]) => r.due <= today)
+  return (Object.entries(state.reviews) as Array<[StudyModuleId, ReviewEntry | undefined]>)
+    .filter((entry): entry is [StudyModuleId, ReviewEntry] => Boolean(entry[1] && entry[1].due <= today))
     .sort((a, b) => (a[1].due < b[1].due ? -1 : a[1].due > b[1].due ? 1 : 0))
     .map(([id]) => id);
 }
 
 /** Validates untrusted data (localStorage or an imported backup) into a clean state. */
 export function sanitizeStudyRhythm(raw: unknown): StudyRhythmState {
-  if (!raw || typeof raw !== 'object') return EMPTY_RHYTHM;
+  if (!raw || typeof raw !== 'object') {
+    return { schemaVersion: STUDY_RHYTHM_SCHEMA_VERSION, activeDays: [], reviews: {} };
+  }
   const parsed = raw as Partial<StudyRhythmState>;
-  const dayRe = /^\d{4}-\d{2}-\d{2}$/;
+  // Reject future dates beyond tomorrow (guards against "9999-99-99" evicting valid history).
+  const maxActiveDay = addDays(localDay(), 1);
   const activeDays = Array.isArray(parsed.activeDays)
-    ? Array.from(new Set(parsed.activeDays.filter((d): d is string => typeof d === 'string' && dayRe.test(d))))
+    ? Array.from(
+        new Set(
+          parsed.activeDays.filter(
+            (d): d is string => typeof d === 'string' && isValidStudyDay(d) && d <= maxActiveDay
+          )
+        )
+      )
         .sort()
         .slice(-MAX_DAYS_KEPT)
     : [];
@@ -131,21 +155,23 @@ export function sanitizeStudyRhythm(raw: unknown): StudyRhythmState {
         e.stage >= 0 &&
         e.stage < REVIEW_INTERVALS_DAYS.length &&
         typeof e.due === 'string' &&
-        dayRe.test(e.due)
+        isValidStudyDay(e.due)
       ) {
         reviews[k as StudyModuleId] = { stage: e.stage, due: e.due };
       }
     }
   }
-  return { activeDays, reviews };
+  return { schemaVersion: STUDY_RHYTHM_SCHEMA_VERSION, activeDays, reviews };
 }
 
 export function loadStudyRhythm(): StudyRhythmState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    return raw ? sanitizeStudyRhythm(JSON.parse(raw)) : EMPTY_RHYTHM;
+    return raw
+      ? sanitizeStudyRhythm(JSON.parse(raw))
+      : { schemaVersion: STUDY_RHYTHM_SCHEMA_VERSION, activeDays: [], reviews: {} };
   } catch {
-    return EMPTY_RHYTHM;
+    return { schemaVersion: STUDY_RHYTHM_SCHEMA_VERSION, activeDays: [], reviews: {} };
   }
 }
 
@@ -160,16 +186,28 @@ function save(state: StudyRhythmState): void {
 // ── Shared store: every component sees the same rhythm (import/reset update all at once) ──
 let current: StudyRhythmState | null = null;
 const listeners = new Set<() => void>();
+let storageListenerBound = false;
+
+function bindStorageSync(): void {
+  if (storageListenerBound || typeof window === 'undefined') return;
+  storageListenerBound = true;
+  window.addEventListener('storage', (e) => {
+    if (e.key !== STORAGE_KEY) return;
+    current = loadStudyRhythm();
+    listeners.forEach((l) => l());
+  });
+}
 
 function getRhythm(): StudyRhythmState {
+  bindStorageSync();
   if (current === null) current = typeof window === 'undefined' ? EMPTY_RHYTHM : loadStudyRhythm();
   return current;
 }
 
-function setRhythm(update: (s: StudyRhythmState) => StudyRhythmState): void {
+function setRhythm(update: (s: StudyRhythmState) => StudyRhythmState, forcePersist = false): void {
   const prev = getRhythm();
   const next = update(prev);
-  if (next === prev) return;
+  if (!forcePersist && next === prev) return;
   current = next;
   save(next);
   listeners.forEach((l) => l());
@@ -177,7 +215,7 @@ function setRhythm(update: (s: StudyRhythmState) => StudyRhythmState): void {
 
 /** Replaces the whole rhythm (used by Importar JSON and Reiniciar progreso). */
 export function replaceStudyRhythm(next: StudyRhythmState): void {
-  setRhythm(() => sanitizeStudyRhythm(next));
+  setRhythm(() => sanitizeStudyRhythm(next), true);
 }
 
 /** Current rhythm snapshot, for exporting a backup. */
@@ -185,15 +223,25 @@ export function getStudyRhythmSnapshot(): StudyRhythmState {
   return getRhythm();
 }
 
-function subscribe(listener: () => void): () => void {
+export function subscribeStudyRhythm(listener: () => void): () => void {
+  bindStorageSync();
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
-/** React binding. `today` is recomputed per render so a session crossing midnight stays correct. */
+/** React binding. Automatically refreshes at local midnight so open tabs stay accurate. */
 export function useStudyRhythm(sealed: ReadonlySet<StudyModuleId>) {
-  const state = useSyncExternalStore(subscribe, getRhythm, () => EMPTY_RHYTHM);
-  const today = localDay();
+  const state = useSyncExternalStore(subscribeStudyRhythm, getRhythm, () => EMPTY_RHYTHM);
+  const [today, setToday] = useState(() => localDay());
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const now = new Date();
+    const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 2);
+    const ms = Math.max(1000, nextMidnight.getTime() - now.getTime());
+    const id = window.setTimeout(() => setToday(localDay()), ms);
+    return () => window.clearTimeout(id);
+  }, [today]);
 
   useEffect(() => {
     setRhythm((s) => ensureScheduled(s, sealed, localDay()));

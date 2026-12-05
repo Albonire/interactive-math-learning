@@ -1,4 +1,5 @@
 import { SCENES } from '../core/curriculum';
+import { GUIDED_LESSONS } from '../core/lessons';
 import { STUDY_MODULES } from '../core/studyPlan';
 import type { StudyModuleId } from '../core/studyPlanTypes';
 import type { SceneId, ThemeMode } from '../core/types';
@@ -107,7 +108,7 @@ export function TopBar({
             className="hidden lg:inline-flex items-baseline gap-1.5 text-[15px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] truncate cursor-pointer transition-colors"
           >
             <span className="text-[var(--text-muted)] whitespace-nowrap font-mono text-[13px]">
-              {appView === 'lab3d' ? `Lab 3D · ${mod.id}` : `${mod.id}/32`}
+              {appView === 'lab3d' ? `Lab 3D · L${GUIDED_LESSONS[activeSceneId].lessonNumber}` : `${mod.id}/32`}
             </span>
             <span className="font-display text-[17.5px] text-[var(--text-primary)] truncate">
               {appView === 'lab3d' ? sceneMeta.shortLabel : mod.shortLabel}
@@ -168,10 +169,16 @@ export function TopBar({
                 type="button"
                 data-testid="nav-lab3d-btn"
                 onClick={onOpenLinked3D}
-                title="Abrir laboratorio 3D interactivo"
+                title={
+                  mod.linked3DSceneId
+                    ? 'Abrir laboratorio 3D interactivo'
+                    : 'Este módulo usa visualizaciones 2D/3D integradas; este botón abre el Laboratorio 3D general'
+                }
                 className={linkClass(false)}
               >
-                <span className="hidden sm:inline">Lab 3D</span>
+                <span className="hidden sm:inline">
+                  {mod.linked3DSceneId ? 'Lab 3D' : 'Explorar Lab 3D'}
+                </span>
                 <span className="sm:hidden">3D</span>
               </button>
             </>
@@ -282,7 +289,7 @@ export function TopBar({
                 ? 'Desactivar Modo Eco de ahorro energético'
                 : 'Activar Modo Eco de ahorro energético'
             }
-            title="Modo Eco: suaviza la textura SVG y limita WebGL a 24 FPS para ahorrar batería"
+            title="Modo Eco: reduce carga de GPU, pausa filtros SVG pesados y silencia el audio procedural"
             className={`relative p-1.5 sm:p-1 inline-flex items-center gap-1 text-[15px] whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
               ecoMode
                 ? 'font-display text-[17px] text-[var(--ui-success)]'

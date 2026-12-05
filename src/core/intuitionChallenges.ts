@@ -29,7 +29,7 @@ export const INTUITION_CHALLENGES: Partial<Record<StudyModuleId, ChallengeStep[]
       check: (s) => s.tab === 'bases' && s.decimal === 100,
     },
     {
-      prompt: 'Forma el número más grande que caben en estos 8 bits.',
+      prompt: 'Forma el número más grande que cabe en estos 8 bits.',
       hint: 'Enciéndelos todos.',
       insight: '11111111₂ = 255 = 2⁸ − 1: un byte guarda 256 valores, del 0 al 255.',
       check: (s) => s.tab === 'bases' && s.decimal === 255,

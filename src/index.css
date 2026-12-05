@@ -23,12 +23,12 @@
   /* Paleta Semántica de Crayones de Cera (Gráficas 3D — Papel Blanco) */
   --crayon-graphite: #18191D;
   --crayon-cobalt: #1B5694;
-  --crayon-vermilion: #D93B2B;
-  --crayon-ochre: #C9820B;
-  --crayon-ochre-vivid: #DF9612;
+  --crayon-vermilion: #B82D1F;
+  --crayon-ochre: #9A5B00;
+  --crayon-ochre-vivid: #A66300;
   --crayon-sage: #1F7A4D;
   --crayon-plum: #7C3F8C;
-  --crayon-pencil: #6E7078;
+  --crayon-pencil: #565860;
 
   /* Paleta Unificada de Baja Saturación para la Interfaz (UI Editorial) */
   --ui-accent: #35536E;
@@ -109,7 +109,6 @@ body {
 }
 
 #root {
-  zoom: 1.04;
   width: 100%;
   height: 100%;
   margin: 0;
@@ -412,6 +411,14 @@ body {
     transition: border-color 140ms ease, background-color 140ms ease;
   }
 
+  .dark .sketch-btn {
+    color: var(--text-primary);
+  }
+
+  .dark .sketch-btn::before {
+    background-color: var(--bg-surface);
+  }
+
   .sketch-btn:hover:not(:disabled) {
     transform: translateY(-1px) rotate(-0.35deg);
   }
@@ -677,8 +684,12 @@ body {
   .eco-mode .sketch-option::before,
   .eco-mode .sketch-code-sheet::before,
   .eco-mode .sketch-table-wrap::before,
-  .eco-mode .sketch-modal::before {
-    filter: none;
+  .eco-mode .sketch-modal::before,
+  .eco-mode .crayon-surface::before,
+  .eco-mode .sketch-diagram-canvas svg *,
+  .eco-mode .crayon-ink,
+  .eco-mode .crayon-stroke-svg {
+    filter: none !important;
   }
 }
 
@@ -945,6 +956,10 @@ select:focus-visible,
   font-size: 1.08em;
   color: inherit;
   line-height: 1.25;
+}
+
+.dark .katex-error {
+  color: #ff8a80 !important;
 }
 
 /* Scrollbar discreta para panel deslizable y mapa */

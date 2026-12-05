@@ -382,31 +382,31 @@ export function M31Visual({ theme }: ModuleVisualProps) {
 export function M32Visual({ theme }: ModuleVisualProps) {
   const p = useVisualPalette(theme);
   const [tab, setTab] = useState<'d4' | 'conformal'>('d4');
-  // D4 state: rotation k in {0,1,2,3}, flipped boolean
-  const [rot, setRot] = useState(0);
-  const [flip, setFlip] = useState(false);
+  // D4 state: direct corner permutation [TL, TR, BR, BL]
+  const [perm, setPerm] = useState<[number, number, number, number]>([0, 1, 2, 3]);
   const [history, setHistory] = useState<string[]>(['e']);
   const [confPower, setConfPower] = useState(2);
 
   // Vertices initially A(TL), B(TR), C(BR), D(BL)
-  const baseLabels = ['A', 'B', 'C', 'D'];
-  const transformed = baseLabels.map((_, idx) => {
-    const afterRot = (idx - rot + 4) % 4;
-    const finalIdx = flip ? [1, 0, 3, 2][afterRot] : afterRot;
-    return baseLabels[finalIdx];
-  });
+  const baseLabels = ['A', 'B', 'C', 'D'] as const;
+  const colorByLabel: Record<(typeof baseLabels)[number], string> = {
+    A: p.cobalt,
+    B: p.sage,
+    C: p.ochre,
+    D: p.vermilion,
+  };
+  const transformed = perm.map((idx) => baseLabels[idx]);
 
   const applyR = () => {
-    setRot((r) => (flip ? (r + 3) % 4 : (r + 1) % 4));
+    setPerm(([tl, tr, br, bl]) => [bl, tl, tr, br]);
     setHistory((h) => [...h.slice(-5), 'r']);
   };
   const applyS = () => {
-    setFlip((f) => !f);
+    setPerm(([tl, tr, br, bl]) => [tr, tl, bl, br]);
     setHistory((h) => [...h.slice(-5), 's']);
   };
   const resetD4 = () => {
-    setRot(0);
-    setFlip(false);
+    setPerm([0, 1, 2, 3]);
     setHistory(['e']);
   };
 
@@ -438,10 +438,10 @@ export function M32Visual({ theme }: ModuleVisualProps) {
               <line x1="105" y1="16" x2="105" y2="194" stroke={p.vermilion} strokeDasharray="4 3" strokeWidth="1.4" />
               <rect x="45" y="45" width="120" height="120" rx="6" fill={`${p.cobalt}18`} stroke={p.cobalt} strokeWidth="2.5" />
               {[
-                { x: 45, y: 45, lbl: transformed[0], col: p.cobalt },
-                { x: 165, y: 45, lbl: transformed[1], col: p.sage },
-                { x: 165, y: 165, lbl: transformed[2], col: p.ochre },
-                { x: 45, y: 165, lbl: transformed[3], col: p.vermilion },
+                { x: 45, y: 45, lbl: transformed[0], col: colorByLabel[transformed[0]] },
+                { x: 165, y: 45, lbl: transformed[1], col: colorByLabel[transformed[1]] },
+                { x: 165, y: 165, lbl: transformed[2], col: colorByLabel[transformed[2]] },
+                { x: 45, y: 165, lbl: transformed[3], col: colorByLabel[transformed[3]] },
               ].map((v, i) => (
                 <g key={i}>
                   <circle cx={v.x} cy={v.y} r="14" fill={p.bg} stroke={v.col} strokeWidth="2.2" />

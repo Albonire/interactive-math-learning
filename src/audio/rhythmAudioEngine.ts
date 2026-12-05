@@ -143,6 +143,7 @@ export class RhythmAudioEngine implements RhythmTempoSource {
   private readonly onBeatPulse?: (pulse: number, beatIndex: number) => void;
 
   private ctx: AudioContext | null = null;
+  private preFaderGain: GainNode | null = null;
   private musicBusGain: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
   private freqBins: Uint8Array<ArrayBuffer> | null = null;
@@ -361,8 +362,9 @@ export class RhythmAudioEngine implements RhythmTempoSource {
       audioEl.crossOrigin = 'anonymous';
 
       const sourceNode = ctx.createMediaElementSource(audioEl);
-      if (this.musicBusGain) {
-        sourceNode.connect(this.musicBusGain);
+      const busTarget = this.preFaderGain ?? this.musicBusGain;
+      if (busTarget) {
+        sourceNode.connect(busTarget);
       }
 
       this.customObjectUrl = url;
@@ -436,6 +438,12 @@ export class RhythmAudioEngine implements RhythmTempoSource {
       } catch {
         // Ignore browser autoplay rejection until user gesture
       }
+      if ((ctx.state as string) !== 'running') {
+        this.isPlaying = false;
+        this.errorMessage = 'Pulsa de nuevo para activar el audio.';
+        this.emit();
+        return false;
+      }
     }
 
     this.errorMessage = null;
@@ -483,7 +491,7 @@ export class RhythmAudioEngine implements RhythmTempoSource {
         // Ignore pause errors
       }
     }
-    if (this.sourceMode !== 'tap-tempo') {
+    if (this.sourceMode !== 'tap-tempo' || this.ecoMode || !this.enabled) {
       this.stopAnalysisLoop();
       this.beatPulse = 0;
       this.onBeatPulse?.(0, 0);
@@ -510,6 +518,8 @@ export class RhythmAudioEngine implements RhythmTempoSource {
 
     if (this.ctx !== shared) {
       this.ctx = shared;
+      this.preFaderGain = shared.createGain();
+      this.preFaderGain.gain.value = 1;
       this.musicBusGain = shared.createGain();
       this.analyser = shared.createAnalyser();
       this.analyser.fftSize = 1024;
@@ -517,8 +527,9 @@ export class RhythmAudioEngine implements RhythmTempoSource {
       this.freqBins = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount));
 
       this.musicBusGain.gain.value = this.effectiveMusicGain();
-      this.musicBusGain.connect(this.analyser);
-      this.analyser.connect(shared.destination);
+      this.preFaderGain.connect(this.analyser);
+      this.preFaderGain.connect(this.musicBusGain);
+      this.musicBusGain.connect(shared.destination);
 
       this.brushNoiseBuffer = this.createBrushNoiseBuffer(shared);
     }
@@ -629,7 +640,8 @@ export class RhythmAudioEngine implements RhythmTempoSource {
   }
 
   private scheduleSoftKick(ctx: AudioContext, when: number, level: number): void {
-    if (!this.musicBusGain) return;
+    const bus = this.preFaderGain ?? this.musicBusGain;
+    if (!bus) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
@@ -641,7 +653,7 @@ export class RhythmAudioEngine implements RhythmTempoSource {
     gain.gain.exponentialRampToValueAtTime(0.0001, when + 0.18);
 
     osc.connect(gain);
-    gain.connect(this.musicBusGain);
+    gain.connect(bus);
     osc.start(when);
     osc.stop(when + 0.2);
     osc.onended = () => {
@@ -651,7 +663,8 @@ export class RhythmAudioEngine implements RhythmTempoSource {
   }
 
   private scheduleBrushTick(ctx: AudioContext, when: number, level: number, freqHz: number): void {
-    if (!this.musicBusGain || !this.brushNoiseBuffer) return;
+    const bus = this.preFaderGain ?? this.musicBusGain;
+    if (!bus || !this.brushNoiseBuffer) return;
     const src = ctx.createBufferSource();
     src.buffer = this.brushNoiseBuffer;
 
@@ -667,7 +680,7 @@ export class RhythmAudioEngine implements RhythmTempoSource {
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.musicBusGain);
+    gain.connect(bus);
     src.start(when, 0, 0.09);
     src.onended = () => {
       src.disconnect();
@@ -683,7 +696,8 @@ export class RhythmAudioEngine implements RhythmTempoSource {
     when: number,
     durationSec: number
   ): void {
-    if (!this.musicBusGain) return;
+    const bus = this.preFaderGain ?? this.musicBusGain;
+    if (!bus) return;
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(980, when);
@@ -695,7 +709,7 @@ export class RhythmAudioEngine implements RhythmTempoSource {
     chordGain.gain.exponentialRampToValueAtTime(0.0001, when + durationSec);
 
     filter.connect(chordGain);
-    chordGain.connect(this.musicBusGain);
+    chordGain.connect(bus);
 
     const voices: OscillatorNode[] = [];
     for (let i = 0; i < semitones.length; i++) {
@@ -816,6 +830,14 @@ export class RhythmAudioEngine implements RhythmTempoSource {
     this.stopAnalysisLoop();
     this.cleanupCustomAudio();
     this.listeners.clear();
+    if (this.preFaderGain) {
+      try {
+        this.preFaderGain.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.preFaderGain = null;
+    }
     if (this.musicBusGain) {
       try {
         this.musicBusGain.disconnect();

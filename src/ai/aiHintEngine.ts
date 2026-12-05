@@ -93,7 +93,7 @@ export function computeSceneObjectiveError(
       const c2 = params.c2 ?? 1.1;
       const v3y = params.v3y ?? 1.0;
       const det = Math.abs(
-        determinant3(mat3FromColumns([c1 * 1.4, 0, 0.25], [0.25, 0, c2 * 1.35], [0.45, v3y, 0.45]))
+        determinant3(mat3FromColumns([c1, 0.2, 0.1], [0.2, 0.3, c2], [0.4, v3y, 0.35]))
       );
       return Number(Math.min(1.5, Math.abs(det - 1.5) / 2.2).toFixed(4));
     }
@@ -134,7 +134,7 @@ export function computeSceneObjectiveError(
       );
     }
     case 'calc-partials': {
-      const g = evaluatePartialGradients(params.x0 ?? 0.6, params.y0 ?? 0.4, params.freq ?? 1.0);
+      const g = evaluatePartialGradients(params.x0 ?? 0.6, params.y0 ?? 0.4, params.freq ?? 1.0, 0.85);
       const gradMag = Math.hypot(g.fx, g.fy);
       return Number(Math.min(1.5, gradMag / 2.4).toFixed(4));
     }
@@ -250,8 +250,8 @@ function buildSceneSpecificAdjustment(
         return {
           title: kind === 'divergence' ? 'Te estás alejando del colapso de rango' : 'Estancamiento al buscar rango 2',
           diagnosis: `Con v₃y = ${(params.v3y ?? 1).toFixed(2)}, el tercer vector sigue elevado fuera del plano de v₁ y v₂.`,
-          suggestion: 'Acerca v₃y a 0.05 para volver coplanar el tercer vector y colapsar el volumen a ~0.',
-          recommendedParams: { v3y: 0.05 },
+          suggestion: 'Acerca v₃y a 0.15 para volver coplanar el tercer vector y colapsar el volumen a ~0.',
+          recommendedParams: { v3y: 0.15 },
         };
       }
       const targetVol = activeChallenge?.targetParams.targetVol ?? 2.0;
@@ -318,6 +318,27 @@ function buildSceneSpecificAdjustment(
     }
 
     case 'calc-partials': {
+      if (activeChallenge && activeChallenge.sceneId === 'calc-partials') {
+        const targetSlope = activeChallenge.targetParams.targetSlope ?? 0;
+        const g = evaluatePartialGradients(
+          params.x0 ?? 0.4,
+          params.y0 ?? 0.3,
+          params.freq ?? 1.0,
+          0.85
+        );
+        if (targetSlope === 0) {
+          return {
+            title: kind === 'divergence' ? 'Te alejas del punto crítico' : 'Busca una cima, valle o silla',
+            diagnosis: `Actualmente ||∇f|| = ${Math.hypot(g.fx, g.fy).toFixed(2)}. En un punto crítico ambas pendientes ∂f/∂x y ∂f/∂y se anulan.`,
+            suggestion: 'Desplaza x₀ e y₀ suavemente donde los cortes bermellón y ocre se vuelvan horizontales.',
+          };
+        }
+        return {
+          title: kind === 'divergence' ? 'La pendiente se aleja del objetivo' : 'Ajusta la inclinación del corte X',
+          diagnosis: `Ahora ∂f/∂x = ${g.fx.toFixed(2)}, mientras el reto pide ∂f/∂x ≈ ${targetSlope.toFixed(2)}.`,
+          suggestion: 'Activa las rebanadas X/Y y mueve x₀ hacia una ladera con la inclinación pedida sin forzar (0, 0).',
+        };
+      }
       return {
         title: kind === 'divergence' ? 'Pendiente creciente en la superficie' : 'Estancamiento en la búsqueda del punto estacionario',
         diagnosis: 'La magnitud del gradiente ‖∇f‖ sigue alejada de cero en el punto de corte actual.',
@@ -327,6 +348,18 @@ function buildSceneSpecificAdjustment(
     }
 
     case 'calc-autodiff': {
+      if (activeChallenge && activeChallenge.sceneId === 'calc-autodiff') {
+        const snap = evaluateAutoDiffDag(params.x ?? 0.7, params.y ?? 0.5, params.w ?? 1.4);
+        const wantExplode = (activeChallenge.targetParams.mode ?? 0) === 1;
+        return {
+          title: wantExplode ? 'Amplifica la derivada con w y cos(wx)' : 'Calibra ambas ramas hacia ∂f/∂x ≈ 1.0',
+          diagnosis: `Con los valores actuales, ∂f/∂x = ${snap.gradX.toFixed(2)} (∂f/∂x = y + w·cos(w·x)).`,
+          suggestion: wantExplode
+            ? 'Incrementa w y alinea w·x cerca de un múltiplo de π para superar |∂f/∂x| > 3.5, luego pulsa Backward.'
+            : 'Ajusta y o w·cos(w·x) para acercar la suma de ambas rutas a 1.0 y observa el flujo Backward.',
+          recommendedAutoDiffPass: 'backward',
+        };
+      }
       return {
         title: 'Explora la propagación de gradientes',
         diagnosis: 'Modificar x, y, w sin ejecutar el pase inverso impide ver cómo la regla de la cadena acumula ∂f/∂x.',
@@ -469,9 +502,9 @@ export function analyzeUserInteractionsForAiHint(
     const spanRank =
       sceneId === 'lin-span'
         ? computeRank3(
-            [(params.c1 ?? 1.2) * 1.4, 0, 0.25],
-            [0.25, 0, (params.c2 ?? 1.1) * 1.35],
-            [0.45, params.v3y ?? 1.0, 0.45]
+            [params.c1 ?? 1.2, 0.2, 0.1],
+            [0.2, 0.3, params.c2 ?? 1.1],
+            [0.4, params.v3y ?? 1.0, 0.35]
           )
         : 3;
 

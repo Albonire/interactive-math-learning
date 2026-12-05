@@ -460,11 +460,21 @@ export function M16Visual({ theme }: ModuleVisualProps) {
         <line x1="30" y1={mapY(0)} x2="530" y2={mapY(0)} stroke={p.grid} strokeWidth="1.2" />
         <line x1={mapX(0)} y1="12" x2={mapX(0)} y2="212" stroke={p.grid} strokeWidth="1.2" />
         <path
-          d={Array.from({ length: 91 }, (_, i) => {
-            const x = xMin + (i / 90) * (xMax - xMin);
-            if (fnKind === 'geo' && Math.abs(x - 1) < 0.08) return '';
-            return `${i === 0 ? 'M' : 'L'} ${mapX(x)} ${mapY(exact(x))}`;
-          }).filter(Boolean).join(' ')}
+          d={(() => {
+            let penDown = false;
+            return Array.from({ length: 91 }, (_, i) => {
+              const x = xMin + (i / 90) * (xMax - xMin);
+              if (fnKind === 'geo' && Math.abs(x - 1) < 0.08) {
+                penDown = false;
+                return '';
+              }
+              const cmd = penDown ? 'L' : 'M';
+              penDown = true;
+              return `${cmd} ${mapX(x)} ${mapY(exact(x))}`;
+            })
+              .filter(Boolean)
+              .join(' ');
+          })()}
           fill="none"
           stroke={p.cobalt}
           strokeWidth="2.4"

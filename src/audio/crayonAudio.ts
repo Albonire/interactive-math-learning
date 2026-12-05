@@ -318,6 +318,7 @@ export class CrayonAudioEngine {
   private readonly handleContextStateChange = () => {
     if (this.disposed || !this.ctx) return;
     if (this.ctx.state === 'running') {
+      this.unbindGestureUnlockListeners();
       this.flushPendingTasks(this.ctx);
     }
     this.emitStats();
@@ -437,7 +438,10 @@ export class CrayonAudioEngine {
     }
 
     if (this.initialized) {
-      this.ensureContext();
+      const ctx = this.ensureContext();
+      if (ctx && this.isContextSuspended(ctx) && this.hasUserGesture) {
+        this.triggerResume(ctx);
+      }
     }
     this.emitStats();
   }
@@ -449,6 +453,7 @@ export class CrayonAudioEngine {
     if (!ctx) return;
 
     if (ctx.state === 'running') {
+      this.unbindGestureUnlockListeners();
       this.flushPendingTasks(ctx);
       this.emitStats();
       return;
@@ -465,6 +470,7 @@ export class CrayonAudioEngine {
       .resume()
       .then(() => {
         if (!this.disposed && this.isActive() && this.ctx === ctx && ctx.state === 'running') {
+          this.unbindGestureUnlockListeners();
           this.flushPendingTasks(ctx);
         }
         this.emitStats();

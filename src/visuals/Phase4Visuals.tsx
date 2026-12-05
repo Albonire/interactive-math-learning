@@ -501,7 +501,7 @@ export function M23Visual({ theme, onOpen3DLab, linked3DLabel }: ModuleVisualPro
 
         <div className="w-full max-w-[270px] space-y-1">
           <div className="font-hand text-[14px] text-[var(--text-muted)]">Espectro de valores singulares σᵢ</div>
-          <svg viewBox="0 0 260 128" className="w-full h-auto max-h-[140px]" role="img" aria-label="Espectro de valores singulares dibujado a mano">
+          <svg viewBox="0 0 260 184" className="w-full h-auto max-h-[190px]" role="img" aria-label="Espectro de valores singulares dibujado a mano">
             {sigmas.map((s, idx) => {
               const active = idx < rankK;
               const y = 8 + idx * 28;
