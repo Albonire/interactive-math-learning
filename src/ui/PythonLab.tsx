@@ -16,6 +16,8 @@ interface Props {
   original: string;
   /** Called after a run that finished without errors. */
   onRunSuccess?: () => void;
+  /** Optional listener for live code + output context (e.g. Socratic Tutor). */
+  onSnapshotChange?: (snap: { moduleId: StudyModuleId; code: string; output: string }) => void;
 }
 
 const storageKey = (id: StudyModuleId) => `bibifold_lab_code_v1:${id}`;
@@ -39,7 +41,7 @@ function saveEdit(id: StudyModuleId, code: string, original: string): void {
 
 type Phase = 'idle' | 'loading' | 'running' | 'done';
 
-export function PythonLab({ moduleId, original, onRunSuccess }: Props) {
+export function PythonLab({ moduleId, original, onRunSuccess, onSnapshotChange }: Props) {
   const [code, setCode] = useState(() => loadEdit(moduleId, original));
   const [phase, setPhase] = useState<Phase>('idle');
   const [result, setResult] = useState<RunResult | null>(null);
@@ -58,6 +60,20 @@ export function PythonLab({ moduleId, original, onRunSuccess }: Props) {
   useEffect(() => {
     saveEdit(moduleId, code, original);
   }, [moduleId, code, original]);
+
+  useEffect(() => {
+    if (!onSnapshotChange) return;
+    let outputText = '';
+    if (result) {
+      if (result.ok) {
+        outputText = capOutput(`${result.stdout}${result.stderr}`.trim(), 1200);
+      } else {
+        const cleaned = result.kind === 'python' ? cleanTraceback(result.error) : result.error;
+        outputText = capOutput(`${result.stdout}${result.stderr}\n${cleaned}`.trim(), 1200);
+      }
+    }
+    onSnapshotChange({ moduleId, code, output: outputText });
+  }, [moduleId, code, result, onSnapshotChange]);
 
   const lines = useMemo(() => code.split('\n').length, [code]);
   const warnings = useMemo(() => preRunWarnings(code), [code]);

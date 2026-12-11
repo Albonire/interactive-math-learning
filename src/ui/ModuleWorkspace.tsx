@@ -24,6 +24,8 @@ import { VisualStateReportProvider } from '../visuals/VisualHelpers';
 import { IntuitionChallenge } from './IntuitionChallenge';
 import { PythonLab } from './PythonLab';
 import { CrayonDictionaryProvider, GlossaryText } from './CrayonDictionary';
+import { SelectionAskBibi } from './SelectionAskBibi';
+import type { SelectionAskPayload } from '../ai/selectionContext';
 import {
   CrayonArrowLeft,
   CrayonArrowRight,
@@ -51,6 +53,8 @@ interface ModuleWorkspaceProps {
   onOpen3DScene: (sceneId: SceneId) => void;
   onOpenDiagnostic: () => void;
   onOpenPlanMap: () => void;
+  onPythonSnapshotChange?: (snap: { moduleId: StudyModuleId; code: string; output: string }) => void;
+  onAskBibiSelection?: (payload: SelectionAskPayload) => void;
 }
 
 const FORMAT_LABELS: Record<string, string> = {
@@ -86,6 +90,8 @@ export function ModuleWorkspace({
   onOpen3DScene,
   onOpenDiagnostic,
   onOpenPlanMap,
+  onPythonSnapshotChange,
+  onAskBibiSelection,
 }: ModuleWorkspaceProps) {
   const mod = STUDY_MODULES[moduleId];
   const phase = STUDY_PHASES_MAP[mod.phaseId];
@@ -1087,6 +1093,7 @@ export function ModuleWorkspace({
                 moduleId={moduleId}
                 original={mod.pythonLab.code}
                 onRunSuccess={() => grant(`lab:${moduleId}`, XP.lab, 'Ejecutaste el laboratorio')}
+                onSnapshotChange={onPythonSnapshotChange}
               />
 
               <p className="text-[15.5px] text-[var(--text-secondary)] max-w-[820px]">
@@ -1281,6 +1288,14 @@ export function ModuleWorkspace({
         </div>
       </div>
       <GameToasts toasts={toasts} />
+      {onAskBibiSelection && (
+        <SelectionAskBibi
+          containerRef={scrollRef}
+          theme={theme}
+          disabled={welcomeOpen}
+          onAsk={onAskBibiSelection}
+        />
+      )}
       {welcomeOpen && (
         <WelcomeGuide
           theme={theme}

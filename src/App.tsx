@@ -93,6 +93,16 @@ import { SymbolicWorkspace } from './ui/SymbolicWorkspace';
 import { CodeLabWorkspace } from './ui/CodeLabWorkspace';
 import { ModuleWorkspace } from './ui/ModuleWorkspace';
 import { DiagnosticModal } from './ui/DiagnosticModal';
+import {
+  TutorDrawer,
+  type CapturedTutorImage,
+  type TutorPendingRequest,
+} from './ui/TutorDrawer';
+import type { TutorContext } from './ai/geminiTutor';
+import {
+  buildSelectionTutorPrompt,
+  type SelectionAskPayload,
+} from './ai/selectionContext';
 import { STUDY_MODULES } from './core/studyPlan';
 import type { StudyModuleId } from './core/studyPlanTypes';
 import type { DiagnosticReport } from './core/diagnostic';
@@ -137,6 +147,13 @@ export default function App() {
     () => aiData.activeModuleId ?? 'M1'
   );
   const [diagnosticOpen, setDiagnosticOpen] = useState<boolean>(false);
+  const [tutorOpen, setTutorOpen] = useState<boolean>(false);
+  const [pendingTutorRequest, setPendingTutorRequest] = useState<TutorPendingRequest | null>(null);
+  const [pythonLabSnap, setPythonLabSnap] = useState<{
+    moduleId: StudyModuleId;
+    code: string;
+    output: string;
+  } | null>(null);
 
   const [sceneId, setSceneId] = useState<SceneId>(initialSceneId);
   const [theme, setTheme] = useState<ThemeMode>('paper');
@@ -961,6 +978,7 @@ export default function App() {
         setFreehandActive((v) => !v);
       } else if (e.key === 'Escape') {
         if (mapOpen) setMapOpen(false);
+        else if (tutorOpen) setTutorOpen(false);
         else if (drawerMode !== 'closed') setDrawerMode('closed');
         else if (freehandActive) setFreehandActive(false);
         else if (activeAiHint) setActiveAiHint(null);
@@ -968,7 +986,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [introOpen, mapOpen, drawerMode, workspaceMode, freehandActive, activeAiHint, theme]);
+  }, [introOpen, mapOpen, tutorOpen, drawerMode, workspaceMode, freehandActive, activeAiHint, theme]);
 
   const handleParamChange = useCallback(
     (id: string, nextVal: number) => {
@@ -1618,6 +1636,153 @@ export default function App() {
     ]
   );
 
+  const bktMasterySummary = useMemo(() => {
+    const entries = Object.values(aiData.bkt);
+    const avgPct =
+      entries.length > 0
+        ? Math.round((entries.reduce((acc, s) => acc + s.pL, 0) / entries.length) * 100)
+        : 25;
+    if (appView === 'lab3d') {
+      const skillPct = Math.round(activeSkillState.pL * 100);
+      return `Escena: ${skillPct}% dominio · Global BKT: ${avgPct}%`;
+    }
+    return `Plan: ${completedModuleSet.size}/32 módulos · BKT medio: ${avgPct}%`;
+  }, [aiData.bkt, appView, activeSkillState.pL, completedModuleSet.size]);
+
+  const tutorContext = useMemo<TutorContext>(() => {
+    const mod = STUDY_MODULES[activeModuleId];
+    const matchingPython =
+      pythonLabSnap && pythonLabSnap.moduleId === activeModuleId
+        ? pythonLabSnap
+        : { code: mod.pythonLab.code, output: '' };
+
+    return {
+      appView,
+      moduleId: activeModuleId,
+      moduleTitle: mod.title,
+      moduleGoal: `${mod.pureMathFocus} | Enfoque CS/ML: ${mod.appliedCsMlFocus}`,
+      sceneId: appView === 'lab3d' ? sceneId : undefined,
+      sceneTitle: appView === 'lab3d' ? sceneMeta.title : undefined,
+      paramValues: appView === 'lab3d' ? paramValues : undefined,
+      paramSpecs:
+        appView === 'lab3d'
+          ? sceneMeta.defaultParams.map((p) => ({
+              id: p.id,
+              label: p.label,
+              min: p.min,
+              max: p.max,
+              step: p.step,
+            }))
+          : undefined,
+      pythonCode: appView === 'module' ? matchingPython.code : undefined,
+      pythonOutput: appView === 'module' ? matchingPython.output : undefined,
+      bktMastery: bktMasterySummary,
+    };
+  }, [appView, activeModuleId, pythonLabSnap, sceneId, sceneMeta, paramValues, bktMasterySummary]);
+
+  const handleApplyTutor3DParams = useCallback(
+    (suggestedParams: Record<string, number>) => {
+      cancelParamAnim();
+      audioEngineRef.current?.unlock();
+      audioEngineRef.current?.playParameterStroke(0.24, theme, performance.now());
+      setParamValues((prev) => ({ ...prev, ...suggestedParams }));
+      setWorkspaceMode('webgl3d');
+    },
+    [cancelParamAnim, theme]
+  );
+
+  const handleAskBibiSelection = useCallback((payload: SelectionAskPayload) => {
+    setRhythmOpen(false);
+    setMapOpen(false);
+    setDiagnosticOpen(false);
+    setDrawerMode('closed');
+    const sectionLabel = [payload.chapterLabel, payload.sectionHeading]
+      .filter((s, i, arr) => Boolean(s) && arr.indexOf(s) === i)
+      .join(' · ');
+    setPendingTutorRequest({
+      id: `sel-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      userPrompt: buildSelectionTutorPrompt(payload),
+      contextOverride: {
+        selectedText: payload.selectedText,
+        selectedSection: sectionLabel || undefined,
+        surroundingText: payload.surroundingText || undefined,
+        pageContext: payload.pageContext || undefined,
+      },
+    });
+    setTutorOpen(true);
+  }, []);
+
+  const handleConsumePendingTutorRequest = useCallback(() => {
+    setPendingTutorRequest(null);
+  }, []);
+
+  const handleCaptureTutorCanvas = useCallback(async (): Promise<CapturedTutorImage | null> => {
+    try {
+      if (appView === 'lab3d') {
+        const webglDataUrl = managerRef.current?.captureSnapshotDataUrl() ?? null;
+        const freehandEl = document.querySelector(
+          '[data-testid="freehand-canvas"]'
+        ) as HTMLCanvasElement | null;
+        if (!webglDataUrl && !freehandEl) return null;
+
+        const outCanvas = document.createElement('canvas');
+        const targetW = Math.min(960, Math.max(320, freehandEl?.width || 800));
+        const targetH = Math.min(640, Math.max(240, freehandEl?.height || 520));
+        outCanvas.width = targetW;
+        outCanvas.height = targetH;
+        const ctx = outCanvas.getContext('2d');
+        if (!ctx) return null;
+
+        ctx.fillStyle = theme === 'chalkboard' ? '#1c2420' : '#faf6ed';
+        ctx.fillRect(0, 0, targetW, targetH);
+
+        if (webglDataUrl) {
+          await new Promise<void>((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+              ctx.drawImage(img, 0, 0, targetW, targetH);
+              resolve();
+            };
+            img.onerror = () => resolve();
+            img.src = webglDataUrl;
+          });
+        }
+
+        if (freehandEl && freehandEl.width > 0 && freehandEl.height > 0) {
+          ctx.drawImage(freehandEl, 0, 0, targetW, targetH);
+        }
+
+        const mergedUrl = outCanvas.toDataURL('image/png');
+        const base64 = mergedUrl.slice(mergedUrl.indexOf(',') + 1);
+        return {
+          base64,
+          mimeType: 'image/png',
+          previewUrl: mergedUrl,
+          label: `Captura 3D · ${sceneMeta.shortLabel}`,
+        };
+      }
+
+      const selector =
+        appView === 'module'
+          ? '[data-testid="hand-3d-canvas"], [data-testid="module-workspace"] canvas'
+          : 'main canvas';
+      const canvasEl = document.querySelector(selector) as HTMLCanvasElement | null;
+      if (!canvasEl || canvasEl.width === 0 || canvasEl.height === 0) return null;
+
+      const dataUrl = canvasEl.toDataURL('image/png');
+      const comma = dataUrl.indexOf(',');
+      if (comma === -1) return null;
+      return {
+        base64: dataUrl.slice(comma + 1),
+        mimeType: 'image/png',
+        previewUrl: dataUrl,
+        label: appView === 'history' ? 'Captura · Tiempo matemático' : `Captura · ${activeModuleId}`,
+      };
+    } catch {
+      return null;
+    }
+  }, [appView, theme, sceneMeta.shortLabel, activeModuleId]);
+
   return (
     <div
       ref={rootRef}
@@ -1647,6 +1812,7 @@ export default function App() {
           mapOpen={mapOpen}
           diagnosticOpen={diagnosticOpen}
           diagnosticDone={Boolean(aiData.diagnosticReport)}
+          tutorOpen={tutorOpen}
           rhythmOpen={rhythmOpen}
           rhythmPlaying={rhythmSnapshot.isPlaying}
           rhythmBpm={rhythmSnapshot.detectedBpm}
@@ -1661,12 +1827,21 @@ export default function App() {
           onToggleMap={() => {
             setRhythmOpen(false);
             setDiagnosticOpen(false);
+            setTutorOpen(false);
             setMapOpen((v) => !v);
           }}
           onToggleDiagnostic={() => {
             setRhythmOpen(false);
             setMapOpen(false);
+            setTutorOpen(false);
             setDiagnosticOpen((v) => !v);
+          }}
+          onToggleTutor={() => {
+            setRhythmOpen(false);
+            setMapOpen(false);
+            setDiagnosticOpen(false);
+            setDrawerMode('closed');
+            setTutorOpen((v) => !v);
           }}
           onOpenLinked3D={() => {
             setRhythmOpen(false);
@@ -1686,6 +1861,7 @@ export default function App() {
           onOpenIntro={() => {
             audioEngineRef.current?.unlock();
             setDrawerMode('closed');
+            setTutorOpen(false);
             setMapOpen(false);
             setRhythmOpen(false);
             setWorkspaceMode('webgl3d');
@@ -1696,6 +1872,7 @@ export default function App() {
           }}
           onToggleInspector={() => {
             setRhythmOpen(false);
+            setTutorOpen(false);
             setDrawerMode((m) => (m === 'computational' ? 'closed' : 'computational'));
           }}
           onToggleTheme={() => setTheme((t) => (t === 'paper' ? 'chalkboard' : 'paper'))}
@@ -1781,6 +1958,8 @@ export default function App() {
             onOpen3DScene={handleOpen3DScene}
             onOpenDiagnostic={() => setDiagnosticOpen(true)}
             onOpenPlanMap={() => setMapOpen(true)}
+            onPythonSnapshotChange={setPythonLabSnap}
+            onAskBibiSelection={handleAskBibiSelection}
           />
         )}
 
@@ -2088,6 +2267,21 @@ export default function App() {
             onVerifyChallenge={handleVerifyChallenge}
             onNewChallenge={launchChallenge}
             onToggleHint={() => setShowHint((h) => !h)}
+          />
+        )}
+
+        {/* Native Socratic Notebook Tutor Drawer (available across Module, Lab 3D & History) */}
+        {!(appView === 'lab3d' && introOpen) && (
+          <TutorDrawer
+            open={tutorOpen}
+            theme={theme}
+            ecoMode={ecoMode}
+            context={tutorContext}
+            pendingRequest={pendingTutorRequest}
+            onConsumePendingRequest={handleConsumePendingTutorRequest}
+            onClose={() => setTutorOpen(false)}
+            onApply3DParams={appView === 'lab3d' ? handleApplyTutor3DParams : undefined}
+            onCaptureCanvas={handleCaptureTutorCanvas}
           />
         )}
       </main>

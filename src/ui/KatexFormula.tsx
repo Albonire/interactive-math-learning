@@ -86,6 +86,50 @@ export function KatexInline({
   );
 }
 
+export function KatexBlock({
+  latex,
+  className = '',
+}: {
+  latex: string;
+  className?: string;
+}) {
+  const [fontRev, setFontRev] = useState(() => (katexFontsReady ? 1 : 0));
+
+  useEffect(() => {
+    ensureKatexFontsPrimed();
+    if (katexFontsReady) {
+      setFontRev((r) => (r === 0 ? 1 : r));
+    }
+    const onFonts = () => setFontRev((r) => r + 1);
+    katexFontListeners.add(onFonts);
+    return () => {
+      katexFontListeners.delete(onFonts);
+    };
+  }, []);
+
+  const html = useMemo(() => {
+    try {
+      return katex.renderToString(latex, {
+        throwOnError: false,
+        displayMode: true,
+        strict: false,
+        output: 'html',
+      });
+    } catch {
+      return latex;
+    }
+  }, [latex]);
+
+  return (
+    <div
+      key={fontRev > 0 ? 'katex-block-ready' : 'katex-block-init'}
+      data-katex-ready={fontRev > 0 ? 'true' : 'false'}
+      className={`my-2 py-1.5 px-2 overflow-x-auto border-y border-dashed border-[var(--hairline-strong)] ${className}`.trim()}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+}
+
 interface ScrubTokenProps {
   param: SymbolicParameter;
   value: number;

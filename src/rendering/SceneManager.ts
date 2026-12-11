@@ -1089,6 +1089,16 @@ export class SceneManager {
     this.rhythmBeatPulse = Math.max(0, Math.min(1, Number.isFinite(pulse) ? pulse : 0));
   }
 
+  public captureSnapshotDataUrl(): string | null {
+    if (this.disposed) return null;
+    try {
+      this.renderer.render(this.scene, this.camera);
+      return this.renderer.domElement.toDataURL('image/png');
+    } catch {
+      return null;
+    }
+  }
+
   public dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.frameId);
