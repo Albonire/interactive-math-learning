@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   SCENES,
   buildComputationalBridge,
@@ -98,6 +98,8 @@ import type { StudyModuleId } from './core/studyPlanTypes';
 import type { DiagnosticReport } from './core/diagnostic';
 import { CrayonSvgDefs, RoughUnderline, WebGLFallbackSvg } from './ui/RoughElements';
 
+const MathHistoryPage = lazy(() => import('./history/MathHistoryPage'));
+
 const LESSON_PROGRESS_KEY = 'bibifold_completed_steps_v1';
 
 function loadCompletedSteps(): Set<string> {
@@ -130,7 +132,7 @@ function defaultParamsFor(sceneId: SceneId): Record<string, number> {
 export default function App() {
   const [aiData, setAiData] = useState<PersistedAiData>(() => loadPersistedAiData());
   const initialSceneId: SceneId = aiData.lastSceneId ?? 'lin-span';
-  const [appView, setAppView] = useState<'module' | 'lab3d'>('module');
+  const [appView, setAppView] = useState<'module' | 'lab3d' | 'history'>('module');
   const [activeModuleId, setActiveModuleId] = useState<StudyModuleId>(
     () => aiData.activeModuleId ?? 'M1'
   );
@@ -1673,6 +1675,14 @@ export default function App() {
             const target = STUDY_MODULES[activeModuleId].linked3DSceneId ?? sceneId;
             handleOpen3DScene(target);
           }}
+          onOpenHistory={() => {
+            setRhythmOpen(false);
+            setMapOpen(false);
+            setDiagnosticOpen(false);
+            setDrawerMode('closed');
+            setIntroOpen(false);
+            setAppView('history');
+          }}
           onOpenIntro={() => {
             audioEngineRef.current?.unlock();
             setDrawerMode('closed');
@@ -1746,6 +1756,19 @@ export default function App() {
 
       {/* Main Stage: 32-Module Visual Study Plan OR Flagship 3D WebGL Lab */}
       <main className="relative flex-1 min-h-0 w-full overflow-hidden notebook-paper-bg">
+        {/* Infinite-Zoom Math History Page (Tiempo matemático) */}
+        {appView === 'history' && (
+          <Suspense
+            fallback={
+              <div className="h-full w-full grid place-items-center bg-[#f5efe0] text-[#222038] font-display text-lg">
+                Cargando Tiempo matemático...
+              </div>
+            }
+          >
+            <MathHistoryPage />
+          </Suspense>
+        )}
+
         {/* 32-Module Escalera Workspace (Default Primary Experience) */}
         {appView === 'module' && (
           <ModuleWorkspace

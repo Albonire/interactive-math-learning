@@ -13,7 +13,7 @@ import {
 import { RoughDivider, RoughUnderline } from './RoughElements';
 
 interface TopBarProps {
-  appView: 'module' | 'lab3d';
+  appView: 'module' | 'lab3d' | 'history';
   activeModuleId: StudyModuleId;
   activeSceneId: SceneId;
   drawerMode: 'closed' | 'computational' | 'challenge';
@@ -30,6 +30,7 @@ interface TopBarProps {
   onToggleMap: () => void;
   onToggleDiagnostic: () => void;
   onOpenLinked3D: () => void;
+  onOpenHistory: () => void;
   onOpenIntro: () => void;
   onToggleInspector: () => void;
   onToggleTheme: () => void;
@@ -62,6 +63,7 @@ export function TopBar({
   onToggleMap,
   onToggleDiagnostic,
   onOpenLinked3D,
+  onOpenHistory,
   onOpenIntro,
   onToggleInspector,
   onToggleTheme,
@@ -89,7 +91,7 @@ export function TopBar({
             type="button"
             onClick={() => {
               if (mapOpen) onToggleMap();
-              if (appView === 'lab3d') onBackToModule();
+              if (appView !== 'module') onBackToModule();
             }}
             className="font-display crayon-ink text-[18px] sm:text-[24px] lg:text-[27px] leading-none tracking-wide text-[var(--text-primary)] whitespace-nowrap shrink-0 cursor-pointer"
           >
@@ -107,17 +109,17 @@ export function TopBar({
             className="hidden lg:inline-flex items-baseline gap-1.5 text-[15px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] truncate cursor-pointer transition-colors"
           >
             <span className="text-[var(--text-muted)] whitespace-nowrap font-mono text-[13px]">
-              {appView === 'lab3d' ? `Lab 3D · ${mod.id}` : `${mod.id}/32`}
+              {appView === 'lab3d' ? `Lab 3D · ${mod.id}` : appView === 'history' ? 'Historia · 20 épocas' : `${mod.id}/32`}
             </span>
             <span className="font-display text-[17.5px] text-[var(--text-primary)] truncate">
-              {appView === 'lab3d' ? sceneMeta.shortLabel : mod.shortLabel}
+              {appView === 'lab3d' ? sceneMeta.shortLabel : appView === 'history' ? 'Tiempo matemático' : mod.shortLabel}
             </span>
           </button>
         </div>
 
         {/* Zone 2: Clean Editorial Navigation */}
         <nav aria-label="Navegación principal" className="flex items-center gap-2.5 sm:gap-5 lg:gap-7 shrink-0">
-          {appView === 'lab3d' && (
+          {appView !== 'module' && (
             <button
               type="button"
               data-testid="back-to-module-btn"
@@ -142,7 +144,7 @@ export function TopBar({
             )}
           </button>
 
-          {appView === 'module' ? (
+          {appView !== 'lab3d' ? (
             <>
               <button
                 type="button"
@@ -174,6 +176,22 @@ export function TopBar({
                 <span className="hidden sm:inline">Lab 3D</span>
                 <span className="sm:hidden">3D</span>
               </button>
+
+              <button
+                type="button"
+                data-testid="nav-history-btn"
+                onClick={onOpenHistory}
+                title="Explorar Tiempo matemático: historia interactiva con zoom infinito"
+                className={linkClass(appView === 'history' && !mapOpen && !diagnosticOpen)}
+              >
+                <span className="hidden sm:inline">Historia</span>
+                <span className="sm:hidden">Hist.</span>
+                {appView === 'history' && !mapOpen && !diagnosticOpen && (
+                  <span aria-hidden="true" className="absolute left-0 right-0 -bottom-0.5">
+                    <RoughUnderline crayon="cobalt" theme={theme} seed={53} />
+                  </span>
+                )}
+              </button>
             </>
           ) : (
             <>
@@ -198,6 +216,17 @@ export function TopBar({
                     <RoughUnderline crayon="cobalt" theme={theme} seed={43} />
                   </span>
                 )}
+              </button>
+
+              <button
+                type="button"
+                data-testid="nav-history-btn"
+                onClick={onOpenHistory}
+                title="Explorar Tiempo matemático: historia interactiva con zoom infinito"
+                className={linkClass(false)}
+              >
+                <span className="hidden sm:inline">Historia</span>
+                <span className="sm:hidden">Hist.</span>
               </button>
             </>
           )}
