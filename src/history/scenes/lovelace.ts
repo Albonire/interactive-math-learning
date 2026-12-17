@@ -1,3 +1,5 @@
+import { workshop } from '../kit/scenery';
+import { draw_actor } from '../kit/actors';
 import { Pt, arc, circle, ellipse, rect, spline } from '../engine/geom';
 import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
@@ -291,6 +293,7 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- Ada and Babbage
   p.layer('candle-glow', { rho: 1.2 });
   candleHalo(p, -120, 290, 70);
+  workshop(p, ID);
   p.layer('near', { rho: 1.2 });
   table(p, -280, 500, 440, 200, C.cocoa);
   const notes: Pt[] = [[-410, 285], [-200, 275], [-190, 320], [-405, 330]];
@@ -302,27 +305,18 @@ function draw(p: Painter): void {
   candle(p, -120, 290, 70, { halo: false });
   p.layer('near');
   p.glaze(ellipse(-478, 496, 94, 16, 20), C.indigo, 0.2);
-  p.layer('ada', {
-    rho: 1.2,
-    sprite: { sheet: 'lovelace_ada', anchor: [-478, 498], height: 375, rest: 5, beats: [0, 6, 8], poke: 9, seated: true },
-    anim: { pivot: [-478, 498], group: 'ada' },
-  });
-  p.hot('ada', rect(-600, 115, 250, 390));
+  draw_actor(p, 'ada', -478, 498, 375);
   p.layer('near');
   // the crank
   p.wax([[P.x + 160, 200], [P.x + 260, 200]], C.slate, { w: 14, p: 1 });
-  p.layer('crank', { rho: 1.2, anim: { pivot: [P.x + 260, 200], spin: 1.2 } });
+  const crank = { pivot: [P.x + 260, 200] as Pt, spin: 1.2, grip: [0, -60] as Pt };
+  p.layer('crank', { rho: 1.2, anim: crank });
   p.wax([[P.x + 260, 200], [P.x + 260, 140]], C.slate, { w: 12, p: 1, hand: 0 });
   p.spot(P.x + 260, 140, 12, C.charcoal);
   p.layer('near');
-  p.glaze(ellipse(520, 498, 86, 15, 22), C.indigo, 0.16);
-  p.glaze(ellipse(520, 496, 56, 9, 18), C.umber, 0.18);
-  p.layer('babbage', {
-    rho: 1.2,
-    sprite: { sheet: 'lovelace_babbage', anchor: [520, 502], height: 465, rest: 2, beats: [1, 0], poke: 6 },
-    anim: { pivot: [520, 502], group: 'babbage' },
-  });
-  p.hot('babbage', rect(395, 30, 250, 475));
+  p.glaze(ellipse(424, 498, 86, 15, 22), C.indigo, 0.16);
+  p.glaze(ellipse(424, 496, 56, 9, 18), C.umber, 0.18);
+  draw_actor(p, 'babbage', 424, 502, 465, 1.2, crank);
   p.layer('near');
   p.layer('cat', { rho: 1.2, anim: { pivot: [120, 540], rot: [0.03, 3, 0.5] } });
   cat(p, 120, 550, 80, C.ivory, -1);
@@ -348,5 +342,5 @@ export const lovelace: SceneDef = {
   hole: GEAR,
   draw,
   paper: '#e8dcc4',
-  atmos: { haze: '#c9c6be', light: [0.45, -0.89], grade: { tint: '#b89464', amount: 0.1, sat: 0.84 } },
+  atmos: { haze: '#c9c6be', light: [0.45, -0.89], grade: { tint: '#b89464', amount: 0.1, sat: 1.02 } },
 };

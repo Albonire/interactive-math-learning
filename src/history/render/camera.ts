@@ -50,6 +50,8 @@ export interface Link {
    * other along the step, so the hand-over stays exact.
    */
   look?: [number, number];
+  floor?: [number, number];
+  next_focus?: [number, number];
 }
 
 /** screen = s * x + (tx, ty), in device pixels. */
@@ -82,6 +84,17 @@ export function smoothstep(a: number, b: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+/** Exponential damping with continuous velocity, clamped at the destination on reversal. */
+export function follow_depth(z: number, speed: number, target: number, dt: number) {
+  const omega = 15;
+  const distance = z - target;
+  const slope = speed + omega * distance;
+  const decay = Math.exp(-omega * dt);
+  const remaining = (distance + slope * dt) * decay;
+  if (distance * remaining <= 0) return { z: target, speed: 0 };
+  return { z: target + remaining, speed: (speed - omega * slope * dt) * decay };
+}
+
 export function fixedPoint(link: Link): [number, number] {
   const m = link.k / (link.k - 1);
   return [link.px * m, link.py * m];
@@ -97,8 +110,8 @@ export function pixelsPerUnit(width: number, height: number): number {
  * by m. Infinity once the layer has passed the camera.
  */
 export function depthScale(m: number, rho: number): number {
-  if (m <= 1 || rho === 1) return m;
-  const d = m + rho * (1 - m);
+  if (m <= 0.72 || rho === 1) return m;
+  const d = 1 + (rho - 1) * (1 - m) * smoothstep(0.72, 1, m);
   if (d <= 0.02) return Infinity;
   return m / d;
 }
@@ -139,6 +152,17 @@ export function lookOffset(width: number, height: number, f: number, link: Link)
   return -pixelsPerUnit(width, height) * p * (link.look[0] * (1 - e) + link.look[1] * e);
 }
 
+/** On wide screens keep feet in view without exposing the edge of the parent portal. */
+export function floor_offset(width: number, height: number, f: number, link: Link): number {
+  if (!link.floor) return 0;
+  const sc = pixelsPerUnit(width, height);
+  const half_height = height / (2 * sc);
+  const limit = Math.sqrt((DIAG * 1.025) ** 2 - (width / (2 * sc)) ** 2);
+  const shift = (floor: number) => Math.max(0, Math.min(floor, limit) - half_height);
+  const e = smoothstep(0, 1, f);
+  return -sc * (shift(link.floor[0]) * (1 - e) + shift(link.floor[1]) * e);
+}
+
 /** The portal plane of the base drawing at progress f. */
 export function baseAffine(width: number, height: number, f: number, link: Link): Affine {
   const sc = pixelsPerUnit(width, height);
@@ -146,12 +170,33 @@ export function baseAffine(width: number, height: number, f: number, link: Link)
   const [qx, qy] = fixedPoint(link);
   const [bx, by] = bowOffset(width, height, f, link);
   const lx = lookOffset(width, height, f, link);
-  return { s: sc * m, tx: width / 2 + sc * qx * (1 - m) + bx + lx, ty: height / 2 + sc * qy * (1 - m) + by };
+  return { s: sc * m, tx: width / 2 + sc * qx * (1 - m) + bx + lx, ty: height / 2 + sc * qy * (1 - m) + by + floor_offset(width, height, f, link) };
 }
 
 /** The drawing nested in the portal of the drawing placed by `a`. */
 export function childAffine(a: Affine, link: Link): Affine {
   return { s: a.s / link.k, tx: a.tx + a.s * link.px, ty: a.ty + a.s * link.py };
+}
+
+/** The nested drawing initially fills its opening. Ease out the extra scale before handover. */
+export function portal_frame(parent: Affine, link: Link, f: number, hole: Pt[]) {
+  const frame = childAffine(parent, link);
+  let extent = 0;
+  for (const [x, y] of hole) {
+    extent = Math.max(extent, Math.abs(x - link.px), Math.abs(y - link.py));
+  }
+  // Bound the rate of change so even the tallest doorway keeps travelling forward.
+  const cover = Math.max(1, Math.min(1.52, (extent * link.k) / (PAD - 50)));
+  const scale = cover ** (1 - smoothstep(0.39, 1, f));
+  // Match both the position and the tangent of the next logarithmic zoom.
+  if (link.next_focus && f < 1) {
+    const [qx, qy] = fixedPoint(link);
+    const blend = smoothstep(0.65, 1, f) * (link.k ** (1 - f) - 1) * frame.s;
+    frame.tx += (link.next_focus[0] - qx) * blend;
+    frame.ty += (link.next_focus[1] - qy) * blend;
+  }
+  frame.s *= scale;
+  return { frame, magnification: scale * link.k ** (f - 1) };
 }
 
 /** The drawing that holds the drawing placed by `a` in its portal. */

@@ -1,3 +1,4 @@
+import { NotebookDialog } from './notebook_dialog';
 import { StudyTrail } from './StudyTrail';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import rough from 'roughjs';
@@ -262,13 +263,7 @@ export function CurriculumMapModal({
   );
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Plan de estudio visual (7 Fases, 32 Módulos)"
-      data-testid="curriculum-map-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 bg-black/50"
-    >
+    <NotebookDialog title="Mapa del curso" test_id="curriculum-map-modal" on_close={onClose}>
       <div className="sketch-modal notebook-paper-bg w-full max-w-[1040px] max-h-[92dvh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 shrink-0">
@@ -640,6 +635,6 @@ export function CurriculumMapModal({
           </div>
         </div>
       </div>
-    </div>
+    </NotebookDialog>
   );
 }

@@ -1,3 +1,5 @@
+import { courtyard } from '../kit/scenery';
+import { draw_actor } from '../kit/actors';
 import { Pt, circle, ellipse, rect, smooth, spline, thicken } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
@@ -292,17 +294,13 @@ function draw(p: Painter): void {
   p.pen([[DOOR.x0 - 4, DOOR.y0 - 8], [DOOR.x1 + 4, DOOR.y0 - 8]], { ink: 'sepia', w: 2.4, p: 0.85, dots: false });
 
   // ---------------------------------------------------------------- Ahmes and the bread
+  courtyard(p, ID);
   p.layer('near', { rho: 1.2 });
   const seatShape = rect(-480, 380, 220, 44);
   p.fill(seatShape, C.ochre, { w: 6, p: 1, passes: 1 });
   p.outline(seatShape, { w: 1.8, p: 0.8 });
   p.glaze(ellipse(-345, 494, 80, 14, 18), C.umber, 0.2);
-  p.layer('ahmes', {
-    rho: 1.2,
-    sprite: { sheet: 'egipto_ahmes', anchor: [-365, 494], height: 395, rest: 0, beats: [5, 7, 9], poke: 6, seated: true },
-    anim: { pivot: [-365, 494], group: 'ahmes' },
-  });
-  p.hot('ahmes', rect(-495, 90, 265, 415));
+  draw_actor(p, 'ahmes', -365, 494, 395);
   p.layer('near');
   scroll(p, -65, 385, 290, 104, { color: C.cream, lines: ['1/2 + 1/4', '(8/9 · d)²', 'π ≈ 3,16'], ink: 'sepia', rot: 0.04 });
   const pal = rect(-610, 450, 110, 34);
@@ -352,5 +350,5 @@ export const egipto: SceneDef = {
   draw,
   // a warm ochre sheet, the afternoon sun low on the left, a dusty golden air
   paper: '#efd9ae',
-  atmos: { haze: '#f1d4a6', light: [-0.8, -0.5], grade: { tint: '#de9752', amount: 0.08, sat: 0.86 } },
+  atmos: { haze: '#f1d4a6', light: [-0.8, -0.5], grade: { tint: '#de9752', amount: 0.08, sat: 1.04 } },
 };

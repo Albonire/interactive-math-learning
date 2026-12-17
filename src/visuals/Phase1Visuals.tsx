@@ -129,6 +129,7 @@ export function M1Visual({ theme }: ModuleVisualProps) {
                 <span
                   className="sketch-tile w-8 h-8 border-2 border-[var(--ink-frame-border)] shrink-0"
                   style={{ backgroundColor: swatchColor }}
+                  role="img"
                   aria-label={`Color hexadecimal ${swatchColor}`}
                 />
                 <div className="leading-tight">

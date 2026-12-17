@@ -1,5 +1,6 @@
+import { NotebookDialog } from './notebook_dialog';
 import { createSessionSalt, shuffledOptionOrder } from '../core/optionShuffle';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   DIAGNOSTIC_QUESTIONS,
   FAST_TRACK_THRESHOLD_PERCENT,
@@ -112,16 +113,6 @@ export function DiagnosticModal({
   // correct option cannot be inferred from its position. A new salt per run of the test.
   const [salt, setSalt] = useState(createSessionSalt);
 
-  // Escape closes the dialog, like the curriculum map.
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-
   if (!open) return null;
 
   const q = DIAGNOSTIC_QUESTIONS[idx];
@@ -143,13 +134,7 @@ export function DiagnosticModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Fase 0: Diagnóstico de vacíos"
-      data-testid="diagnostic-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 bg-black/50"
-    >
+    <NotebookDialog title="Diagnóstico de conocimientos" test_id="diagnostic-modal" on_close={onClose}>
       <div className="sketch-modal notebook-paper-bg w-full max-w-[780px] max-h-[92dvh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 shrink-0">
@@ -414,6 +399,6 @@ export function DiagnosticModal({
           )}
         </div>
       </div>
-    </div>
+    </NotebookDialog>
   );
 }

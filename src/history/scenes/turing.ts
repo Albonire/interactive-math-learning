@@ -1,3 +1,5 @@
+import { workshop } from '../kit/scenery';
+import { draw_actor } from '../kit/actors';
 import { Pt, circle, ellipse, rect, smooth } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
@@ -240,6 +242,7 @@ function draw(p: Painter): void {
   p.outline(tip, { w: 1.8, p: 0.85 });
 
   // ---------------------------------------------------------------- the Bombe and the people at work
+  workshop(p, ID);
   p.layer('near', { rho: 1.2 });
   const cab = rect(-860, -170, 520, 680);
   p.fill(cab, C.charcoal, { w: 12, angle: 88, p: 1 });
@@ -267,22 +270,12 @@ function draw(p: Painter): void {
   p.layer('near');
   p.glaze(ellipse(-255, 518, 80, 14, 20), C.indigo, 0.16);
   p.glaze(ellipse(-255, 516, 52, 8, 16), C.umber, 0.18);
-  p.layer('wren', {
-    rho: 1.2,
-    sprite: { sheet: 'turing_wren', anchor: [-255, 520], height: 430, rest: 6, beats: [4, 2, 5], poke: 5, flip: true },
-    anim: { pivot: [-255, 520], group: 'wren' },
-  });
-  p.hot('wren', rect(-375, 85, 240, 440));
+  draw_actor(p, 'wren', -255, 520, 430);
   p.layer('near');
   // Alan Turing, notebook in hand, at the tape
   p.glaze(ellipse(305, 516, 86, 15, 22), C.indigo, 0.16);
   p.glaze(ellipse(305, 514, 56, 9, 18), C.umber, 0.18);
-  p.layer('turing', {
-    rho: 1.2,
-    sprite: { sheet: 'turing', anchor: [305, 518], height: 460, rest: 0, beats: [1, 4, 2], poke: 1, flip: true },
-    anim: { pivot: [305, 518], group: 'turing' },
-  });
-  p.hot('turing', rect(180, 50, 250, 475));
+  draw_actor(p, 'turing', 305, 518, 460);
   p.layer('near');
   // his bicycle against the radiator
   const bx = 640;
@@ -342,5 +335,5 @@ export const turing: SceneDef = {
   hole: CELL,
   draw,
   paper: '#e5e2d5',
-  atmos: { haze: '#c7d0d6', light: [-0.52, -0.85], grade: { tint: '#7f93a3', amount: 0.1, sat: 0.82 } },
+  atmos: { haze: '#c7d0d6', light: [-0.52, -0.85], grade: { tint: '#7f93a3', amount: 0.1, sat: 1.02 } },
 };

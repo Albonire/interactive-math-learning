@@ -1,3 +1,5 @@
+import { courtyard } from '../kit/scenery';
+import { draw_actor } from '../kit/actors';
 import { Pt, circle, ellipse, rect, spline } from '../engine/geom';
 import { birdRig } from '../kit/life';
 import { liveFlame, liveWaterRipples } from '../kit/paint';
@@ -239,6 +241,7 @@ function draw(p: Painter): void {
   }
 
   // ---------------------------------------------------------------- students and Euclid
+  courtyard(p, ID);
   p.layer('near', { rho: 1.2 });
   // Ground shadows beneath students and Euclid
   p.glaze(ellipse(-515, 456, 86, 15, 22), C.indigo, 0.15);
@@ -248,28 +251,10 @@ function draw(p: Painter): void {
   p.glaze(ellipse(465, 456, 92, 16, 22), C.indigo, 0.16);
   p.glaze(ellipse(465, 454, 62, 10, 18), C.umber, 0.18);
 
-  // Older student holding scroll IX.20 — 10-frame folk-art wax-crayon sprite sheet
-  p.layer('st1', {
-    rho: 1.2,
-    sprite: { sheet: 'alex_student_older', anchor: [-515, 458], height: 432, rest: 0, beats: [2, 7, 3], poke: 3 },
-    anim: { pivot: [-515, 458], group: 'st1' },
-  });
-  p.hot('st1', rect(-630, 10, 230, 455));
+  draw_actor(p, 'st1', -515, 458, 432);
 
-  // Child student in coral tunic — 10-frame folk-art wax-crayon sprite sheet
-  p.layer('st2', {
-    rho: 1.2,
-    sprite: { sheet: 'alex_student_young', anchor: [-295, 478], height: 345, rest: 9, beats: [4, 7, 1], poke: 2 },
-    anim: { pivot: [-295, 478], group: 'st2' },
-  });
-  p.hot('st2', rect(-390, 130, 195, 355));
-  // Hand-painted 10-frame thick wax-crayon & dry-brush Euclid sprite sheet
-  p.layer('euclid', {
-    rho: 1.2,
-    sprite: { sheet: 'euclid_pastel', anchor: [465, 458], height: 468, rest: 1, beats: [0, 3, 5], poke: 3, flip: true },
-    anim: { pivot: [465, 458], group: 'euclid' },
-  });
-  p.hot('euclid', rect(330, -20, 260, 485));
+  draw_actor(p, 'st2', -295, 478, 345);
+  draw_actor(p, 'euclid', 465, 458, 468);
 
   // ---------------------------------------------------------------- foreground
   p.layer('fore', { rho: 1.45 });
@@ -300,5 +285,5 @@ export const alejandria: SceneDef = {
   hole: TRI,
   draw,
   paper: '#f4ebd6',
-  atmos: { haze: '#dce8ee', light: [-0.5, -0.86], grade: { tint: '#d4b47c', amount: 0.06, sat: 0.9 } },
+  atmos: { haze: '#dce8ee', light: [-0.5, -0.86], grade: { tint: '#d4b47c', amount: 0.06, sat: 1.04 } },
 };

@@ -1,3 +1,5 @@
+import { workshop } from '../kit/scenery';
+import { draw_actor } from '../kit/actors';
 import { Pt, circle, ellipse, rect, smooth, spline } from '../engine/geom';
 import { liveFlame } from '../kit/paint';
 import { C, mix, shade } from '../engine/palette';
@@ -271,18 +273,14 @@ function draw(p: Painter): void {
   p.fill(ellipse(-246, -436, 5, 3, 8, 0.6), C.mist, { w: 2, p: 0.8, passes: 1 });
 
   // ---------------------------------------------------------------- Descartes at his table
+  workshop(p, ID);
   p.layer('near', { rho: 1.2 });
   candleHalo(p, 120, 230, 60);
   stool(p, -310, 430, 130, 150, C.bark);
   const top = table(p, -30, 420, 400, 190, C.bark, C.rust);
   void top;
   p.glaze(ellipse(-285, 434, 82, 14, 20), C.cocoa, 0.22);
-  p.layer('descartes', {
-    rho: 1.2,
-    sprite: { sheet: 'descartes', anchor: [-280, 436], height: 405, rest: 0, beats: [4, 6, 3], poke: 6, seated: true },
-    anim: { pivot: [-280, 436], group: 'descartes' },
-  });
-  p.hot('descartes', rect(-410, 20, 260, 420));
+  draw_actor(p, 'descartes', -280, 436, 405);
   p.layer('near');
   // La Géométrie, open at a curve with its lines
   const bx = -10;
@@ -348,5 +346,5 @@ export const descartes: SceneDef = {
   hole: HOLE,
   draw,
   paper: '#ece8db',
-  atmos: { haze: '#d6e1e6', light: [-0.82, -0.57], grade: { tint: '#8fa3b0', amount: 0.08, sat: 0.86 } },
+  atmos: { haze: '#d6e1e6', light: [-0.82, -0.57], grade: { tint: '#8fa3b0', amount: 0.08, sat: 1.02 } },
 };

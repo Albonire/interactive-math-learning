@@ -1,10 +1,11 @@
+import { NotebookDialog } from './notebook_dialog';
 /**
  * First-visit welcome for a learner who does not know the plan yet: what this is, how a module
  * works (four verbs), how the dictionary works, a daily goal, and two ways to start.
  * Shown once (remembered in localStorage, or for the session if storage is blocked) and can be
  * reopened from the achievements notebook.
  */
-import { useEffect, useRef } from 'react';
+import { X } from 'lucide-react';
 import type { ThemeMode } from '../core/types';
 import { DAILY_GOAL_OPTIONS, type DailyGoal } from '../storage/gameProgress';
 import { CrayonStepMarker } from './RoughElements';
@@ -36,8 +37,8 @@ export function shouldAutoShowWelcome(opts: { seen: boolean; sealed: number; tra
 }
 
 const STEPS = [
-  { verb: 'Toca', text: 'Cada módulo abre con un reto: manipula el dibujo hasta que algo pase.' },
-  { verb: 'Recorre', text: 'Desplázate: la figura 3D cambia con cada idea, de la intuición a la fórmula.' },
+  { verb: 'Toca', text: 'Resuelve el primer reto manipulando el dibujo.' },
+  { verb: 'Recorre', text: 'Desplázate para ver cómo cambia la figura 3D con cada idea.' },
   { verb: 'Consulta', text: 'El atlas resume las representaciones, el temario y la bibliografía.' },
   { verb: 'Programa y sella', text: 'Ejecuta el código en el navegador y responde para sellar el módulo.' },
 ] as const;
@@ -52,32 +53,19 @@ interface Props {
 }
 
 export function WelcomeGuide({ theme, goal, onSetGoal, onStartDiagnostic, onStartHere, onClose }: Props) {
-  const primaryRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    primaryRef.current?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-6 bg-black/45" data-testid="welcome-guide">
+    <NotebookDialog title="Tu curso de matemáticas" test_id="welcome-guide" on_close={onClose}>
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="welcome-title"
-        className="sketch-modal notebook-paper-bg w-full max-w-[640px] max-h-[92dvh] overflow-y-auto px-5 py-5 sm:px-8 sm:py-7 space-y-5"
+        className="sketch-modal notebook-paper-bg w-full max-w-[640px] max-h-[92dvh] overflow-y-auto px-5 py-5 sm:px-8 sm:py-7 space-y-3 sm:space-y-5"
       >
         <div className="space-y-1.5">
-          <div className="font-hand text-[14px] text-[var(--ui-accent)]">Cuaderno del cartógrafo</div>
+          <button className="guide-close" onClick={onClose} aria-label="Cerrar guía"><X /></button>
+          <div className="guide-label">7 fases · 32 módulos</div>
           <h2 id="welcome-title" className="font-display crayon-ink text-[27px] sm:text-[31px] leading-tight text-[var(--text-primary)]">
-            Vas a dibujar el mapa de las matemáticas
+            Tu curso de matemáticas
           </h2>
           <p className="text-[16px] leading-relaxed text-[var(--text-secondary)]">
-            32 regiones en 7 fases, de los números y la lógica hasta el álgebra lineal, la probabilidad y el
-            backpropagation. Cada región se entiende con las manos, se ve en 3D, se programa y se sella. Lo sellado
-            vuelve en repasos espaciados para que no se olvide.
+            Desde los primeros números hasta las redes neuronales, cada módulo tiene cuatro pasos.
           </p>
         </div>
 
@@ -96,7 +84,7 @@ export function WelcomeGuide({ theme, goal, onSetGoal, onStartDiagnostic, onStar
         <p className="text-[14.5px] text-[var(--text-secondary)]">
           Las palabras con{' '}
           <span className="underline decoration-wavy decoration-[var(--ui-accent)] underline-offset-[3px]">subrayado ondulado</span>{' '}
-          abren el Crayón Diccionario: tócalas cuando un término te frene.
+          abren el diccionario. Tócalas para ver una definición.
         </p>
 
         <div>
@@ -120,15 +108,14 @@ export function WelcomeGuide({ theme, goal, onSetGoal, onStartDiagnostic, onStar
 
         <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
           <button
-            ref={primaryRef}
             type="button"
             onClick={onStartDiagnostic}
             data-testid="welcome-diagnostic"
             className="sketch-btn flex-1 px-4 py-2.5 cursor-pointer font-display text-[17px] text-[var(--ui-accent)]"
             data-active="true"
           >
-            Hacer el diagnóstico primero
-            <span className="block font-hand text-[13px] text-[var(--text-muted)]">Unos minutos para saltar lo que ya sabes</span>
+            Hacer el diagnóstico
+            <span className="block font-hand text-[13px] text-[var(--text-muted)]">Descubre qué necesitas repasar</span>
           </button>
           <button
             type="button"
@@ -136,11 +123,11 @@ export function WelcomeGuide({ theme, goal, onSetGoal, onStartDiagnostic, onStar
             data-testid="welcome-start"
             className="sketch-btn flex-1 px-4 py-2.5 cursor-pointer font-display text-[17px] text-[var(--text-primary)]"
           >
-            Empezar por M1
-            <span className="block font-hand text-[13px] text-[var(--text-muted)]">Desde el principio, a mi ritmo</span>
+            Empezar el curso
+            <span className="block font-hand text-[13px] text-[var(--text-muted)]">Módulo 1 · Números y bases</span>
           </button>
         </div>
       </div>
-    </div>
+    </NotebookDialog>
   );
 }

@@ -34,7 +34,6 @@ import type {
   LayOpts,
 } from '../painter';
 import { inkOf, pickStop, project } from '../painter';
-import { spriteRoughBox } from '../../render/sprite';
 import { LayerMesh, MeshBuilder, StrokeStyle, TOOL } from './mesh';
 import glyphData from './glyphs.json';
 
@@ -147,11 +146,11 @@ export class StrokePainter implements Painter {
   }
 
   finish(): StrokeOut {
-    const ls = [...this.layersMap.values()].filter((l) => l.marks > 0 || !!l.spec.sprite || !!l.spec.live).sort((a, b) => a.order - b.order);
+    const ls = [...this.layersMap.values()].filter((l) => l.marks > 0 || !!l.spec.live).sort((a, b) => a.order - b.order);
     return {
       layers: ls.map((l) => {
         const mesh = l.mesh.finish(l.marks);
-        l.spec.box = mesh.box ?? (l.spec.sprite ? spriteRoughBox(l.spec.sprite) : null);
+        l.spec.box = mesh.box;
         l.spec.count = l.marks;
         return { spec: l.spec, mesh };
       }),
@@ -170,15 +169,15 @@ export class StrokePainter implements Painter {
         undraw: o.undraw ?? [0.16, 0.6],
         draw: o.draw ?? null,
         enter: o.enter ?? null,
+        exit: o.exit,
         anim: o.anim ?? null,
         hold: !!o.hold,
-        sprite: o.sprite ?? null,
         live: !!o.live,
         rig: !!o.rig,
-        box: o.sprite ? spriteRoughBox(o.sprite) : null,
+        box: null,
         count: 0,
       };
-      st = { spec, mesh: new MeshBuilder(), marks: 0, order: o.sprite || o.live ? this.marked++ : Infinity };
+      st = { spec, mesh: new MeshBuilder(), marks: 0, order: o.live ? this.marked++ : Infinity };
       this.layersMap.set(name, st);
     }
     this.cur = st;
@@ -733,9 +732,9 @@ export class StrokePainter implements Painter {
     const gay = Math.sin(axisRad);
     const gproj = project(bbox(pts), gax, gay);
     const baseW = o.w ?? 20;
-    const maxRows = 42;
+    const maxRows = 66;
     const step = Math.max(baseW * (o.gap ?? 0.6), spanV / maxRows);
-    const effW = Math.max(baseW, step * 1.55);
+    const effW = Math.max(baseW, step * 1.86);
     const toWorld = (u: number, v: number): Pt => [u * ca - v * sa, u * sa + v * ca];
     const clip = this.clips[this.clips.length - 1];
     const p = o.p ?? 0.88;
@@ -747,7 +746,7 @@ export class StrokePainter implements Painter {
         if (u1 - u0 < 1) continue;
         const midW = toWorld((u0 + u1) * 0.5, v);
         const gt = (midW[0] * gax + midW[1] * gay - gproj.t0) / Math.max(1e-6, gproj.t1 - gproj.t0);
-        let col = pickStop(stops, gt + (R() - 0.5) * 0.09, R);
+        let col = pickStop(stops, gt + (R() - 0.5) * 0.046, R);
         if (vary > 0) col = shade(col, (R() - 0.5) * vary * 2);
         const style: StrokeStyle = {
           tool: TOOL.WAX,
@@ -1045,7 +1044,7 @@ export class StrokePainter implements Painter {
     const mark = this.begin();
     const align = o.align ?? 'center';
     const ox = align === 'center' ? -totalW * 0.5 : align === 'right' || align === 'end' ? -totalW : 0;
-    const oy = ((font.ascender + font.descender) * 0.5) * baseScale;
+    const oy = ((font.ascender + font.descender) * 0.5) * size;
     const rot = o.rot ?? 0;
     const cr = Math.cos(rot);
     const sr = Math.sin(rot);
@@ -1083,7 +1082,7 @@ export class StrokePainter implements Painter {
         const jitterY = (R() - 0.5) * size * 0.03 + item.shift * size;
         for (let i = 0; i < g.verts.length; i += 2) {
           const lx = penX + g.verts[i] * sc;
-          const ly = oy - g.verts[i + 1] * sc + jitterY;
+          const ly = oy + g.verts[i + 1] * sc + jitterY;
           const [wx, wy] = this.xfPt([x + lx * cr - ly * sr, y + lx * sr + ly * cr]);
           const [b0, b1, wt] = skin(wx, wy);
           const [sway, swayPhase] = this.swayAt(wx, wy);

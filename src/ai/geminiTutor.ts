@@ -29,6 +29,9 @@ export interface TutorContext {
   selectedSection?: string;
   surroundingText?: string;
   pageContext?: string;
+  history_lead?: string;
+  history_question?: string;
+  history_hint?: string;
   optionalImageBase64?: string;
   optionalImageMimeType?: string;
 }
@@ -106,18 +109,18 @@ const QUICK_ACTIONS_BY_VIEW: Record<TutorAppView, TutorQuickAction[]> = {
   history: [
     {
       id: 'hist-csml',
-      label: '¿Cómo conecta esta época con CS/ML?',
-      prompt: '¿Cómo conectan los hitos de esta línea histórica de las matemáticas con la Ingeniería de Sistemas moderna y el Machine Learning?',
+      label: '¿Cómo lo usamos hoy?',
+      prompt: 'Muéstrame un ejemplo de cómo se usa hoy la idea matemática de esta época en la computación.',
     },
     {
       id: 'hist-core',
       label: 'Explícame la idea matemática central',
-      prompt: 'Explícame la idea matemática central detrás de la evolución histórica que estoy recorriendo en Tiempo matemático, usando una fórmula clave.',
+      prompt: 'Explícame la idea matemática de esta época con un ejemplo sencillo basado en la escena.',
     },
     {
       id: 'hist-fact',
-      label: 'Dame una curiosidad histórica',
-      prompt: 'Cuéntame una curiosidad histórica poco conocida pero matemáticamente profunda sobre cómo nació una notación o teorema que hoy usamos en computación.',
+      label: '¿Qué sigue en debate?',
+      prompt: '¿Qué sabemos con certeza de esta época y qué sigue en debate?',
     },
   ],
 };
@@ -131,7 +134,7 @@ export function getContextBadgeLabel(ctx: TutorContext): string {
     return ctx.sceneTitle ? `Lab 3D · ${ctx.sceneTitle}` : 'Lab 3D · Escena interactiva';
   }
   if (ctx.appView === 'history') {
-    return 'Historia · Tiempo matemático';
+    return 'Historia · ' + (ctx.sceneTitle || 'Tiempo matemático');
   }
   if (ctx.moduleId && ctx.moduleTitle) {
     return `${ctx.moduleId} · ${ctx.moduleTitle}`;
@@ -153,6 +156,9 @@ export function buildTutorSystemInstruction(ctx: TutorContext): string {
     'Si el estudiante adjunta una imagen (cuaderno manuscrito, trazo libre o captura del lienzo 3D), describe brevemente lo que observas y corrige o guía paso a paso a partir de esa evidencia visual.',
   ];
 
+  if (ctx.appView === 'history') {
+    lines.push('Céntrate en la época activa del viaje. Distingue las pruebas históricas de las hipótesis y de los detalles imaginados de la ilustración. Usa un ejemplo de la escena al explicar las matemáticas.');
+  }
   if (ctx.appView === 'lab3d') {
     const paramGuide =
       ctx.paramSpecs && ctx.paramSpecs.length > 0
@@ -214,8 +220,9 @@ export function buildTutorUserPrompt(userMessage: string, ctx: TutorContext): st
     }
   }
   if (ctx.pageContext && ctx.pageContext.trim().length > 0) {
-    parts.push(`- Contexto extraído de toda la página del módulo:\n${ctx.pageContext.trim().slice(0, 3200)}`);
+    parts.push(`- ${ctx.appView === 'history' ? 'Época e ilustración actuales' : 'Contexto extraído de toda la página del módulo'}:\n${ctx.pageContext.trim().slice(0, 3200)}`);
   }
+  if (ctx.history_question) parts.push(`- Reto de la época: ${ctx.history_question}`);
   if (ctx.optionalImageBase64) {
     parts.push('- Adjunto visual: el estudiante incluyó una imagen del cuaderno o captura del lienzo.');
   }

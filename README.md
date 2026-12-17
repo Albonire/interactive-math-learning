@@ -46,7 +46,9 @@ Test your geometric intuition in `Reto Práctico`: as your parameters approach t
 
 ## Curriculum
 
-BIBIFOLD has two layers that share the same hand-drawn visual language:
+BIBIFOLD opens in **Historia**. The camera follows your scroll, drag or pinch through 20 nested drawings, then returns to Ishango. Arrow keys step between eras, Home and End jump to the first and last, and Space starts or pauses automatic travel. The expand button opens an immersive view with a compact reading bar. Press Escape to exit. With reduced motion enabled the camera steps directly between drawings. Each era includes a question and a hint that work without an AI connection.
+
+Use **Curso** or **Lab 3D** to switch workspaces. Returning to **Historia** restores the current era. The settings menu includes the course map, diagnostic and display options.
 
 1. **Study plan (32 modules, phases 0 to 6)**: diagnostic, foundations (M1-M6), discrete mathematics (M7-M12), calculus (M13-M17), linear algebra (M18-M23), probability and statistics (M24-M27) and advanced mathematics for ML (M28-M32). Each module follows the five-step ladder (image, small concrete calculation, formal definition, Python, application) and ends with an R-OM multiple-choice checkpoint. The source of truth is `src/core/studyPlan.ts` and `src/core/studyPlanData{A,B}.ts`.
 2. **WebGL 3D Lab (8 guided lessons)**: the deep-dive scenes below, linked from the study modules that use them.

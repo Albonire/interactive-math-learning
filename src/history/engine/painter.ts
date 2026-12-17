@@ -11,10 +11,9 @@
  * shows the same tooth and switching level while zooming does not pop.
  */
 import { Pt, arc, bbox, resample, smooth } from './geom';
-import { INK, Ink, hexToRgb, shade } from './palette';
+import { INK, Ink, hexToRgb, mix, shade } from './palette';
 import { Rng, TAU, clamp, hashKeys, rng, seeded } from './rng';
 import { Rig, SkinFn } from './rig';
-import { SpriteSpec, spriteRoughBox } from '../render/sprite';
 
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 export type AnyCanvas = HTMLCanvasElement | OffscreenCanvas;
@@ -249,11 +248,10 @@ export interface LayerOpts {
    * view, stroke by stroke, as the camera moves in (and goes again on the way back).
    */
   enter?: [number, number];
+  exit?: [number, number];
   anim?: Anim;
   /** A near layer that stays to the end of the step instead of fading. */
   hold?: boolean;
-  /** An animated character sprite sheet drawn directly by the compositor. */
-  sprite?: SpriteSpec;
   /** Redrawn dynamically at 12fps on the GPU. */
   live?: boolean;
   /** Articulated with a 32-bone GPU Rig. */
@@ -276,10 +274,9 @@ export interface LayerSpec {
   undraw: [number, number];
   draw: [number, number] | null;
   enter: [number, number] | null;
+  exit?: [number, number];
   anim: Anim | null;
   hold: boolean;
-  /** Optional sprite sheet drawn directly by the compositor instead of vector marks. */
-  sprite: SpriteSpec | null;
   /** True for 12fps live-redrawn dynamic stroke layers. */
   live?: boolean;
   /** True for 32-bone GPU-skinned puppet layers. */
@@ -444,13 +441,13 @@ export class RasterPainter implements Painter {
         undraw: o.undraw ?? [0.16, 0.6],
         draw: o.draw ?? null,
         enter: o.enter ?? null,
+        exit: o.exit,
         anim: o.anim ?? null,
         hold: !!o.hold,
-        sprite: o.sprite ?? null,
-        box: o.sprite ? spriteRoughBox(o.sprite) : null,
+        box: null,
         count: 0,
       };
-      st = { spec, target: null, idx: 0, order: o.sprite ? this.marked++ : Infinity };
+      st = { spec, target: null, idx: 0, order: Infinity };
       if (!this.dry && this.targetOf) st.target = this.targetOf(spec);
       this.states.set(name, st);
     }
@@ -1438,7 +1435,7 @@ export function pickStop(stops: Stop[], t: number, R: () => number): string {
     const b = stops[i + 1];
     if (t <= b.t) {
       const k = (t - a.t) / Math.max(1e-6, b.t - a.t);
-      return R() < k ? b.color : a.color;
+      return mix(a.color, b.color, clamp(k + (R() - 0.5) * 0.26, 0, 1));
     }
   }
   return stops[stops.length - 1].color;

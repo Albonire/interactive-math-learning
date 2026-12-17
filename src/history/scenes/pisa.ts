@@ -1,3 +1,5 @@
+import { courtyard } from '../kit/scenery';
+import { draw_actor } from '../kit/actors';
 import { Pt, circle, ellipse, rect, spline } from '../engine/geom';
 import { rabbitRig } from '../kit/life';
 import { liveTurningPage } from '../kit/paint';
@@ -6,7 +8,7 @@ import { Painter } from '../engine/painter';
 import { rng } from '../engine/rng';
 import { archShape, house, table } from '../kit/build';
 import { birds, cloud, grassTufts, sky, streak, water } from '../kit/nature';
-import { person, rabbit, cat } from '../kit/people';
+import { rabbit, cat } from '../kit/people';
 import { barrelEnd, scroll, ship } from '../kit/props';
 import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
@@ -185,54 +187,21 @@ function draw(p: Painter): void {
   p.wax([[-820, 430], [-450, 430]], C.bark, { w: 5, p: 1 });
 
   // ---------------------------------------------------------------- Fibonacci, a merchant and a child
+  courtyard(p, ID);
   p.layer('near', { rho: 1.2 });
   p.glaze(ellipse(330, 492, 86, 15, 22), C.indigo, 0.16);
   p.glaze(ellipse(330, 490, 56, 9, 18), C.umber, 0.18);
-  p.layer('fibonacci', {
-    rho: 1.2,
-    sprite: { sheet: 'pisa_fibonacci', anchor: [330, 494], height: 460, rest: 0, beats: [1, 3, 6], poke: 7 },
-    anim: { pivot: [330, 494], group: 'fibonacci' },
-  });
-  p.hot('fibonacci', rect(205, 25, 250, 475));
+  draw_actor(p, 'fibonacci', 330, 494, 460);
   p.layer('near');
-  person(p, {
-    x: 560,
-    y: 500,
-    h: 430,
-    facing: -1,
-    skin: C.skin2,
-    outfit: 'robe',
-    color: C.olive,
-    trim: C.ochre,
-    belt: C.umber,
-    hat: 'hood',
-    hatColor: C.brick,
-    beard: 'short',
-    beardColor: C.cocoa,
-    hands: { l: [470, 280], r: [620, 300] },
-    seed: 'merchant',
-  });
+  draw_actor(p, 'merchant', 560, 500, 430);
+  p.layer('near');
   for (let i = 0; i < 5; i++) {
     const coin = ellipse(470 + (i % 3) * 14, 280 - Math.floor(i / 3) * 8, 10, 5, 12);
     p.fill(coin, C.gold, { w: 3, p: 1, passes: 1 });
     p.outline(coin, { w: 1.2, p: 0.8 });
   }
-  person(p, {
-    x: -330,
-    y: 510,
-    h: 300,
-    child: true,
-    facing: 1,
-    skin: C.skin1,
-    outfit: 'tunic',
-    color: C.marigold,
-    hair: 'curly',
-    hairColor: C.ochre,
-    mouth: 'open',
-    hands: { l: [-390, 360], r: [-260, 300] },
-    arm: { layer: 'kid-arm', rot: [0.12, 0.9, 0.4] },
-    seed: 'kid',
-  });
+  draw_actor(p, 'listener', -330, 510, 300);
+  p.layer('near');
 
   // ---------------------------------------------------------------- foreground: the counting table
   butterfly(p, 'butterfly', -580, 340, 20, { rho: 1.3, color: C.lemon, range: [130, 80] });
@@ -263,5 +232,5 @@ export const pisa: SceneDef = {
   hole: PAGE,
   draw,
   paper: '#f5e8ce',
-  atmos: { haze: '#eddcc0', light: [-0.68, -0.73], grade: { tint: '#d49a5c', amount: 0.07, sat: 0.89 } },
+  atmos: { haze: '#eddcc0', light: [-0.68, -0.73], grade: { tint: '#d49a5c', amount: 0.07, sat: 1.04 } },
 };

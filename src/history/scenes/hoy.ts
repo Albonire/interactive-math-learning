@@ -1,3 +1,5 @@
+import { workshop } from '../kit/scenery';
+import { draw_actor } from '../kit/actors';
 import { Pt, blob, circle, ellipse, rect, spline } from '../engine/geom';
 import { catRig } from '../kit/life';
 import { C, shade } from '../engine/palette';
@@ -187,16 +189,12 @@ function draw(p: Painter): void {
   p.pen([...offset(MOON, 9), offset(MOON, 9)[0]], { ink: 'dark', w: 2.4, p: 0.8, dots: false });
 
   // ---------------------------------------------------------------- the maths club
+  workshop(p, ID);
   p.layer('near', { rho: 1.2 });
   telescope(p, -170, 470, [P.x, P.y]);
   p.glaze(ellipse(-275, 518, 72, 13, 20), C.indigo, 0.22);
   p.glaze(ellipse(-275, 516, 46, 8, 16), C.umber, 0.16);
-  p.layer('astro', {
-    rho: 1.2,
-    sprite: { sheet: 'hoy_astro', anchor: [-275, 520], height: 365, rest: 2, beats: [3, 4, 8], poke: 3 },
-    anim: { pivot: [-275, 520], group: 'astro' },
-  });
-  p.hot('astro', rect(-380, 150, 210, 380));
+  draw_actor(p, 'astro', -275, 520, 365);
   p.layer('near');
   table(p, 360, 520, 460, 180, C.ivory);
   laptop(p, 388, 350, 300, ['theorem infinitos_primos (n : ℕ) :', '    ∃ p, n ≤ p ∧ p.Prime :=', '  Nat.exists_infinite_primes n', '-- sin errores']);
@@ -205,21 +203,11 @@ function draw(p: Painter): void {
   steam(p, 'coffee', 178, 296, 54, { rho: 1.2 });
   stool(p, 640, 530, 88, 128, C.charcoal);
   p.glaze(ellipse(630, 532, 82, 14, 20), C.indigo, 0.18);
-  p.layer('coder', {
-    rho: 1.2,
-    sprite: { sheet: 'hoy_coder', anchor: [646, 534], height: 368, rest: 9, beats: [5, 2, 3], poke: 5, flip: true, seated: true },
-    anim: { pivot: [630, 534], group: 'coder' },
-  });
-  p.hot('coder', rect(500, 120, 260, 420));
+  draw_actor(p, 'coder', 646, 534, 368);
   p.layer('near');
   p.glaze(ellipse(60, 528, 84, 15, 22), C.indigo, 0.22);
   p.glaze(ellipse(60, 526, 54, 9, 18), C.umber, 0.16);
-  p.layer('friend', {
-    rho: 1.2,
-    sprite: { sheet: 'hoy_friend', anchor: [60, 530], height: 445, rest: 9, beats: [3, 0, 4], poke: 7 },
-    anim: { pivot: [60, 530], group: 'friend' },
-  });
-  p.hot('friend', rect(-65, 80, 250, 455));
+  draw_actor(p, 'friend', 31, 530, 445);
   p.layer('cat', { rho: 1.2, anim: { pivot: [-40, 600], rot: [0.03, 3.4, 0] } });
   cat(p, -40, 600, 70, C.charcoal, 1);
 
@@ -280,5 +268,5 @@ export const hoy: SceneDef = {
   hole: MOON,
   draw,
   paper: '#e4e2e8',
-  atmos: { haze: '#4b537a', light: [0.48, -0.88], grade: { tint: '#7078a8', amount: 0.09, sat: 0.88 } },
+  atmos: { haze: '#4b537a', light: [0.48, -0.88], grade: { tint: '#7078a8', amount: 0.09, sat: 1.02 } },
 };

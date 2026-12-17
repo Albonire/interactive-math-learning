@@ -42,10 +42,10 @@ export const ERAS: readonly Era[] = [
     story:
       'A orillas del lago Eduardo, en el centro de África, alguien talló grupos de muescas en un hueso de babuino. Es uno de los objetos de conteo más antiguos que conocemos. Hay quien ve en sus columnas 11, 13, 17 y 19, los primos entre 10 y 20; la mayoría de especialistas cree que es una coincidencia o un calendario lunar.',
     people: 'Pescadores y talladores del Paleolítico superior',
-    alt: 'Atardecer en el lago Eduardo, visto desde un abrigo de roca con manos pintadas y grupos de muescas en la pared. Un tallador marca un hueso junto al fuego, un niño cuenta con los dedos y un pescador vuelve con su captura; en el lago hay hipopótamos y una canoa, y al fondo humean los volcanes bajo la luna.',
-    portal: { x: 60, y: -120 },
-    ratio: 6,
-    look: -40,
+    alt: 'Atardecer en el lago Eduardo. Bajo una acacia, una pescadora vuelve con su captura. Un tallador hace muescas en un hueso junto al fuego y un niño cuenta con los dedos. En el agua se refleja el sol, que abre el paso a Babilonia.',
+    portal: { x: 65, y: -143 },
+    ratio: 7,
+    look: -85,
   },
   {
     id: 'babilonia',
@@ -57,7 +57,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Patio de una escuela de escribas junto al Éufrates, con un zigurat al fondo. Un maestro señala una gran tablilla de arcilla con las filas de Plimpton 322 escritas en cuñas; una aprendiz sostiene la tablilla redonda YBC 7289 y un niño copia signos; hay palmeras y tablillas secándose al sol.',
     portal: { x: 0, y: -140 },
     ratio: 6,
-    look: -80,
+    look: -32,
   },
   {
     id: 'egipto',
@@ -81,7 +81,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Patio de columnas en Alejandría; al fondo, el faro todavía en obra, con andamios y una grúa. Sobre una tabla de arena está trazada la primera proposición de los Elementos: un triángulo equilátero construido con dos círculos, con el enunciado en griego. Euclides sostiene un compás, un estudiante lee un rollo y otro más pequeño escucha; en primer plano hay un ábaco de piedras.',
     portal: { x: 0, y: -60 },
     ratio: 6.5,
-    look: 250,
+    look: 167,
   },
   {
     id: 'siracusa',
@@ -93,7 +93,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Patio junto al puerto de Siracusa, con el templo de Atenea en la isla de Ortigia al fondo. En la arena hay un gran círculo con un hexágono dentro y otro fuera, y la cuenta 3 + 10/71 < π < 3 + 1/7. Arquímedes lo señala con una vara; un niño gira la manivela de un tornillo que sube agua de un canal a una pila; hay barcos en el puerto, un olivo, ánforas y un cesto de higos.',
     portal: { x: 0, y: 40 },
     ratio: 6.5,
-    look: 200,
+    look: 132,
   },
   {
     id: 'wei',
@@ -105,7 +105,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Pabellón de columnas rojas entre bambúes, con montañas en la niebla. Sobre un pie lacado descansa un espejo redondo de bronce con el dibujo TLV. Liu Hui, sentado a una mesa baja, tiene delante tablillas de bambú atadas con cordel con un círculo y su polígono, una piedra de tinta y un pincel; un alumno forma 3072 con varillas rojas en un tablero, con un hueco en el lugar de las centenas, y al lado hay un haz de varillas rojas y negras. En primer plano humea un incensario en forma de montaña.',
     portal: { x: 0, y: -110 },
     ratio: 6.5,
-    look: 200,
+    look: 148,
   },
   {
     id: 'india',
@@ -129,7 +129,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Plaza de Copán con la Escalinata de los Jeroglíficos, una estela tallada y la selva al fondo, con un templo rojo entre los árboles y guacamayas rojas. En el muro de estuco rojo hay pintada una gran concha, el signo del cero. Un escriba pinta números de puntos y barras (0, 1, 5, 13 y 19) en un códice plegado de papel de corteza, con un tintero de caracola, y lo mira un aprendiz; la estela lleva la fecha 9.16.0.0.0 y humea un incensario. En primer plano hay un vaso pintado y una cesta de cacao.',
     portal: { x: 0, y: -120 },
     ratio: 6.5,
-    look: -140,
+    look: -74,
   },
   {
     id: 'bagdad',
@@ -189,7 +189,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Königsberg desde una terraza: el río Pregel rodea la isla del Kneiphof, con la catedral y la universidad, y siete puentes marcados de la a a la g por los que pasea la gente. En la terraza unos vecinos discuten el problema y sobre un escritorio está el artículo de Euler, con su mapa: las zonas de tierra A, B, C y D, los puentes de la a a la g y su cuenta de puentes por zona.',
     portal: { x: -40, y: -40 },
     ratio: 6.5,
-    look: 180,
+    look: 224,
   },
   {
     id: 'lovelace',
@@ -201,7 +201,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Salón victoriano con papel pintado. En la pared gira una gran rueda de latón con dientes, y al lado cuelga el retrato de Jacquard tejido en seda con tarjetas perforadas. Ada Lovelace escribe la nota G, con B₇ = −1/30; Babbage gira la manivela de un fragmento de su máquina; hay tarjetas perforadas, un gato y lluvia de Londres en la ventana.',
     portal: { x: 0, y: -100 },
     ratio: 6.5,
-    look: -280,
+    look: -199,
   },
   {
     id: 'cantor',
@@ -248,7 +248,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Barracón de Bletchley Park. A lo ancho de la pared corre una cinta de papel dividida en casillas con ceros y unos, y un cabezal de lectura en el estado q₃ lee la casilla central. A un lado, la Bombe con sus tambores de colores girando y una operadora; Alan Turing toma notas; hay una bicicleta, la taza encadenada al radiador, una Enigma sobre la mesa y ventanas con cinta antiexplosión que dan a la mansión.',
     portal: { x: 0, y: -100 },
     ratio: 6.5,
-    look: 30,
+    look: 22,
   },
   {
     id: 'mandelbrot',
@@ -272,7 +272,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Azotea de noche en una ciudad actual, bajo una luna llena enorme y guirnaldas de luces. Una niña mira la luna por un telescopio y una amiga revisa en un portátil una demostración en Lean; en una pizarra pone «11, 13, 17, 19... ¿infinitos? Euclides: sí». Sobre una manta hay un cuaderno con muescas, como el hueso de Ishango, y una caja de pizza con π.',
     portal: { x: 0, y: -200 },
     ratio: 6,
-    look: -60,
+    look: -32,
   },
 ];
 
@@ -288,10 +288,19 @@ function defaultBow(e: Era, i: number): [number, number] {
   return [nx * BOW * side, ny * BOW * side * 0.6];
 }
 
+const foreground = ERAS.map(era => era.id === 'ishango' ? 356 : 505);
+
+function focus_point(era: Era): [number, number] {
+  const factor = era.ratio / (era.ratio - 1);
+  return [era.portal.x * factor, era.portal.y * factor];
+}
+
 export const LINKS = ERAS.map((e, i) => ({
   px: e.portal.x,
   py: e.portal.y,
   k: e.ratio,
+  next_focus: focus_point(ERAS[(i + 1) % ERAS.length]),
+  floor: [foreground[i], foreground[(i + 1) % ERAS.length]] as [number, number],
   bow: e.bow ?? defaultBow(e, i),
   look: [e.look ?? 0, ERAS[(i + 1) % ERAS.length].look ?? 0] as [number, number],
 }));

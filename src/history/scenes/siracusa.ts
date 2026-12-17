@@ -1,3 +1,5 @@
+import { courtyard } from '../kit/scenery';
+import { draw_actor } from '../kit/actors';
 import { Pt, ellipse, rect, smooth, spline } from '../engine/geom';
 import { birdRig } from '../kit/life';
 import { liveWaterRipples } from '../kit/paint';
@@ -153,11 +155,8 @@ function draw(p: Painter): void {
   // a boy behind the screw, at its crank
   p.glaze(ellipse(-610, 195, 58, 10, 18), C.indigo, 0.14);
   p.glaze(ellipse(-610, 194, 38, 6, 16), C.umber, 0.16);
-  p.layer('sira-boy', {
-    sprite: { sheet: 'siracusa_boy', anchor: [-610, 196], height: 265, rest: 0, beats: [1], poke: 9, gesture: [2.2, 3.2], hold: [3, 5] },
-    anim: { pivot: [-610, 196], group: 'sira-boy' },
-  });
-  p.hot('sira-boy', rect(-705, -75, 190, 275));
+  const crank = { pivot: [-540, 120] as Pt, spin: 0.9, grip: [34, 0] as Pt };
+  draw_actor(p, 'sira-boy', -610, 196, 265, 1, crank);
   p.layer('screw');
   // the screw itself, on two trestles
   for (const [tx, ty] of [[-708, 332], [-600, 215]] as const) {
@@ -167,7 +166,7 @@ function draw(p: Painter): void {
 
   // the circumscribed hexagon, scratched round the outside of the circle
   const outer = polygon(6, 1 / Math.cos(Math.PI / 6));
-  p.pen([...outer, outer[0]], { ink: 'sepia', w: 2.4, p: 0.8, dots: false });
+  p.pen([...outer, outer[0]], { ink: '#85412d', w: 4.8, p: 1, dots: false });
   // the bounds, written in the sand below
   p.text('3 + 10/71  <  π  <  3 + 1/7', P.x, P.y + RY + 70, { size: 34, ink: 'sepia', align: 'center' });
   p.text('96', P.x + RX + 76, P.y - 70, { size: 30, ink: 'sepia', align: 'center' });
@@ -193,10 +192,10 @@ function draw(p: Painter): void {
     for (let i = 0; i < 40; i++) p.spot(P.x + (R() - 0.5) * RX * 2, P.y + (R() - 0.5) * RY * 2, 3, R() < 0.5 ? C.wheat : C.ochre);
     // inside: the hexagon, and the twelve sides it doubles to
     const hex = polygon(6, 1);
-    p.pen([...hex, hex[0]], { ink: 'sepia', w: 2.4, p: 0.8, dots: false });
+    p.pen([...hex, hex[0]], { ink: '#85412d', w: 4.8, p: 1, dots: false });
     const dodeca = polygon(12, 1, Math.PI / 12);
-    p.pen([...dodeca, dodeca[0]], { ink: 'sepia', w: 1.6, p: 0.6, dots: false });
-    for (const q of hex) p.pen([[P.x, P.y], q], { ink: 'sepia', w: 1.2, p: 0.45, dots: false });
+    p.pen([...dodeca, dodeca[0]], { ink: '#255c71', w: 3.1, p: 0.98, dots: false });
+    for (const q of hex) p.pen([[P.x, P.y], q], { ink: 'sepia', w: 2.7, p: 0.87, dots: false });
     p.dot(P.x, P.y, 5, 'sepia');
   });
   p.layer('rim');
@@ -204,16 +203,17 @@ function draw(p: Painter): void {
   p.pen([...offset(CIRCLE, 6), offset(CIRCLE, 6)[0]], { ink: 'sepia', w: 2, p: 0.8, dots: false });
 
   // ---------------------------------------------------------------- Archimedes, and a boy at the screw's crank
+  courtyard(p, ID);
   p.layer('near', { rho: 1.2 });
   // the crank wheel at the top of the screw, turning
-  p.layer('crank', { anim: { pivot: [-540, 120], spin: 0.9 } });
+  p.layer('crank', { anim: crank });
   const wheel = ellipse(-540, 120, 44, 44, 24);
   p.pen([...wheel, wheel[0]], { ink: C.bark, w: 6, p: 1, dots: false });
   for (let k = 0; k < 4; k++) {
     const a = (k / 4) * TAU;
     p.pen([[-540, 120], [-540 + Math.cos(a) * 44, 120 + Math.sin(a) * 44]], { ink: C.bark, w: 4, p: 1, dots: false, wobble: 0 });
   }
-  p.wax([[-540 + 44, 120], [-540 + 44, 96]], C.umber, { w: 8, p: 1, hand: 0 });
+  p.spot(-506, 120, 8, C.umber);
   // water spilling into the trough
   p.layer('spill', { anim: { pivot: [-500, 130], move: [0, 5, 0.45, 0] } });
   for (let k = 0; k < 4; k++) p.wax([[-512 + k * 6, 112], [-506 + k * 7, 138 + k * 2]], C.aqua, { w: 4, p: 0.8, hand: 0.4 });
@@ -232,12 +232,7 @@ function draw(p: Painter): void {
   snail(p, -330, 4, 16, { f: 1 });
   p.glaze(ellipse(420, 413, 94, 16, 22), C.indigo, 0.16);
   p.glaze(ellipse(420, 411, 62, 10, 18), C.umber, 0.18);
-  p.layer('archimedes', {
-    rho: 1.2,
-    sprite: { sheet: 'siracusa_archimedes', anchor: [420, 415], height: 455, rest: 0, beats: [3, 7, 2], poke: 2, flip: true },
-    anim: { pivot: [420, 415], group: 'archimedes' },
-  });
-  p.hot('archimedes', rect(285, -60, 270, 480));
+  draw_actor(p, 'archimedes', 420, 415, 455);
 
   // ---------------------------------------------------------------- foreground
   p.layer('fore', { rho: 1.42 });
@@ -262,5 +257,5 @@ export const siracusa: SceneDef = {
   hole: CIRCLE,
   draw,
   paper: '#f3e6cc',
-  atmos: { haze: '#e4e8e2', light: [-0.62, -0.78], grade: { tint: '#d99e60', amount: 0.07, sat: 0.9 } },
+  atmos: { haze: '#e4e8e2', light: [-0.62, -0.78], grade: { tint: '#d99e60', amount: 0.07, sat: 1.04 } },
 };

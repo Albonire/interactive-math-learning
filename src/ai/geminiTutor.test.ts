@@ -1,4 +1,5 @@
 import { describe, it } from 'node:test';
+import { pages } from '../history/data/chapters';
 import assert from 'node:assert/strict';
 import {
   TUTOR_MODEL,
@@ -27,7 +28,7 @@ describe('geminiTutor contextual prompts and quick actions', () => {
 
     assert.equal(getQuickActionsForView('module')[0].label, 'Explícame con una analogía');
     assert.equal(getQuickActionsForView('lab3d')[2].label, 'Proponer un experimento 3D');
-    assert.equal(getQuickActionsForView('history')[0].label, '¿Cómo conecta esta época con CS/ML?');
+    assert.equal(getQuickActionsForView('history')[0].label, '¿Cómo lo usamos hoy?');
   });
 
   it('formats concise context badge labels for module, lab3d, and history', () => {
@@ -43,6 +44,22 @@ describe('geminiTutor contextual prompts and quick actions', () => {
       getContextBadgeLabel({ appView: 'history' }),
       'Historia · Tiempo matemático'
     );
+  });
+
+  it('gives every era a contextual reading challenge and a historically grounded prompt', () => {
+    for (const page of pages) {
+      assert.ok(page.lead && page.question && page.hint && page.accent && page.heading, page.id);
+      const context: TutorContext = {
+        appView: 'history',
+        sceneTitle: page.heading + ' ' + page.accent,
+        pageContext: page.story,
+        history_question: page.question,
+      };
+      assert.ok(getContextBadgeLabel(context).includes(page.accent));
+      const prompt = buildTutorUserPrompt('Dame una pista', context);
+      assert.ok(prompt.includes(page.story) && prompt.includes(page.question), page.id);
+      assert.match(buildTutorSystemInstruction(context), /hipótesis/);
+    }
   });
 
   it('builds a Spanish Socratic system instruction with LaTeX rules and Lab 3D JSON contract', () => {

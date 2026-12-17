@@ -1,3 +1,5 @@
+import { pages, initial_page } from './history/data/chapters';
+import { InkFilters } from './history/ui/hand';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   SCENES,
@@ -68,7 +70,7 @@ import {
   evaluateLossLandscape,
   stepOptimizerProbe,
 } from './math/multivariable';
-import { SceneManager } from './rendering/SceneManager';
+import type { SceneManager } from './rendering/SceneManager';
 import { ParameterEnergyTracker } from './rendering/crayonDust';
 import {
   IDLE_GUIDE_DELAY_MS,
@@ -91,7 +93,6 @@ import { FreehandCanvasOverlay } from './ui/FreehandCanvasOverlay';
 import { AiHintToast } from './ui/AiHintToast';
 import { SymbolicWorkspace } from './ui/SymbolicWorkspace';
 import { CodeLabWorkspace } from './ui/CodeLabWorkspace';
-import { ModuleWorkspace } from './ui/ModuleWorkspace';
 import { DiagnosticModal } from './ui/DiagnosticModal';
 import {
   TutorDrawer,
@@ -108,6 +109,7 @@ import type { StudyModuleId } from './core/studyPlanTypes';
 import type { DiagnosticReport } from './core/diagnostic';
 import { CrayonSvgDefs, RoughUnderline, WebGLFallbackSvg } from './ui/RoughElements';
 
+const ModuleWorkspace = lazy(() => import('./ui/ModuleWorkspace').then(m => ({ default: m.ModuleWorkspace })));
 const MathHistoryPage = lazy(() => import('./history/MathHistoryPage'));
 
 const LESSON_PROGRESS_KEY = 'bibifold_completed_steps_v1';
@@ -142,7 +144,16 @@ function defaultParamsFor(sceneId: SceneId): Record<string, number> {
 export default function App() {
   const [aiData, setAiData] = useState<PersistedAiData>(() => loadPersistedAiData());
   const initialSceneId: SceneId = aiData.lastSceneId ?? 'lin-span';
-  const [appView, setAppView] = useState<'module' | 'lab3d' | 'history'>('module');
+  const [appView, setAppView] = useState<'module' | 'lab3d' | 'history'>('history');
+  const [era, set_era] = useState(initial_page);
+  const capture_history = useRef<(() => string | null) | null>(null);
+  const open_course = () => {
+    setDrawerMode('closed');
+    setIntroOpen(false);
+    setTutorOpen(false);
+    setRhythmOpen(false);
+    setAppView('module');
+  };
   const [activeModuleId, setActiveModuleId] = useState<StudyModuleId>(
     () => aiData.activeModuleId ?? 'M1'
   );
@@ -295,6 +306,7 @@ export default function App() {
   // Three.js isolated host container
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const managerRef = useRef<SceneManager | null>(null);
+  const [lab, set_lab] = useState<typeof import('./rendering/SceneManager') | null>(null);
 
   // Scroll-driven Modo Anatomía: while "Separar vista" is on, vertical scroll peels the model apart.
   const applyExplodeAmount = useCallback((amount: number | null) => {
@@ -387,18 +399,24 @@ export default function App() {
     rhythmEngineRef.current?.syncSettings(audioEnabled, ecoMode);
   }, [audioEnabled, ecoMode]);
 
-  // Initialize Three.js WebGL 2 SceneManager lazily only when in 3D Lab mode
   useEffect(() => {
-    if (appView !== 'lab3d') {
-      managerRef.current?.dispose();
-      managerRef.current = null;
-      return;
-    }
+    if (appView !== 'lab3d' || lab) return;
+    let active = true;
+    setWebglLost(false);
+    void import('./rendering/SceneManager').then(
+      module => { if (active) set_lab(module); },
+      () => { if (active) setWebglLost(true); }
+    );
+    return () => { active = false; };
+  }, [appView, lab]);
+
+  useEffect(() => {
+    if (appView !== 'lab3d' || !lab) return;
     const container = canvasHostRef.current;
     if (!container) return;
 
     try {
-      const manager = new SceneManager({
+      const manager = new lab.SceneManager({
         container,
         initialTheme: themeRef.current,
         initialEcoMode: ecoMode,
@@ -415,6 +433,7 @@ export default function App() {
         },
       });
       managerRef.current = manager;
+      setWebglLost(false);
       manager.syncState(
         {
           sceneId,
@@ -444,7 +463,7 @@ export default function App() {
     };
     // Mount/unmount WebGL cleanly strictly on entering/leaving Lab 3D mode
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appView]);
+  }, [appView, lab]);
 
   // Stop Web Worker on unmount or scene exit
   const stopSymbolicWorker = useCallback(() => {
@@ -890,7 +909,7 @@ export default function App() {
       drawerMode === 'closed' &&
       (legendOpen || idleGuideActive);
     managerRef.current?.setAnnotationsEnabled(needsProjection);
-  }, [appView, legendOpen, idleGuideActive, introOpen, workspaceMode, drawerMode]);
+  }, [appView, lab, legendOpen, idleGuideActive, introOpen, workspaceMode, drawerMode]);
 
   // 5-second inactivity timer for 'Crayón Guía' during open hands-on 3D practice
   useEffect(() => {
@@ -950,13 +969,15 @@ export default function App() {
     // while keeping the Z axis label inside the upper frame; negative xRatio shifts it right
     // on wide viewports when the Beat 2 / Beat 4 card sits on the left
     managerRef.current?.setViewportOffset(hasLeftCard ? -0.055 : 0, 0.068);
-  }, [introOpen, sceneId, introBeatIdx]);
+  }, [lab, introOpen, sceneId, introBeatIdx]);
 
   // Keyboard shortcuts: H collapses bottom practice bar, L toggles 3D Legend, D toggles Escritura Libre, Escape closes overlays
   useEffect(() => {
     if (introOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+      if (e.key !== 'Escape' && (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) return;
+      if (e.key !== 'Escape' && (appView !== 'lab3d' || tutorOpen || diagnosticOpen || e.ctrlKey || e.metaKey)) return;
       if (e.key === 'h' || e.key === 'H') {
         setAnatomyCollapsed((v) => !v);
       } else if ((e.key === 'l' || e.key === 'L') && !mapOpen && drawerMode === 'closed') {
@@ -986,7 +1007,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [introOpen, mapOpen, tutorOpen, drawerMode, workspaceMode, freehandActive, activeAiHint, theme]);
+  }, [appView, diagnosticOpen, introOpen, mapOpen, tutorOpen, drawerMode, workspaceMode, freehandActive, activeAiHint, theme]);
 
   const handleParamChange = useCallback(
     (id: string, nextVal: number) => {
@@ -1650,6 +1671,17 @@ export default function App() {
   }, [aiData.bkt, appView, activeSkillState.pL, completedModuleSet.size]);
 
   const tutorContext = useMemo<TutorContext>(() => {
+    if (appView === 'history') {
+      const page = pages[era];
+      return {
+        appView,
+        sceneTitle: page.heading + ' ' + page.accent,
+        pageContext: [page.when, page.title, page.story, page.alt].join('\n'),
+        history_lead: page.lead,
+        history_question: page.question,
+        history_hint: page.hint,
+      };
+    }
     const mod = STUDY_MODULES[activeModuleId];
     const matchingPython =
       pythonLabSnap && pythonLabSnap.moduleId === activeModuleId
@@ -1678,7 +1710,7 @@ export default function App() {
       pythonOutput: appView === 'module' ? matchingPython.output : undefined,
       bktMastery: bktMasterySummary,
     };
-  }, [appView, activeModuleId, pythonLabSnap, sceneId, sceneMeta, paramValues, bktMasterySummary]);
+  }, [appView, era, activeModuleId, pythonLabSnap, sceneId, sceneMeta, paramValues, bktMasterySummary]);
 
   const handleApplyTutor3DParams = useCallback(
     (suggestedParams: Record<string, number>) => {
@@ -1762,19 +1794,14 @@ export default function App() {
         };
       }
 
-      const selector =
-        appView === 'module'
-          ? '[data-testid="hand-3d-canvas"], [data-testid="module-workspace"] canvas'
-          : 'main canvas';
-      const canvasEl = document.querySelector(selector) as HTMLCanvasElement | null;
-      if (!canvasEl || canvasEl.width === 0 || canvasEl.height === 0) return null;
-
-      const dataUrl = canvasEl.toDataURL('image/png');
+      const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="hand-3d-canvas"], [data-testid="module-workspace"] canvas');
+      const dataUrl = appView === 'history' ? capture_history.current?.() : canvas?.toDataURL('image/png');
+      if (!dataUrl) return null;
       const comma = dataUrl.indexOf(',');
       if (comma === -1) return null;
       return {
         base64: dataUrl.slice(comma + 1),
-        mimeType: 'image/png',
+        mimeType: appView === 'history' ? 'image/jpeg' : 'image/png',
         previewUrl: dataUrl,
         label: appView === 'history' ? 'Captura · Tiempo matemático' : `Captura · ${activeModuleId}`,
       };
@@ -1801,13 +1828,14 @@ export default function App() {
       data-workspace-mode={workspaceMode}
     >
       <CrayonSvgDefs ecoMode={ecoMode} />
+      <InkFilters />
+      <a className="skip-link" href="#content">Saltar al contenido</a>
 
       {/* Calm Top Bar — completely hidden during Fullscreen Theory Introduction */}
       {!(appView === 'lab3d' && introOpen) && (
         <TopBar
           appView={appView}
           activeModuleId={activeModuleId}
-          activeSceneId={sceneId}
           drawerMode={drawerMode}
           mapOpen={mapOpen}
           diagnosticOpen={diagnosticOpen}
@@ -1819,11 +1847,7 @@ export default function App() {
           theme={theme}
           ecoMode={ecoMode}
           audioEnabled={audioEnabled}
-          onBackToModule={() => {
-            setDrawerMode('closed');
-            setIntroOpen(false);
-            setAppView('module');
-          }}
+          onBackToModule={open_course}
           onToggleMap={() => {
             setRhythmOpen(false);
             setDiagnosticOpen(false);
@@ -1844,6 +1868,7 @@ export default function App() {
             setTutorOpen((v) => !v);
           }}
           onOpenLinked3D={() => {
+            setTutorOpen(false);
             setRhythmOpen(false);
             setMapOpen(false);
             setDiagnosticOpen(false);
@@ -1851,6 +1876,7 @@ export default function App() {
             handleOpen3DScene(target);
           }}
           onOpenHistory={() => {
+            setTutorOpen(false);
             setRhythmOpen(false);
             setMapOpen(false);
             setDiagnosticOpen(false);
@@ -1932,38 +1958,49 @@ export default function App() {
       )}
 
       {/* Main Stage: 32-Module Visual Study Plan OR Flagship 3D WebGL Lab */}
-      <main className="relative flex-1 min-h-0 w-full overflow-hidden notebook-paper-bg">
+      <main id="content" tabIndex={-1} className="relative flex-1 min-h-0 w-full overflow-hidden notebook-paper-bg">
         {/* Infinite-Zoom Math History Page (Tiempo matemático) */}
         {appView === 'history' && (
           <Suspense
             fallback={
-              <div className="h-full w-full grid place-items-center bg-[#f5efe0] text-[#222038] font-display text-lg">
-                Cargando Tiempo matemático...
+              <div role="status" className="h-full grid place-items-center font-display text-lg">
+                Preparando la historia…
               </div>
             }
           >
-            <MathHistoryPage />
+            <MathHistoryPage
+              era={era}
+              on_change={set_era}
+              on_course={open_course}
+              on_tutor={() => setTutorOpen(true)}
+              blocked={tutorOpen || mapOpen || diagnosticOpen || rhythmOpen}
+              eco={ecoMode}
+              capture={capture_history}
+            />
           </Suspense>
         )}
 
-        {/* 32-Module Escalera Workspace (Default Primary Experience) */}
         {appView === 'module' && (
-          <ModuleWorkspace
-            moduleId={activeModuleId}
-            theme={theme}
-            completedModuleIds={completedModuleSet}
-            diagnosticReport={aiData.diagnosticReport ?? null}
-            onSelectModule={handleSelectModule}
-            onMarkModuleCompleted={handleMarkModuleCompleted}
-            onOpen3DScene={handleOpen3DScene}
-            onOpenDiagnostic={() => setDiagnosticOpen(true)}
-            onOpenPlanMap={() => setMapOpen(true)}
-            onPythonSnapshotChange={setPythonLabSnap}
-            onAskBibiSelection={handleAskBibiSelection}
-          />
+          <Suspense fallback={<div role="status" className="h-full grid place-items-center font-display">Abriendo el curso…</div>}>
+            <ModuleWorkspace
+              moduleId={activeModuleId}
+              theme={theme}
+              completedModuleIds={completedModuleSet}
+              diagnosticReport={aiData.diagnosticReport ?? null}
+              onSelectModule={handleSelectModule}
+              onMarkModuleCompleted={handleMarkModuleCompleted}
+              onOpen3DScene={handleOpen3DScene}
+              onOpenDiagnostic={() => setDiagnosticOpen(true)}
+              onOpenPlanMap={() => setMapOpen(true)}
+              onPythonSnapshotChange={setPythonLabSnap}
+              onAskBibiSelection={handleAskBibiSelection}
+            />
+          </Suspense>
         )}
 
-        {/* Isolated WebGL canvas mount (mounted only when appView === 'lab3d') */}
+        {appView === 'lab3d' && !lab && !webglLost && (
+          <div role="status" className="absolute inset-0 grid place-items-center font-display">Preparando el laboratorio…</div>
+        )}
         {appView === 'lab3d' && (
           <SketchAnimationWrapper
             sceneKey={sceneId}
@@ -2024,7 +2061,7 @@ export default function App() {
         {/* Calm Top-Right Workspace Mode Switcher (Visual 3D · Simbólico · CodeLab) */}
         {appView === 'lab3d' && !introOpen && drawerMode === 'closed' && (
           <div
-            role="tablist"
+            role="group"
             aria-label="Modo de laboratorio"
             data-testid="workspace-mode-switcher"
             className="pointer-events-auto absolute top-2.5 sm:top-3.5 left-3 right-3 sm:left-auto sm:right-6 z-[22] flex sm:inline-flex items-center justify-center sm:justify-start gap-3.5 sm:gap-4 px-2.5 sm:px-3 py-1.5 rounded bg-[var(--bg-paper)]/94 border border-dashed border-[var(--hairline-strong)]"
@@ -2055,8 +2092,7 @@ export default function App() {
                 <button
                   key={tab.id}
                   type="button"
-                  role="tab"
-                  aria-selected={active}
+                  aria-pressed={active}
                   data-testid={`mode-tab-${tab.id}`}
                   onClick={() => {
                     audioEngineRef.current?.unlock();

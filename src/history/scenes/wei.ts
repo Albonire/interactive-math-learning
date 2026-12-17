@@ -1,3 +1,5 @@
+import { courtyard } from '../kit/scenery';
+import { draw_actor } from '../kit/actors';
 import { Pt, circle, ellipse, rect, smooth, spline } from '../engine/geom';
 import { liveWaterRipples } from '../kit/paint';
 import { C, mix, shade } from '../engine/palette';
@@ -305,6 +307,7 @@ function draw(p: Painter): void {
   p.pen([...offset(HOLE, 8), offset(HOLE, 8)[0]], { w: 2, p: 0.85, dots: false });
 
   // ---------------------------------------------------------------- Liu Hui at his low table
+  courtyard(p, ID);
   p.layer('near', { rho: 1.2 });
   // a mat under him
   const mat: Pt[] = [[150, 230], [560, 230], [610, 360], [110, 360]];
@@ -312,12 +315,7 @@ function draw(p: Painter): void {
   for (let k = 1; k < 8; k++) p.pen([[150 + k * 51, 230], [110 + k * 62, 360]], { ink: shade(C.wheat, -0.35), w: 1.1, p: 0.5, dots: false });
   p.outline(mat, { ink: 'sepia', w: 1.6, p: 0.8 });
   p.glaze(ellipse(445, 342, 108, 20, 22), C.umber, 0.2);
-  p.layer('liuhui', {
-    rho: 1.2,
-    sprite: { sheet: 'wei_liuhui', anchor: [445, 345], height: 315, rest: 6, beats: [3, 5, 7], poke: 7, flip: true, seated: true },
-    anim: { pivot: [445, 345], group: 'liuhui' },
-  });
-  p.hot('liuhui', rect(315, 25, 260, 325));
+  draw_actor(p, 'liuhui', 445, 345, 315);
   p.layer('near');
   // the low table, with the bamboo slips, the ink stone and the brush
   const top: Pt[] = [[40, 196], [360, 196], [380, 220], [20, 220]];
@@ -373,12 +371,7 @@ function draw(p: Painter): void {
   for (let k = 0; k < 8; k++) p.wax([[40 + k * 4, 290 - k], [100 + k * 5, 314 - k]], k < 4 ? C.vermilion : C.charcoal, { w: 6, p: 1, hand: 0 });
   p.glaze(ellipse(-450, 378, 78, 15, 20), C.indigo, 0.16);
   p.glaze(ellipse(-450, 376, 48, 9, 16), C.umber, 0.18);
-  p.layer('pupil', {
-    rho: 1.2,
-    sprite: { sheet: 'wei_pupil', anchor: [-450, 380], height: 255, rest: 0, beats: [1, 4, 9], poke: 6, seated: true },
-    anim: { pivot: [-450, 380], group: 'pupil' },
-  });
-  p.hot('pupil', rect(-560, 120, 220, 265));
+  draw_actor(p, 'pupil', -450, 380, 255);
   p.layer('near');
   snail(p, -250, 30, 15, { f: 1 });
 
@@ -435,5 +428,5 @@ export const wei: SceneDef = {
   hole: HOLE,
   draw,
   paper: '#eef0e4',
-  atmos: { haze: '#dce4de', light: [-0.42, -0.9], grade: { tint: '#8ca69c', amount: 0.08, sat: 0.82 } },
+  atmos: { haze: '#dce4de', light: [-0.42, -0.9], grade: { tint: '#8ca69c', amount: 0.08, sat: 1.04 } },
 };

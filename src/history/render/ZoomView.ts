@@ -13,11 +13,12 @@ import {
   LEVELS,
   PAD,
   baseAffine,
-  childAffine,
+  portal_frame,
   clamp01,
   depthScale,
   driftFor,
   driftSpeed,
+  follow_depth,
   layerAffine,
   lodStart,
   parentAffine,
@@ -33,16 +34,15 @@ import {
 import type { LayerSpec, LiveEnv } from '../engine/painter';
 import { SceneRuntime, StrokePainter } from '../engine/stroke/emit';
 import { Canvas2DCompositor } from './canvas2d';
-import { bindSceneRuntime, type RenderedAux, type SceneMeta, type Sizes } from './draw';
+import { bindSceneRuntime, renderLevel, sceneMeta, strokeScene, type RenderedAux, type SceneMeta, type Sizes } from './draw';
 import { GLCompositor, GLTex, Shape } from './gl';
 import type { LayerMesh } from '../engine/stroke/mesh';
 import { GLMesh, StrokeRenderer } from './stroke/renderer';
-import { POKE_HOLD, SpriteSheetCache, actingPose, idleOf, posePlacement, spriteSeed } from './sprite';
 import type { RenderJob } from './worker';
 
 const COUNT = ERAS.length;
 /** The drift, set so that a step of the usual ratio takes about 22 seconds. */
-const DRIFT = driftFor(28, 6.5);
+const DRIFT = driftFor(22, 6.5);
 /** f at which the tag switches to the next drawing (it fills the screen by then). */
 const SWITCH_AT = 0.8;
 /** Portals open once the camera is this far into a step. */
@@ -74,12 +74,13 @@ interface SceneState {
 
 interface Callbacks {
   onEra(index: number): void;
+  on_progress?(fraction: number, travelling: boolean): void;
   onLoading(loading: boolean): void;
 }
 
 interface WorkerSlot {
   worker: Worker | null;
-  busy: boolean;
+  job?: number;
 }
 
 interface Arrival {
@@ -99,7 +100,6 @@ function rgb(hex: string): [number, number, number] {
 export class ZoomView {
   private canvas: HTMLCanvasElement;
   private be: Backend;
-  private sprites: SpriteSheetCache<GLTex>;
   private isGL: boolean;
   private cb: Callbacks;
   private scenes: SceneState[];
@@ -113,7 +113,8 @@ export class ZoomView {
   /** How far into its step the drawing in view is, this frame. */
   private viewF = 0;
   /** A step asked for by hand is under way. */
-  private stepping = false;
+  private flight: { start: number; elapsed: number; duration: number } | null = null;
+  private speed = 0;
   private paused: boolean;
   private reducedMotion: boolean;
   private intro = 0.2;
@@ -129,7 +130,11 @@ export class ZoomView {
   private slowFrames = 0;
   private fastFrames = 0;
   private lastManualAt = -1e9;
-  private liveKey = -1;
+  private live_frames = new WeakMap<SceneRuntime, number>();
+  private suspended = false;
+  private eco = false;
+  private last_progress = -1;
+  private travelling = false;
   private livePainter = new StrokePainter();
   private resizeObs: ResizeObserver | null = null;
   private fallbackBusy = false;
@@ -194,13 +199,6 @@ export class ZoomView {
       this.isGL = false;
     }
     this.be = be;
-    this.sprites = new SpriteSheetCache<GLTex>(
-      (cv) => this.be.texture(cv, { x0: 0, y0: 0, x1: 1, y1: 1 }),
-      (tex) => this.be.free(tex),
-      () => {
-        this.uploads++;
-      }
-    );
     if (this.isGL) {
       canvas.addEventListener('webglcontextlost', this.onLost);
       canvas.addEventListener('webglcontextrestored', this.onRestored);
@@ -223,12 +221,13 @@ export class ZoomView {
     for (let i = 0; i < count; i++) {
       try {
         const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-        const slot: WorkerSlot = { worker, busy: false };
+        const slot: WorkerSlot = { worker };
         worker.onmessage = (e) => this.onDone(slot, e.data);
         worker.onerror = () => {
+          worker.terminate();
           slot.worker = null;
-          slot.busy = false;
-          this.schedule();
+          if (slot.job !== undefined) this.onDone(slot, { id: slot.job });
+          else this.schedule();
         };
         this.slots.push(slot);
       } catch {
@@ -247,19 +246,54 @@ export class ZoomView {
   // ------------------------------------------------------------------ public API
 
   nudge(dz: number): void {
-    this.target += dz;
+    if (!dz) return;
+    if (this.flight || Math.sign(dz) !== Math.sign(this.target - this.z)) {
+      this.flight = null;
+      this.target = this.z;
+      this.speed = 0;
+    }
+    this.target = Math.max(this.z - 0.95, Math.min(this.z + 0.95, this.target + dz));
     this.lastManualAt = performance.now();
+    if (Math.floor(this.z) !== Math.floor(this.target)) this.schedule();
+  }
+
+  set_environment(suspended: boolean, eco: boolean): void {
+    this.suspended = suspended;
+    if (this.eco !== eco) {
+      this.eco = eco;
+      this.resize();
+    }
+  }
+
+  capture(): string | null {
+    if (this.lost || this.lastLoading) return null;
+    this.draw();
+    return this.canvas.toDataURL('image/jpeg', 0.86);
   }
 
   setPaused(paused: boolean): void {
+    if (this.paused === paused) return;
     this.paused = paused;
     // stop where the picture is now, not where the drift was heading
-    if (paused) this.target = this.z;
+    if (paused) {
+      this.target = this.z;
+      this.flight = null;
+      this.speed = 0;
+    }
   }
 
   setReducedMotion(reduced: boolean): void {
+    if (this.reducedMotion === reduced) return;
     this.reducedMotion = reduced;
-    if (reduced) this.intro = 1;
+    this.softDrawn = '';
+    this.pokes.clear();
+    if (reduced) {
+      this.intro = 1;
+      this.target = this.z = this.flight ? this.target : Math.round(this.z);
+      this.flight = null;
+      this.speed = 0;
+      this.schedule();
+    }
   }
 
   /** True once the drawing in view and the one inside its portal are both ready to show. */
@@ -267,17 +301,7 @@ export class ZoomView {
     const base = Math.floor(this.z);
     const i0 = wrapIndex(base, COUNT);
     const i1 = wrapIndex(base + 1, COUNT);
-    if (!this.has(i0, 0) || !this.has(i1, 0) || this.arrivals.length !== 0) return false;
-    for (const idx of [i0, i1]) {
-      const meta = this.scenes[idx].meta;
-      if (!meta) continue;
-      for (const l of meta.layers) {
-        if (!l.sprite) continue;
-        const entry = this.sprites.get(l.sprite);
-        if (!entry.ready && !entry.failed) return false;
-      }
-    }
-    return true;
+    return this.has(i0, 0) && this.has(i1, 0) && this.arrivals.length === 0;
   }
 
   /** Where the pointer is over the canvas, from -1 to 1 on each axis (0 when it leaves). */
@@ -288,19 +312,34 @@ export class ZoomView {
 
   /** Jump straight to a drawing (used by the timeline). It draws itself in again. */
   goTo(index: number): void {
+    this.lastManualAt = performance.now();
     const { base } = splitProgress(this.z);
     const cycle = Math.floor(base / COUNT) * COUNT;
     this.z = this.target = cycle + wrapIndex(index, COUNT);
-    if (!this.reducedMotion) this.intro = 0.2;
+    this.flight = null;
+    this.speed = 0;
+    if (!this.reducedMotion && !this.frozen) this.intro = 0.2;
     this.schedule();
   }
 
   /** Smoothly travel to the next or previous whole drawing. */
   step(dir: 1 | -1): void {
-    // from where the picture is, not from where it was heading, so a step answers at once
-    const from = this.z;
-    this.target = dir > 0 ? Math.floor(from + 1e-3) + 1 : Math.ceil(from - 1e-3) - 1;
-    this.stepping = true;
+    this.lastManualAt = performance.now();
+    const from = this.flight ? this.target : this.z;
+    const origin = Math.floor(from);
+    const index = origin + (from - origin > SWITCH_AT ? 1 : 0);
+    this.target = index + dir;
+    if (Math.abs(this.target - this.z) > 1.85) {
+      this.goTo(this.target);
+      return;
+    }
+    this.schedule();
+    this.speed = 0;
+    this.flight = {
+      start: this.z,
+      elapsed: 0,
+      duration: 0.42 + 1.66 * Math.sqrt(Math.abs(this.target - this.z)),
+    };
   }
 
   dispose(): void {
@@ -312,7 +351,7 @@ export class ZoomView {
     this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
     for (const s of this.slots) s.worker?.terminate();
     for (let i = 0; i < COUNT; i++) this.release(i, null);
-    this.sprites.dispose();
+
     for (const a of this.arrivals) for (const l of a.layers) if ('close' in l.bitmap) l.bitmap.close();
     this.arrivals = [];
   }
@@ -329,6 +368,7 @@ export class ZoomView {
     if (!this.frozen) return;
     this.frozen.z = z;
     this.z = this.target = z;
+    this.schedule();
     this.pokeGen++;
   }
 
@@ -378,7 +418,7 @@ export class ZoomView {
     const zb = wrapIndex(Math.floor(this.z), COUNT);
     const now: Array<[number, number]> = zb === b ? [] : [[zb, 0], [wrapIndex(zb + 1, COUNT), 0]];
     if (this.isSoftGL) {
-      const list: Array<[number, number]> = [[b, 0], [at(1), 0]];
+      const list: Array<[number, number]> = [[b, 0], [at(1), 0], [at(-1), 0]];
       if (f > 0.15) list.push(...hi(b));
       return [...now, ...list];
     }
@@ -397,11 +437,18 @@ export class ZoomView {
     const wanted = this.wanted();
     const keep = new Set(wanted.map(([i, l]) => this.key(i, l)));
     for (let i = 0; i < COUNT; i++) this.release(i, keep);
-    const todo = wanted.filter(([i, l]) => !this.has(i, l) && !this.inFlight.has(this.key(i, l)));
+    const queued = new Set(this.inFlight);
+    for (const arrival of this.arrivals) queued.add(this.key(arrival.index, arrival.lod));
+    const todo = wanted.filter(([i, l]) => {
+      const key = this.key(i, l);
+      if (this.has(i, l) || queued.has(key)) return false;
+      queued.add(key);
+      return true;
+    });
     const liveSlots = this.slots.filter((s) => s.worker);
     if (liveSlots.length) {
       for (const slot of liveSlots) {
-        if (slot.busy) continue;
+        if (slot.job !== undefined) continue;
         const next = todo.shift();
         if (!next) break;
         this.dispatch(slot, next[0], next[1]);
@@ -435,14 +482,14 @@ export class ZoomView {
   private dispatch(slot: WorkerSlot, index: number, lod: number): void {
     const id = ++this.jobId;
     const job: RenderJob = { id, index, lod, sizes: this.sizes, stroke: !!this.sr };
-    slot.busy = true;
+    slot.job = id;
     this.pending.set(id, this.key(index, lod));
     this.inFlight.add(this.key(index, lod));
     slot.worker!.postMessage(job);
   }
 
   private onDone(slot: WorkerSlot, data: { id: number; meta?: SceneMeta; layers?: Arrival['layers']; aux?: RenderedAux[]; meshes?: Arrival['meshes']; ms?: number; error?: string }): void {
-    slot.busy = false;
+    slot.job = undefined;
     const key = this.pending.get(data.id);
     this.pending.delete(data.id);
     if (key) this.inFlight.delete(key);
@@ -465,7 +512,6 @@ export class ZoomView {
     const key = this.key(index, lod);
     this.inFlight.add(key);
     try {
-      const { renderLevel, sceneMeta, strokeScene } = await import('./draw');
       await new Promise((r) => setTimeout(r, 0));
       if (this.disposed) return;
       if (this.sr) {
@@ -488,8 +534,8 @@ export class ZoomView {
     } finally {
       this.inFlight.delete(key);
       this.fallbackBusy = false;
+      this.schedule();
     }
-    this.schedule();
   }
 
   /** Uploads arrived drawings, a little per frame so the zoom never stutters. */
@@ -512,7 +558,6 @@ export class ZoomView {
           const r0 = 0.26 + (0.38 * Math.max(0, k)) / n;
           return l.draw ?? [r0, r0 + 0.2];
         });
-        for (const l of a.meta.layers) if (l.sprite) this.sprites.get(l.sprite);
       }
       const wanted = new Set(this.wanted().map(([i, l]) => this.key(i, l)));
       if (!wanted.has(this.key(a.index, a.lod)) || s.lods.has(a.lod)) {
@@ -577,8 +622,10 @@ export class ZoomView {
       return;
     }
     this.lost = false;
+    this.softDrawn = '';
+    this.live_frames = new WeakMap();
     for (const s of this.scenes) if (s.meta && s.meta.hole.length >= 3) s.shape = this.be.shape(s.meta.hole);
-    this.sprites.reuploadAll((cv) => this.be.texture(cv, { x0: 0, y0: 0, x1: 1, y1: 1 }));
+
     this.schedule();
   };
 
@@ -588,9 +635,9 @@ export class ZoomView {
     const rawDpr = Math.min(2, window.devicePixelRatio || 1) * this.dprScale;
     const cw = Math.max(1, this.canvas.clientWidth);
     const ch = Math.max(1, this.canvas.clientHeight);
-    // cap pixel budget at 4.2M px so dense stroke scenes stay smooth at 60fps
-    const areaCap = Math.sqrt(4_200_000 / Math.max(1, cw * ch));
-    const dpr = Math.max(0.75, Math.min(rawDpr, areaCap));
+    const budget = this.isSoftGL ? 1_100_000 : this.eco ? 1_600_000 : 4_200_000;
+    const areaCap = Math.sqrt(budget / Math.max(1, cw * ch));
+    const dpr = Math.min(Math.max(0.75, rawDpr), areaCap);
     const w = Math.max(1, Math.round(cw * dpr));
     const h = Math.max(1, Math.round(ch * dpr));
     if (w !== this.canvas.width || h !== this.canvas.height) {
@@ -603,10 +650,10 @@ export class ZoomView {
   private tick = (now: number): void => {
     if (this.disposed) return;
     const raw = Math.max(0, now - this.lastT);
-    const dt = Math.min(0.1, raw / 1000);
+    const dt = Math.min(this.isSoftGL ? 0.24 : 0.1, raw / 1000);
     this.lastT = now;
     this.measure(raw);
-    if (!this.reducedMotion && !this.frozen) this.time += dt;
+    if (!this.reducedMotion && !this.frozen && !this.suspended) this.time += dt;
 
     this.upload(this.isGL ? 7 : 3);
 
@@ -616,20 +663,44 @@ export class ZoomView {
     // yield auto-drift for 2.2s after manual scroll/drag/pinch so camera never fights the user
     const manualAge = now - this.lastManualAt;
     const driftYield = manualAge < 2200 ? 0 : smoothstep(2200, 3000, manualAge);
-    if (!this.paused && ready && this.intro >= 1 && driftYield > 0) {
+    if (!this.paused && !this.flight && !this.reducedMotion && ready && this.intro >= 1 && driftYield > 0) {
       this.target += dt * driftYield * driftSpeed(f, DRIFT, LINKS[b].k);
     }
-    if (this.has(wrapIndex(Math.floor(this.z), COUNT), 0) && this.intro < 1) this.intro = Math.min(1, this.intro + dt * (this.isSoftGL ? 0.9 : 0.18));
+    if (!this.suspended && this.intro < 1 && this.has(wrapIndex(Math.floor(this.z), COUNT), 0)) {
+      this.intro = Math.min(1, this.intro + dt * (this.isSoftGL ? 1.8 : 0.72));
+    }
 
     const prevZ = this.z;
-    if (this.reducedMotion) {
+    const next_base = Math.floor(this.z) + (this.target > this.z ? 1 : -1);
+    const crossing = Math.floor(this.z) !== base;
+    const waiting = (crossing && !this.has(wrapIndex(next_base, COUNT), 0)) ||
+      (!crossing && f > OPEN_AT && this.target > this.z && !ready);
+    if (waiting || this.suspended) {
+      this.lastManualAt = now;
+    } else if (this.reducedMotion) {
       this.z = this.target;
+      this.flight = null;
     } else {
-      // a step asked for by hand travels quicker than the drift catches up
-      const k = 1 - Math.exp(-dt * (this.stepping ? 5.2 : 3.6));
-      this.z += (this.target - this.z) * k;
-      if (Math.abs(this.target - this.z) < 1e-5) this.z = this.target;
-      if (Math.abs(this.target - this.z) < 0.01) this.stepping = false;
+      const travel_dt = this.isSoftGL ? Math.min(0.18, raw / 1000) : dt;
+      if (this.flight) {
+        const flight = this.flight;
+        flight.elapsed += travel_dt;
+        const phase = clamp01(flight.elapsed / flight.duration);
+        const t = phase - Math.sin(phase * 2 * Math.PI) / (2 * Math.PI);
+        this.z = flight.start + (this.target - flight.start) * t;
+        if (t === 1) {
+          this.z = this.target;
+          this.flight = null;
+        }
+      } else {
+        const state = follow_depth(this.z, this.speed, this.target, travel_dt);
+        this.z = state.z;
+        this.speed = state.speed;
+        if (Math.abs(this.target - this.z) < (this.isSoftGL ? 0.001 : 1e-5)) {
+          this.z = this.target;
+          this.speed = 0;
+        }
+      }
     }
     // the nearest layers lean with the pointer, and drift a little on their own,
     // as if the picture were held in a hand that is never quite still
@@ -652,15 +723,19 @@ export class ZoomView {
       this.eyeAt[0] += (want[0] - this.eyeAt[0]) * ke;
       this.eyeAt[1] += (want[1] - this.eyeAt[1]) * ke;
     }
-    for (const [k, at] of this.pokes) if (this.time - at > Math.max(POKE_TIME, POKE_HOLD) + 0.5) this.pokes.delete(k);
+    for (const [k, at] of this.pokes) if (this.time - at > POKE_TIME + 0.5) this.pokes.delete(k);
 
     const prevBase = Math.floor(prevZ);
-    if (Math.floor(this.z) !== prevBase || Math.floor(this.target) !== prevBase) this.schedule();
+    if (Math.floor(this.z) !== prevBase) this.schedule();
 
-    const idle = this.paused && this.intro >= 1 && Math.abs(this.target - this.z) < 1e-4 && this.arrivals.length === 0 && (this.pokes.size === 0 || !!this.frozen);
+    const idle = this.suspended || (this.paused && this.intro >= 1 &&
+      Math.abs(this.target - this.z) < 1e-4 && this.arrivals.length === 0 &&
+      (this.pokes.size === 0 || !!this.frozen));
     if (!this.lost) {
-      if ((this.isSoftGL || !this.isGL || this.reducedMotion) && idle) {
-        const sig = `${this.z.toFixed(4)}:${this.canvas.width}x${this.canvas.height}:${this.uploads}:${this.pokeGen}:${this.pokes.size}`;
+      if ((this.isSoftGL || !this.isGL || this.reducedMotion || this.suspended) && idle) {
+        const cel = this.isSoftGL && !this.eco && !this.frozen && !this.suspended && !this.reducedMotion
+          ? Math.floor(this.time * 5) : 0;
+        const sig = `${cel}:${this.z.toFixed(4)}:${this.canvas.width}x${this.canvas.height}:${this.uploads}:${this.pokeGen}:${this.pokes.size}`;
         if (sig !== this.softDrawn) {
           this.draw();
           this.softDrawn = sig;
@@ -672,15 +747,21 @@ export class ZoomView {
     }
 
     const zs = splitProgress(this.z);
+    const travel = zs.f > 0.06 && zs.f < SWITCH_AT && (!this.paused || Math.abs(this.target - this.z) > 0.002);
+    if (this.last_progress !== wrapIndex(this.z, COUNT) || travel !== this.travelling) {
+      this.travelling = travel;
+      this.last_progress = wrapIndex(this.z, COUNT);
+      this.cb.on_progress?.(Math.min(1, this.last_progress / (COUNT - 1)), travel);
+    }
     const era = wrapIndex(zs.f > SWITCH_AT ? zs.base + 1 : zs.base, COUNT);
     if (era !== this.lastEra) {
       this.lastEra = era;
       this.cb.onEra(era);
     }
-    if (this.isSoftGL || (!this.isGL && idle)) {
+    if (this.isSoftGL || this.eco || this.suspended || (!this.isGL && idle) || this.reducedMotion) {
       this.softTimer = window.setTimeout(() => {
         if (!this.disposed) this.raf = requestAnimationFrame(this.tick);
-      }, idle ? 250 : 120);
+      }, this.suspended ? 180 : this.isSoftGL ? (idle ? 125 : 24) : this.eco ? 26 : 60);
     } else {
       this.raf = requestAnimationFrame(this.tick);
     }
@@ -699,7 +780,7 @@ export class ZoomView {
       const sorted = [...this.frameTimes].sort((a, b) => a - b);
       st.p95 = sorted[Math.floor(sorted.length * 0.95)] ?? 0;
       // adaptive DPR governor for sustained 60fps
-      if (!this.isSoftGL && !this.frozen) {
+      if (!this.isSoftGL && !this.frozen && !this.reducedMotion && !this.eco && !this.suspended) {
         if (st.ms > 24) {
           this.slowFrames++;
           this.fastFrames = 0;
@@ -736,7 +817,11 @@ export class ZoomView {
     be.time = this.time;
     be.boilK = this.time * 0.12;
     be.boil = this.reducedMotion ? 0 : 0.85 * this.dpr;
-    const [alx, aly] = S.meta?.atmos.light ?? [-0.55, -0.75];
+    const [lx, ly] = S.meta?.atmos.light ?? [-0.55, -0.75];
+    const [nx, ny] = this.scenes[wrapIndex(b + 1, COUNT)].meta?.atmos.light ?? [lx, ly];
+    const mix = smoothstep(0.26, 0.94, f);
+    const alx = lx + (nx - lx) * mix;
+    const aly = ly + (ny - ly) * mix;
     const lightDir: [number, number, number] = [
       alx * 0.56 + this.look[0] * 0.2,
       aly * 0.56 + this.look[1] * 0.16,
@@ -753,7 +838,6 @@ export class ZoomView {
     if (this.isGL) {
       const gb = be as GLCompositor;
       gb.lightDir = lightDir;
-      gb.spriteBoilK = Math.floor(this.time * 6);
       gb.grainPx = 1.2 * this.dpr;
       if (this.sr) gb.tooth = this.sr.tooth;
     }
@@ -787,7 +871,7 @@ export class ZoomView {
     const S = this.scenes[i];
     if (!S.meta) return;
     const next = wrapIndex(i + 1, COUNT);
-    const open = f > OPEN_AT && depth === 0 && !!S.shape;
+    const open = f > OPEN_AT && depth === 0 && !!S.shape && this.has(next, 0);
     if (open) {
       be.cut(S.shape!, X, level);
       be.only(level);
@@ -801,13 +885,12 @@ export class ZoomView {
       be.level(level + 1);
       const N = this.scenes[next];
       if (N.meta && N.lods.has(0)) {
-        const cX = childAffine(X, LINKS[i]);
-        const cm = m / LINKS[i].k;
+        const { frame: cX, magnification: cm } = portal_frame(X, LINKS[i], f, S.meta.hole);
         const cf = Math.log(cm) / Math.log(LINKS[next].k);
         if (this.isGL) (be as GLCompositor).paper(cX, N.paper);
         else be.fill(S.shape!, X, N.paper);
         this.stepSceneRuntime(next, cX, cm, cf);
-        this.drawScene(next, cX, cm, clamp01(f), cf, level + 1, depth + 1);
+        this.drawScene(next, cX, cm, clamp01(0.47 + f * 0.98), cf, level + 1, depth + 1);
       } else {
         be.fill(S.shape!, X, N.paper);
       }
@@ -829,59 +912,10 @@ export class ZoomView {
     // some layers wait for the camera: they draw themselves in as it comes near
     if (spec.enter) reveal = Math.min(reveal, ramp(f, spec.enter[0], spec.enter[1]));
     if (reveal <= 0) return;
-    let fade = 1;
+    let fade = spec.exit ? 1 - smoothstep(spec.exit[0], spec.exit[1], f) : 1;
     if (sc > 6) fade *= 1 - smoothstep(6, 12, sc);
     if (spec.rho > 1 && !spec.hold) fade *= 1 - smoothstep(0.86, 0.99, f);
     if (fade <= 0.01) return;
-
-    if (spec.sprite) {
-      const sp = spec.sprite;
-      const sheet = this.sprites.get(sp);
-      if (!sheet.ready || !sheet.tex || !sheet.info) return;
-      const aff = this.affOf(i, spec.rho, X, m, depth);
-      const pose = this.poseOf(i, spec, aff, depth);
-      if (pose.show <= 0.01) return;
-      // a character rushing past the lens goes out of focus and away before its picture breaks up
-      const grow = sc / m;
-      const pass = 1 - smoothstep(2.4, 4.0, grow);
-      if (pass <= 0.01) return;
-      const pokeAt = this.pokes.get(`${i}|${spec.anim?.group ?? spec.name}`);
-      const act = actingPose(sp, this.time, pokeAt !== undefined ? this.time - pokeAt : undefined);
-      const A = posePlacement(sp, sheet.info, act.a);
-      const B = posePlacement(sp, sheet.info, act.b);
-      const idle = idleOf(sp);
-      const still = this.reducedMotion;
-      const tt = this.time;
-      const breath = still ? 0 : idle.breath[1] * (0.5 + 0.5 * Math.sin((Math.PI * 2 * tt) / idle.breath[0] + idle.phase * 6.283));
-      const lean = still ? 0 : idle.lean[1] * Math.sin((Math.PI * 2 * tt) / idle.lean[0] + idle.phase * 3.1);
-      const g = S.meta!.atmos.grade;
-      const soft = Math.max(this.softOf(spec.rho, grow, depth), still ? 0 : 0.85 * smoothstep(1.35, 2.8, grow));
-      this.be.sprite({
-        tex: sheet.tex,
-        quadA: A.box,
-        uvA: A.uv,
-        quadB: B.box,
-        uvB: B.uv,
-        mix: act.a === act.b ? 0 : act.mix,
-        reveal,
-        aff,
-        pivot: spec.anim?.pivot ?? sp.anchor,
-        angle: pose.angle,
-        move: pose.move,
-        foot: sp.anchor,
-        height: sp.height,
-        breath,
-        lean,
-        fade: fade * pose.show * pass,
-        enlarge: (aff.s * sp.height) / Math.max(1, sheet.info.charH),
-        haze: this.hazeOf(i, spec.rho, f, depth),
-        soft,
-        grade: g ? { tint: rgb(g.tint), amount: g.amount, sat: g.sat } : null,
-        paper: S.paper,
-        seed: spriteSeed(sp),
-      });
-      return;
-    }
 
     if (this.sr) {
       const mesh = S.meshes.get(li);
@@ -892,7 +926,7 @@ export class ZoomView {
       const t = this.time;
       const flick = this.reducedMotion ? 0 : 0.085 * (Math.sin(t * 8.3) + 0.6 * Math.sin(t * 4.7 + 1) + 0.4 * Math.sin(t * 13.9 + 2));
       const be = this.be as GLCompositor;
-      const veil = spec.veil && reveal < 0.999 ? this.veilOf(i) : undefined;
+      const veil = spec.veil && f > OPEN_AT && reveal < 0.999 ? this.veilOf(i) : undefined;
       const rig = S.runtime?.rigs.get(spec.name) ?? null;
       const penLaw = Math.pow(Math.max(sc, 1e-4), -0.3);
       this.sr.draw(
@@ -909,7 +943,9 @@ export class ZoomView {
           flick,
           penLaw,
           bones: rig ? rig.mats : null,
-          extend: depth > 0 && !spec.anim ? { pad: PAD, apron: APRON } : undefined,
+          extend: depth > 0 && !spec.anim && spec.rho < 1.2
+            ? { pad: PAD, apron: PAD + (APRON - PAD) * (1 - smoothstep(0.75, 1, this.viewF)) }
+            : undefined,
           haze: this.hazeOf(i, spec.rho, f, depth),
           soft: this.softOf(spec.rho, sc / m, depth),
           veil,
@@ -981,8 +1017,8 @@ export class ZoomView {
   private hazeOf(i: number, rho: number, f: number, depth: number): [number, number, number, number] | undefined {
     const parts: Array<[[number, number, number], number]> = [];
     const far = clamp01((1 - rho) / 0.6);
-    if (far > 0) parts.push([this.scenes[i].haze, 0.34 * Math.pow(far, 1.2)]);
-    if (depth > 0) parts.push([this.scenes[wrapIndex(i - 1, COUNT)].haze, 0.45 * (1 - smoothstep(OPEN_AT, 0.8, this.viewF))]);
+    if (far > 0) parts.push([this.scenes[i].haze, 0.22 * Math.pow(far, 1.2)]);
+    if (depth > 0) parts.push([this.scenes[wrapIndex(i - 1, COUNT)].haze, 0.32 * (1 - smoothstep(OPEN_AT, 0.76, this.viewF))]);
     else if (f > 0.55) parts.push([this.scenes[wrapIndex(i + 1, COUNT)].haze, 0.18 * smoothstep(0.55, 1, f)]);
     let keep = 1;
     let w = 0;
@@ -1032,8 +1068,8 @@ export class ZoomView {
     for (const rig of rt.rigs.values()) rig.solve();
 
     const lk = Math.floor(this.time * 12);
-    if (rt.lives.size > 0 && (lk !== this.liveKey || this.frozen)) {
-      this.liveKey = lk;
+    if (rt.lives.size > 0 && lk !== this.live_frames.get(rt)) {
+      this.live_frames.set(rt, lk);
       S.meta.layers.forEach((spec, li) => {
         const liveFn = rt.lives.get(spec.name);
         if (!liveFn) return;
@@ -1060,8 +1096,9 @@ export class ZoomView {
   /** Where a layer at depth rho lands on screen, leaning with the pointer when near. */
   private affOf(i: number, rho: number, X: Affine, m: number, depth: number): Affine {
     const aff = { ...layerAffine(X, m, rho, LINKS[i]) };
-    if (depth === 0 && rho !== 1 && !this.reducedMotion) {
-      const lean = (rho - 1) * LOOK * Math.min(this.canvas.width, this.canvas.height);
+    if (rho !== 1 && !this.reducedMotion) {
+      const presence = depth === 0 ? 1 : smoothstep(0.6, 1, this.viewF);
+      const lean = presence * (rho - 1) * LOOK * Math.min(this.canvas.width, this.canvas.height);
       aff.tx -= this.look[0] * lean;
       aff.ty -= this.look[1] * lean * 0.6;
     }
@@ -1092,6 +1129,7 @@ export class ZoomView {
   poke(nx: number, ny: number): boolean {
     const sx = ((nx + 1) / 2) * this.canvas.width;
     const sy = ((ny + 1) / 2) * this.canvas.height;
+    if (this.reducedMotion) return false;
     this.tapLook = { at: [sx, sy], until: this.time + 2.6 };
     const hit = this.hitAt(sx, sy);
     this.pokeGen++;
@@ -1113,7 +1151,7 @@ export class ZoomView {
 
   /** True if a tap at this point (-1..1) would set something off: for the cursor. */
   hover(nx: number, ny: number): boolean {
-    return !!this.hitAt(((nx + 1) / 2) * this.canvas.width, ((ny + 1) / 2) * this.canvas.height);
+    return !this.reducedMotion && !!this.hitAt(((nx + 1) / 2) * this.canvas.width, ((ny + 1) / 2) * this.canvas.height);
   }
 
   /** The front-most puppet under a point of the canvas, in the drawing in view or the one in its portal. */
@@ -1131,8 +1169,8 @@ export class ZoomView {
       const next = wrapIndex(b + 1, COUNT);
       const N = this.scenes[next];
       if (!N.meta) return null;
-      const cX = childAffine(X, LINKS[b]);
-      return this.hitScene(next, cX, m / LINKS[b].k, sx, sy, 1);
+      const { frame, magnification } = portal_frame(X, LINKS[b], f, S.meta.hole);
+      return this.hitScene(next, frame, magnification, sx, sy, 1);
     }
     return this.hitScene(b, X, m, sx, sy, 0);
   }

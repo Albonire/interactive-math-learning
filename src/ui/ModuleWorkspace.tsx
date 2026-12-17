@@ -71,6 +71,10 @@ const CHAPTERS = [
   { id: 'practice', label: 'IV. Python y Sello' },
 ] as const;
 
+function reading_position() {
+  return matchMedia('(max-width: 1023px) and (min-height: 721px)').matches ? 0.79 : 0.43;
+}
+
 const STORY_BEAT_TITLES = [
   'Matemática pura',
   'Computación e IA',
@@ -110,7 +114,8 @@ export function ModuleWorkspace({
   const [sessionSalt] = useState(createSessionSalt);
 
   // Scroll-driven state
-  const [pageProgress, setPageProgress] = useState(0);
+  const page_line = useRef<SVGPathElement>(null);
+  const [beat_visible, set_beat_visible] = useState(false);
   const [storyProgress, setStoryProgress] = useState(0);
   const [activeBeat, setActiveBeat] = useState(0);
   const [activeChapter, setActiveChapter] = useState<ChapterId>('intuition');
@@ -132,7 +137,7 @@ export function ModuleWorkspace({
     setEliminated(new Set());
     setSolved(false);
     setLastWrong(null);
-    setPageProgress(0);
+    set_beat_visible(false);
     setStoryProgress(0);
     setActiveBeat(0);
     setActiveChapter('intuition');
@@ -147,12 +152,13 @@ export function ModuleWorkspace({
     if (!container) return;
 
     let rafId = 0;
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
 
     const computeScroll = () => {
       rafId = 0;
       const maxScroll = Math.max(1, container.scrollHeight - container.clientHeight);
       const nextPageProg = Math.max(0, Math.min(1, container.scrollTop / maxScroll));
-      setPageProgress(nextPageProg);
+      page_line.current?.setAttribute('stroke-dashoffset', String(100 * (1 - nextPageProg)));
 
       const containerRect = container.getBoundingClientRect();
       const focusY = containerRect.top + containerRect.height * 0.36;
@@ -169,30 +175,22 @@ export function ModuleWorkspace({
       }
       setActiveChapter(currentChap);
 
-      // Compute continuous scroll progress (0..1) inside Chapter II (3D Scrollytelling)
-      const storyEl = chapterRefs.current.story3d;
-      if (storyEl) {
-        const r = storyEl.getBoundingClientRect();
-        const span = Math.max(180, r.height - containerRect.height * 0.35);
-        const passed = containerRect.top + containerRect.height * 0.28 - r.top;
-        const prog = Math.max(0, Math.min(1, passed / span));
-        setStoryProgress(prog);
+      // Interpolate between the actual paragraph centres, below the pinned figure on phones.
+      const reading_y = containerRect.top + containerRect.height * reading_position();
+      const beats = beatRefs.current.flatMap(el => el ? [el.getBoundingClientRect()] : []);
+      if (beats.length !== STORY_BEAT_TITLES.length) return;
+      const centers = beats.map(r => r.top + r.height / 2);
+      let phase = 0;
+      for (let i = 1; i < centers.length; i++) {
+        const length = Math.max(1, centers[i] - centers[i - 1]);
+        phase += Math.min(1, Math.max(0, (reading_y - centers[i - 1]) / length));
       }
-
-      // Highlight nearest narrative beat 0..3
-      let bestBeat = 0;
-      let bestDist = Number.POSITIVE_INFINITY;
-      beatRefs.current.forEach((el, idx) => {
-        if (!el) return;
-        const r = el.getBoundingClientRect();
-        const mid = (r.top + r.bottom) * 0.5;
-        const dist = Math.abs(mid - focusY);
-        if (dist < bestDist) {
-          bestDist = dist;
-          bestBeat = idx;
-        }
-      });
-      setActiveBeat(bestBeat);
+      const nearest = Math.round(phase);
+      const beat = beats[nearest];
+      const visible_top = containerRect.top + (reading_position() > 0.5 ? containerRect.height * 0.56 : 60);
+      set_beat_visible(beat.bottom > visible_top && beat.top < containerRect.bottom);
+      setActiveBeat(nearest);
+      setStoryProgress((motion.matches ? nearest : phase) / (centers.length - 1));
     };
 
     const onScroll = () => {
@@ -204,9 +202,14 @@ export function ModuleWorkspace({
     computeScroll();
     container.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll, { passive: true });
+    motion.addEventListener('change', onScroll);
+    const observer = new ResizeObserver(onScroll);
+    for (const el of Object.values(chapterRefs.current)) if (el) observer.observe(el);
     return () => {
       container.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
+      motion.removeEventListener('change', onScroll);
+      observer.disconnect();
       if (rafId !== 0) window.cancelAnimationFrame(rafId);
     };
   }, [moduleId]);
@@ -214,8 +217,12 @@ export function ModuleWorkspace({
   // Scroll-driven reveal: each chapter rises into place the first time it scrolls into view.
   useEffect(() => {
     const root = scrollRef.current;
-    if (!root || typeof IntersectionObserver === 'undefined') return;
+    if (!root) return;
     const els = Object.values(chapterRefs.current).filter((el): el is HTMLElement => !!el);
+    if (typeof IntersectionObserver === 'undefined') {
+      els.forEach(el => { el.dataset.inview = 'true'; });
+      return;
+    }
     els.forEach((el) => delete el.dataset.inview);
     const io = new IntersectionObserver(
       (entries) => {
@@ -226,7 +233,7 @@ export function ModuleWorkspace({
           }
         }
       },
-      { root, threshold: 0.06 }
+      { root, threshold: 0, rootMargin: '60px' }
     );
     els.forEach((el) => io.observe(el));
     return () => io.disconnect();
@@ -235,15 +242,20 @@ export function ModuleWorkspace({
   const scrollToChapter = useCallback((id: ChapterId) => {
     const el = chapterRefs.current[id];
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
     }
   }, []);
 
   const scrollToBeat = useCallback((beatIndex: number) => {
     const el = beatRefs.current[beatIndex];
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
+    const container = scrollRef.current;
+    if (!el || !container) return;
+    const bounds = el.getBoundingClientRect();
+    const viewport = container.getBoundingClientRect();
+    container.scrollBy({
+      top: bounds.top + bounds.height / 2 - viewport.top - viewport.height * reading_position(),
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
   }, []);
 
   // ── Study rhythm: streak + spaced re-checks of sealed modules ──
@@ -303,6 +315,8 @@ export function ModuleWorkspace({
     const now = performance.now();
     const prev = beatSince.current;
     if (prev) beatDwell.current[prev.beat] += now - prev.t;
+    beatSince.current = null;
+    if (!beat_visible) return;
     beatSince.current = { beat: activeBeat, t: now };
     // Credit the current beat even if the reader rests on it without scrolling again.
     const id = window.setTimeout(() => {
@@ -315,7 +329,7 @@ export function ModuleWorkspace({
     const dwellNow = beatDwell.current;
     if (dwellNow.every((ms) => ms >= 1500)) grant(`story:${moduleId}`, XP.story, 'Recorriste el capítulo 3D completo');
     return () => window.clearTimeout(id);
-  }, [activeBeat, moduleId, grant]);
+  }, [activeBeat, beat_visible, moduleId, grant]);
 
   const [visualState, setVisualState] = useState<Record<string, unknown> | null>(null);
   useEffect(() => setVisualState(null), [moduleId]);
@@ -421,7 +435,7 @@ export function ModuleWorkspace({
           <div className="max-w-[1140px] mx-auto px-3.5 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2">
             <nav
               aria-label="Capítulos del cuaderno"
-              className="flex items-center gap-x-4 sm:gap-x-6 gap-y-1 overflow-x-auto no-scrollbar"
+              className="course-tabs"
             >
               {CHAPTERS.map((ch) => {
                 const isAct = activeChapter === ch.id;
@@ -429,6 +443,7 @@ export function ModuleWorkspace({
                   <button
                     key={ch.id}
                     type="button"
+                    aria-current={isAct ? 'step' : undefined}
                     data-testid={`chapter-nav-${ch.id}`}
                     onClick={() => scrollToChapter(ch.id)}
                     className={`relative shrink-0 py-0.5 text-[14px] sm:text-[15px] whitespace-nowrap cursor-pointer transition-colors ${
@@ -437,7 +452,8 @@ export function ModuleWorkspace({
                         : 'font-hand text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    {ch.label}
+                    <span className="hidden md:inline">{ch.label}</span>
+                    <span className="md:hidden">{['Intuición','Teoría 3D','Atlas','Práctica'][CHAPTERS.indexOf(ch)]}</span>
                     {chapterDone[ch.id] && (
                       <span className="ml-1 text-[var(--ui-success)]" aria-label="completado">
                         ✓
@@ -487,7 +503,8 @@ export function ModuleWorkspace({
                 strokeLinecap="round"
                 pathLength={100}
                 strokeDasharray="100"
-                strokeDashoffset={Math.max(0, 100 - pageProgress * 100)}
+                ref={page_line}
+                strokeDashoffset={100}
                 style={{ opacity: 0.82 }}
               />
             </svg>
@@ -495,9 +512,9 @@ export function ModuleWorkspace({
         </div>
 
         {/* Continuous Open-Page Notebook Spread — Zero Excess Boxes */}
-        <div className="max-w-[1140px] mx-auto px-4 sm:px-7 lg:px-10 py-6 sm:py-8 space-y-14 pb-20">
+        <div className="max-w-[1140px] mx-auto px-4 sm:px-7 lg:px-10 py-6 sm:py-8 space-y-8 pb-20">
           {/* ── MASTHEAD ──────────────────────────────────────────────────── */}
-          <header className="space-y-4">
+          <header className="course-head space-y-4" key={moduleId}>
             <div className="flex flex-wrap items-center justify-between gap-2 text-[14px] text-[var(--text-muted)]">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <button
@@ -505,10 +522,10 @@ export function ModuleWorkspace({
                   onClick={onOpenPlanMap}
                   className="font-hand text-[14.5px] text-[var(--text-secondary)] hover:text-[var(--ui-accent)] underline decoration-dotted cursor-pointer transition-colors"
                 >
-                  Fase {phase.index}: {phase.shortTitle}
+                  Mapa del curso · Fase {phase.index} · {phase.shortTitle}
                 </button>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono-math text-[13px]">{mod.id} de 32</span>
+                <span>Módulo {mod.number} de 32</span>
                 <span aria-hidden="true">·</span>
                 <span>Nivel {mod.level}</span>
                 {mod.optional && (
@@ -584,7 +601,7 @@ export function ModuleWorkspace({
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
               <div className="space-y-1.5 min-w-0">
                 <h1 className="font-display crayon-ink text-[30px] sm:text-[38px] leading-[1.06] text-[var(--text-primary)]">
-                  {mod.id} · {mod.title}
+                  {mod.title}
                 </h1>
                 <p className="text-[16.5px] sm:text-[17.5px] text-[var(--text-secondary)] leading-relaxed max-w-[760px]">
                   <GlossaryText text={mod.appliedCsMlFocus} />
@@ -611,7 +628,7 @@ export function ModuleWorkspace({
                     dataTestId="open-diagnostic-cta"
                     onClick={onOpenDiagnostic}
                   >
-                    <span>Hacer Diagnóstico (Fase 0)</span>
+                    <span>Hacer el diagnóstico</span>
                     <CrayonArrowRight size={15} />
                   </CrayonButton>
                 ) : null}
@@ -714,7 +731,7 @@ export function ModuleWorkspace({
           >
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="font-display crayon-ink text-[24px] sm:text-[27px] text-[var(--text-primary)]">
-                I. Toca la intuición directamente
+                I. Explora la idea
               </h2>
               <span className="font-hand text-[14.5px] text-[var(--text-muted)]">
                 Peldaño A · Manipulación viva sobre el cuaderno
@@ -753,16 +770,16 @@ export function ModuleWorkspace({
           >
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="font-display crayon-ink text-[24px] sm:text-[27px] text-[var(--text-primary)]">
-                II. Recorrido 3D y formalización paso a paso
+                II. De la figura a la fórmula
               </h2>
               <span className="font-hand text-[14.5px] text-[var(--text-muted)]">
-                Desplázate: el dibujo 3D evoluciona con cada peldaño
+                Desplázate para ver cómo cambia la figura con cada idea.
               </span>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
               {/* Mobile/Tablet: 3D Stage appears first so touch users inspect immediately; Desktop: Sticky right column */}
-              <div className="sticky top-[46px] z-10 -mx-4 px-4 pb-2 border-b border-dashed border-[var(--hairline)] bg-[var(--bg-paper)] sm:-mx-7 sm:px-7 lg:mx-0 lg:px-0 lg:pb-0 lg:border-0 lg:bg-transparent lg:col-span-6 lg:order-2 lg:top-16">
+              <div className="course-figure sticky top-[60px] z-10 -mx-4 px-4 pb-2 border-b border-dashed border-[var(--hairline)] bg-[var(--bg-paper)] sm:-mx-7 sm:px-7 lg:mx-0 lg:px-0 lg:pb-0 lg:border-0 lg:bg-transparent lg:col-span-6 lg:order-2 lg:top-16">
                 <HandCrafted3DStage
                   moduleId={moduleId}
                   theme={theme}
@@ -961,7 +978,7 @@ export function ModuleWorkspace({
                   <div className="font-hand text-[14px] text-[var(--ui-accent)]">
                     Peldaño C · Definición formal
                   </div>
-                  <div className="formula-nowrap py-2.5 px-3 border-y border-dashed border-[var(--hairline-strong)] overflow-x-auto text-[18px] text-[var(--text-primary)]">
+                  <div tabIndex={0} role="region" aria-label="Fórmula del módulo" className="formula-nowrap py-2.5 px-3 border-y border-dashed border-[var(--hairline-strong)] overflow-x-auto text-[18px] text-[var(--text-primary)]">
                     <KatexInline latex={mod.concreteExample.latex} />
                   </div>
                   <p className="text-[16px] text-[var(--text-secondary)] leading-relaxed">

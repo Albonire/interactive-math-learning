@@ -1,3 +1,5 @@
+import { courtyard } from '../kit/scenery';
+import { draw_actor } from '../kit/actors';
 import { Pt, circle, ellipse, rect, smooth, spline } from '../engine/geom';
 import { birdRig } from '../kit/life';
 import { C, mix, shade } from '../engine/palette';
@@ -224,6 +226,7 @@ function draw(p: Painter): void {
   p.pen([...offset(HOLE, -8), offset(HOLE, -8)[0]], { ink: C.cocoa, w: 1.6, p: 0.7, dots: false });
 
   // ---------------------------------------------------------------- the stela with its Long Count
+  courtyard(p, ID);
   p.layer('near', { rho: 1.15 });
   const sx = 340;
   const sw = 150;
@@ -282,21 +285,11 @@ function draw(p: Painter): void {
   p.fill(redPot, C.red, { w: 2, p: 1, passes: 1 });
   p.outline(redPot, { ink: 'sepia', w: 1.2, p: 0.8 });
   p.glaze(ellipse(-375, 366, 108, 18, 22), C.cocoa, 0.22);
-  p.layer('scribe', {
-    rho: 1.2,
-    sprite: { sheet: 'copan_scribe', anchor: [-375, 368], height: 345, rest: 1, beats: [2, 5, 9], poke: 5, seated: true },
-    anim: { pivot: [-375, 368], group: 'scribe' },
-  });
-  p.hot('scribe', rect(-510, 15, 275, 360));
+  draw_actor(p, 'scribe', -375, 368, 345);
   p.layer('near2');
   p.glaze(ellipse(230, 368, 76, 15, 20), C.cocoa, 0.2);
   p.glaze(ellipse(230, 366, 48, 9, 16), C.umber, 0.16);
-  p.layer('apprentice', {
-    rho: 1.22,
-    sprite: { sheet: 'copan_apprentice', anchor: [230, 370], height: 245, rest: 0, beats: [5, 4, 7], poke: 6, flip: true, seated: true },
-    anim: { pivot: [230, 370], group: 'apprentice' },
-  });
-  p.hot('apprentice', rect(120, 120, 220, 255));
+  draw_actor(p, 'apprentice', 230, 370, 245, 1.22);
 
   // ---------------------------------------------------------------- foreground
   p.layer('fore', { rho: 1.38 });
@@ -353,5 +346,5 @@ export const copan: SceneDef = {
   hole: HOLE,
   draw,
   paper: '#ebe7d4',
-  atmos: { haze: '#cde0d2', light: [-0.48, -0.88], grade: { tint: '#79a882', amount: 0.07, sat: 0.9 } },
+  atmos: { haze: '#cde0d2', light: [-0.48, -0.88], grade: { tint: '#79a882', amount: 0.07, sat: 1.04 } },
 };

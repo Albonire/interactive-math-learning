@@ -16,11 +16,14 @@ import {
   baseAffine,
   bowOffset,
   childAffine,
+  portal_frame,
   depthScale,
   driftSpeed,
   driftFor,
   stepSeconds,
   fixedPoint,
+  floor_offset,
+  follow_depth,
   lookOffset,
   narrowness,
   layerAffine,
@@ -70,6 +73,24 @@ test('wrapIndex wraps negatives and overflow', () => {
   assert.equal(wrapIndex(3, 0), 0);
 });
 
+test('scroll damping is frame-rate independent and can reverse without overshooting', () => {
+  const run = (fps: number) => {
+    let state = { z: 0, speed: 0 };
+    for (let i = 0; i < fps / 4; i++) {
+      state = follow_depth(state.z, state.speed, 0.7, 1 / fps);
+      assert.ok(state.z > 0 && state.z <= 0.7);
+    }
+    return state;
+  };
+  const at_60 = run(60);
+  close(at_60.z, run(24).z);
+  close(at_60.speed, run(120).speed);
+  assert.ok(at_60.z > 0.6);
+  const back = follow_depth(at_60.z, at_60.speed, -0.2, 0.2);
+  assert.ok(back.z > -0.2 && back.z < at_60.z && back.speed < 0);
+  assert.deepEqual(follow_depth(0.99, 1, 1, 0.15), { z: 1, speed: 0 });
+});
+
 test('splitProgress keeps f in [0, 1)', () => {
   assert.deepEqual(splitProgress(2.25), { base: 2, f: 0.25 });
   const s = splitProgress(-0.25);
@@ -78,7 +99,7 @@ test('splitProgress keeps f in [0, 1)', () => {
 });
 
 test('at f = 1 the child drawing sits exactly where the next step starts', () => {
-  for (const [w, h] of [[1600, 900], [390, 844], [1000, 1000]]) {
+  for (const [w, h] of [[1600, 900], [1366, 625], [390, 844], [1000, 1000]]) {
     for (let i = 0; i < LINKS.length; i++) {
       const link = LINKS[i];
       const next = LINKS[(i + 1) % LINKS.length];
@@ -97,7 +118,7 @@ test('at f = 1 the child drawing sits exactly where the next step starts', () =>
   }
 });
 
-test('the fixed point stays put on screen while zooming, but for the bow of the path', () => {
+test('the fixed point stays put on screen while zooming, apart from framing and the bow of the path', () => {
   const [w, h] = [1280, 720];
   for (const link of LINKS) {
     const [qx, qy] = fixedPoint(link);
@@ -105,7 +126,7 @@ test('the fixed point stays put on screen while zooming, but for the bow of the 
       const a = baseAffine(w, h, f, link);
       const [bx, by] = bowOffset(w, h, f, link);
       close(a.s * qx + a.tx, w / 2 + pixelsPerUnit(w, h) * qx + bx, 1e-6);
-      close(a.s * qy + a.ty, h / 2 + pixelsPerUnit(w, h) * qy + by, 1e-6);
+      close(a.s * qy + a.ty, h / 2 + pixelsPerUnit(w, h) * qy + by + floor_offset(w, h, f, link), 1e-6);
       // a gentle arc: never more than a twentieth of the short side
       assert.ok(Math.hypot(bx, by) <= 0.05 * Math.min(w, h) + 1e-9);
     }
@@ -124,6 +145,44 @@ test('narrow screens slide the view toward the people; 16:9 and wider are untouc
     const d0 = lookOffset(360, 800, 1e-4, link) - lookOffset(360, 800, 0, link);
     const d1 = lookOffset(360, 800, 1, link) - lookOffset(360, 800, 1 - 1e-4, link);
     assert.ok(Math.abs(d0) < 1e-3 && Math.abs(d1) < 1e-3);
+  }
+});
+
+test('each nested drawing fills its frame and approaches the next camera without reversing', () => {
+  SCENES.forEach((scene, i) => {
+    const link = LINKS[i];
+    let previous = 0;
+    for (let k = 0; k <= 100; k++) {
+      const f = k / 100;
+      const parent = baseAffine(1366, 625, f, link);
+      const { frame, magnification } = portal_frame(parent, link, f, scene.hole);
+      assert.ok(magnification > previous, scene.id);
+      previous = magnification;
+      if (k === 50 && i < 2) {
+        for (const [x, y] of scene.hole) {
+          assert.ok(Math.abs(x - link.px) * parent.s < PAD * frame.s);
+          assert.ok(Math.abs(y - link.py) * parent.s < PAD * frame.s);
+        }
+      }
+      if (k === 100) {
+        assert.deepEqual(frame, childAffine(parent, link));
+        close(magnification, 1);
+      }
+    }
+  });
+});
+
+test('wide framing stays inside each portal, including the transition back to Ishango', () => {
+  for (const [width, height] of [[1366, 625], [1050, 560], [844, 240]]) {
+    LINKS.forEach((link, i) => {
+      const child = childAffine(baseAffine(width, height, 1, link), link);
+      for (const x of [0, width]) for (const y of [0, height]) {
+        const dx = (x - child.tx) / child.s;
+        const dy = (y - child.ty) / child.s;
+        assert.ok(Math.hypot(dx, dy) <= DIAG * 1.03, SCENES[i].id);
+        if (y === height) assert.ok(dy >= link.floor[1] || dy > 430);
+      }
+    });
   }
 });
 
@@ -323,5 +382,24 @@ test('eyes follow the pointer but never leave their sockets', () => {
   for (let t = 0; t < 60; t += 0.7) {
     const m = animPose(eyes, t).move;
     assert.ok(Math.hypot(m[0], m[1]) <= 4 + 1e-9);
+  }
+});
+
+test('the final zoom velocity matches the incoming camera on every seam in log scale', () => {
+  for (const [width, height] of [[1536, 830], [390, 844]]) {
+    const delta = 1e-6;
+    SCENES.forEach((scene, i) => {
+      const link = LINKS[i];
+      const next = LINKS[(i + 1) % LINKS.length];
+      const f = 1 - delta / Math.log(link.k);
+      const before = portal_frame(baseAffine(width, height, f, link), link, f, scene.hole).frame;
+      const center = baseAffine(width, height, 0, next);
+      const after = baseAffine(width, height, delta / Math.log(next.k), next);
+      for (const axis of ['s', 'tx', 'ty'] as const) {
+        const incoming = (center[axis] - before[axis]) / delta;
+        const outgoing = (after[axis] - center[axis]) / delta;
+        assert.ok(Math.abs(incoming - outgoing) < 0.01, scene.id + ' ' + axis);
+      }
+    });
   }
 });

@@ -1,3 +1,4 @@
+import { workshop } from '../kit/scenery';
 import { Pt, arc, circle, ellipse, rect, smooth, spline } from '../engine/geom';
 import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
@@ -167,7 +168,7 @@ function draw(p: Painter): void {
     for (let k = 0; k < 14; k++) {
       const u0 = -130 + c * 90;
       const v = -108 + k * 20;
-      p.pen([at(u0, v), at(u0 + 76 - (k % 4 === 3 ? 30 : 0), v)], { ink: C.ash, w: 1.2, p: 0.6, dots: false });
+      p.pen([at(u0, v), at(u0 + 76 - (k % 4 === 3 ? 30 : 0), v)], { ink: C.slate, w: 2.6, p: 0.85, dots: false });
     }
   }
   p.outline(sheet, { w: 1.4, p: 0.8 });
@@ -212,34 +213,13 @@ function draw(p: Painter): void {
   p.outline(wall, { w: 1.8, p: 0.85 });
   snail(p, -150, 380, 15, { f: 1 });
 
-  // 12fps live Godel writing stroke + swirling Wiener Melange coffee crema
-  p.live('godel-live', { rho: 1 }, (lp, t) => {
-    // swirling coffee crema spiral
-    const cx = 310;
-    const cy = 265;
-    const pts: Pt[] = [];
-    for (let i = 0; i <= 20; i++) {
-      const f = i / 20;
-      const a = f * Math.PI * 3.5 + t * 0.45;
-      const r = f * 24;
-      pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.55]);
-    }
-    lp.pencil(pts, C.ivory, { w: 2.8, p: 0.65, hand: 0.2, boil: 0.3 });
-    // active pencil tip moving across the formula on the napkin
-    const prog = (t * 0.22) % 1;
-    const px = -260 + prog * 170;
-    const py = 250 + Math.sin(prog * 26) * 6;
-    lp.liner([[px, py], [px + 38, py - 54]], C.marigold, { w: 4.2, p: 0.92, hand: 0.12, boil: 0.25 });
-    lp.liner([[px, py], [px + 7, py - 10]], 'dark', { w: 2.0, p: 0.95, hand: 0.1, boil: 0.25 });
-  });
-
   // ---------------------------------------------------------------- the way in
   p.portal();
   p.layer('veil', { veil: true });
   const foam = offset(HOLE, 8);
-  p.fill(foam, mix(C.sand, C.ivory, 0.45), { w: 10, p: 1, angle: 0, cross: true });
+  p.fill(foam, '#7b3923', { w: 10, p: 1, angle: 0, cross: true });
   p.clip(foam, () => {
-    p.fill(ellipse(P.x + 30, P.y + 30, CR * 0.9, CR * 0.9, 40), mix(C.clay, C.sand, 0.5), { w: 8, p: 0.6, passes: 1 });
+    p.fill(ellipse(P.x + 30, P.y + 30, CR * 0.9, CR * 0.9, 40), '#a75c32', { w: 8, p: 0.6, passes: 1 });
     // the milk poured in a swirl through the coffee
     const sw: Pt[] = [];
     for (let i = 0; i <= 60; i++) {
@@ -259,9 +239,10 @@ function draw(p: Painter): void {
   steam(p, 'melange', P.x - 20, P.y - 40, 220, { color: C.ivory, rho: 1.1 });
 
   // ---------------------------------------------------------------- Gödel's notebook and his hand
+  workshop(p, ID);
   p.layer('near', { rho: 1.2 });
-  const bx = -380;
-  const by = 330;
+  const bx = -416;
+  const by = 258;
   const br = -0.12;
   const bt = (u: number, v: number): Pt => [bx + u * Math.cos(br) - v * Math.sin(br), by + u * Math.sin(br) + v * Math.cos(br)];
   groundShadow(p, bx + 14, by + 16, 220, 150);
@@ -274,20 +255,47 @@ function draw(p: Painter): void {
   p.text('unentscheidbare', ...bt(105, -80), { size: 21, ink: 'dark', rot: br });
   p.text('Sätze', ...bt(105, -56), { size: 21, ink: 'dark', rot: br });
   p.text('17 Gen r', ...bt(105, -14), { size: 26, ink: C.red, rot: br });
-  for (let k = 0; k < 6; k++) p.pen([bt(-180, -84 + k * 22), bt(-30 - (k % 3) * 24, -86 + k * 22)], { ink: 'dark', w: 1.2, p: 0.6, dots: false, wobble: 0.3 });
+  for (let k = 0; k < 6; k++) p.pen([bt(-180, -84 + k * 22), bt(-30 - (k % 3) * 24, -86 + k * 22)], { ink: 'dark', w: 2.4, p: 0.85, dots: false, wobble: 0.3 });
   // his round glasses, folded on the page edge
   for (const dx of [-14, 14]) p.pen([...circle(...bt(-110 + dx * 1.6, 96), 18, 16), circle(...bt(-110 + dx * 1.6, 96), 18, 16)[0]], { ink: 'dark', w: 2, p: 0.9, dots: false });
   // the sleeve and hand coming in from below, a pencil in it
-  p.layer('hand', { rho: 1.3, anim: { pivot: [-560, 820], rot: [0.02, 3.2, 0], move: [10, 6, 2.4, 0] } });
-  const sleeve: Pt[] = [[-720, 860], [-560, 860], [-300, 460], [-380, 420]];
+  const { rig } = p.puppet('hand', { rho: 1.2, anim: { pivot: [-560, 820], group: 'hand' } });
+  const wrist = rig.bone('wrist', { at: [-381, 355] });
+  p.hot('hand', ellipse(-340, 312, 94, 64));
+  const sleeve: Pt[] = [[-720, 860], [-560, 860], [-336, 388], [-416, 348]];
   p.fill(sleeve, C.charcoal, { w: 8, p: 1, angle: 60 });
-  p.fill([[-310, 470], [-386, 426], [-372, 404], [-300, 446]], C.ivory, { w: 3, p: 1, passes: 1 });
+  p.fill([[-346, 398], [-422, 354], [-408, 332], [-336, 374]], C.ivory, { w: 3, p: 1, passes: 1 });
   p.outline(sleeve, { w: 1.8, p: 0.85 });
-  const hand = smooth([[-372, 410], [-330, 380], [-286, 380], [-268, 404], [-296, 440], [-340, 446]], true, 2);
-  p.fill(hand, C.skin1, { w: 4, p: 1, passes: 1 });
-  p.outline(hand, { w: 1.6, p: 0.85 });
-  p.wax([[-300, 400], [-238, 330]], C.marigold, { w: 8, p: 1, hand: 0 });
-  p.wax([[-240, 332], [-230, 320]], C.charcoal, { w: 6, p: 1, hand: 0 });
+  p.bind(rig.rigid(wrist), () => {
+    const hand = smooth([[-408, 338], [-366, 308], [-322, 308], [-304, 332], [-332, 368], [-376, 374]], true, 2);
+    p.fill(hand, C.skin1, { w: 4, p: 1, passes: 1 });
+    p.outline(hand, { w: 1.6, p: 0.85 });
+    p.wax([[-336, 328], [-274, 258]], C.marigold, { w: 8, p: 1, hand: 0 });
+    p.wax([[-276, 260], [-266, 248]], C.charcoal, { w: 6, p: 1, hand: 0 });
+    for (let i = 0; i < 3; i++) {
+      const finger = ellipse(-332 - i * 10, 330 + i * 9, 19, 9, 16);
+      p.fill(finger, C.skin1, { w: 4, p: 1 });
+      p.outline(finger, { ink: C.umber, w: 2 });
+    }
+    p.wax([[-338, 326], [-391, 388]], C.marigold, { w: 9, p: 1, hand: 0 });
+    p.wax([[-390, 387], [-397, 395]], C.coral, { w: 9, p: 1 });
+  });
+  rig.solve();
+  p.live('pencil-line', { rho: 1.2 }, (lp) => {
+    const tip = rig.point(wrist, [-266, 248]);
+    const trail: Pt[] = [];
+    for (let k = 0; k < 14; k++) {
+      trail.push([-351 + k * 5, 260 + Math.sin(k * 1.6) * 4 - k * 0.55]);
+    }
+    lp.pencil([...trail, tip], C.charcoal, { w: 3, p: 1, hand: 0.3 });
+  });
+  p.tick((t, env) => {
+    const beat = Math.sin(t * 8);
+    rig.set(wrist, {
+      tx: 8 * Math.sin(t * 1.6), ty: 3 * beat,
+      rot: 0.045 * beat + 0.21 * Math.sin(Math.PI * env.poked('hand')),
+    });
+  });
 }
 
 export const godel: SceneDef = {
@@ -295,5 +303,5 @@ export const godel: SceneDef = {
   hole: HOLE,
   draw,
   paper: '#f0e4cc',
-  atmos: { haze: '#e6dac2', light: [-0.75, -0.66], grade: { tint: '#c49664', amount: 0.09, sat: 0.86 } },
+  atmos: { haze: '#e6dac2', light: [-0.75, -0.66], grade: { tint: '#c49664', amount: 0.09, sat: 1.02 } },
 };

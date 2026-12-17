@@ -6,7 +6,7 @@ import {
   type ChangeEvent,
   type KeyboardEvent,
 } from 'react';
-import { Camera } from 'lucide-react';
+import { BookOpen, Camera, Lightbulb, Sparkles } from 'lucide-react';
 import type { ThemeMode } from '../core/types';
 import {
   checkTutorStatus,
@@ -22,7 +22,6 @@ import {
 import {
   CrayonCheck,
   CrayonClose,
-  CrayonLightbulb,
   CrayonOrbit,
   CrayonPencil,
   CrayonReset,
@@ -157,6 +156,22 @@ export function TutorDrawer({
   const contextLabel = useMemo(() => getContextBadgeLabel(context), [context]);
   const quickActions = useMemo(() => getQuickActionsForView(context.appView), [context.appView]);
 
+  const close_button = useRef<HTMLButtonElement>(null);
+  const offline = serviceStatus.checked && !serviceStatus.configured;
+  const guide = context.appView === 'history' && offline;
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement;
+    close_button.current?.focus({ preventScroll: true });
+    return () => {
+      if (document.activeElement !== document.body) return;
+      const trigger = previous instanceof HTMLElement && previous.isConnected && previous !== document.body
+        ? previous
+        : document.querySelector<HTMLElement>('.tutor-link');
+      trigger?.focus({ preventScroll: true });
+    };
+  }, [open]);
+
   // Check server-side Gemini availability once drawer opens
   useEffect(() => {
     if (!open) return;
@@ -175,8 +190,8 @@ export function TutorDrawer({
 
   // Keep latest streamed lines visible
   useEffect(() => {
-    if (!open) return;
-    scrollEndRef.current?.scrollIntoView({ behavior: ecoMode ? 'auto' : 'smooth', block: 'end' });
+    if (!open || !messages.length) return;
+    scrollEndRef.current?.scrollIntoView({ behavior: ecoMode || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'end' });
   }, [messages, open, ecoMode]);
 
   // Cleanly abort in-flight request if unmounted
@@ -192,10 +207,7 @@ export function TutorDrawer({
     if (handledPendingIdRef.current === pendingRequest.id) return;
     handledPendingIdRef.current = pendingRequest.id;
     onConsumePendingRequest?.();
-    if (abortRef.current) {
-      abortRef.current.abort();
-      abortRef.current = null;
-    }
+    if (abortRef.current) stopStreaming();
     void sendRef.current(pendingRequest.userPrompt, pendingRequest.contextOverride);
   }, [open, pendingRequest, onConsumePendingRequest]);
 
@@ -204,7 +216,7 @@ export function TutorDrawer({
     abortRef.current = null;
     setStreaming(false);
     setMessages((prev) =>
-      prev.map((m) => (m.streaming ? { ...m, streaming: false } : m))
+      prev.filter(m => !m.streaming || m.text.trim()).map(m => m.streaming ? { ...m, streaming: false } : m)
     );
   };
 
@@ -260,6 +272,7 @@ export function TutorDrawer({
       context: mergedContext,
       signal: ctrl.signal,
       onChunk: (accumulatedRaw) => {
+        if (abortRef.current !== ctrl) return;
         const parsed =
           mergedContext.appView === 'lab3d'
             ? parse3DParamSuggestion(accumulatedRaw, mergedContext.paramSpecs)
@@ -280,6 +293,7 @@ export function TutorDrawer({
       },
     });
 
+    if (abortRef.current !== ctrl) return;
     abortRef.current = null;
     setStreaming(false);
 
@@ -398,13 +412,13 @@ export function TutorDrawer({
         ecoMode ? 'eco-mode' : ''
       }`}
     >
-      {/* Header */}
+      {context.appView === 'history' && <h1 className="sr-only">{contextLabel}</h1>}
       <div className="px-5 pt-4 pb-3 flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <div className="flex items-center gap-2">
-            <CrayonLightbulb size={17} className="text-[var(--ui-accent)]" />
+            <Sparkles size={21} className="text-[var(--ui-accent)]" />
             <h2 className="font-display crayon-ink text-[22px] leading-none text-[var(--text-primary)]">
-              Bibi.AI · Tutor
+              {guide ? 'Guía de lectura' : 'Bibi · Tutor IA'}
             </h2>
           </div>
 
@@ -442,6 +456,7 @@ export function TutorDrawer({
           )}
           <button
             type="button"
+            ref={close_button}
             data-testid="tutor-close-btn"
             onClick={() => {
               stopStreaming();
@@ -457,10 +472,27 @@ export function TutorDrawer({
 
       <RoughDivider theme={theme} seed={149} />
 
-      {/* 3 Contextual 1-Click Quick Actions */}
+      {guide ? (
+        <section className="local-guide notebook-scroll" key={context.sceneTitle}>
+          <div className="guide-label"><BookOpen size={20}/> Para observar</div>
+          <p>{context.history_lead}</p>
+          <div className="study-question">
+            <h3>{context.history_question}</h3>
+            <details>
+              <summary><Lightbulb size={19}/> Ver una pista</summary>
+              <p>{context.history_hint}</p>
+            </details>
+          </div>
+          <p role="status" data-testid="tutor-unconfigured-note">
+            El chat con IA no está disponible. Puedes seguir explorando las preguntas y pistas de las 20 épocas.
+          </p>
+          <button className="sketch-btn" onClick={onClose}>Volver a la historia</button>
+        </section>
+      ) : <>
+
       <div className="px-5 py-2.5 space-y-1.5" data-testid="tutor-quick-actions">
         <div className="text-[12.5px] font-hand text-[var(--text-muted)]">
-          Preguntas rápidas para esta página:
+          Prueba con una pregunta
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1.5">
           {quickActions.map((act, idx) => (
@@ -492,6 +524,7 @@ export function TutorDrawer({
 
       {/* Conversation Thread */}
       <div
+        role="log" aria-label="Conversación"
         data-testid="tutor-messages"
         className="flex-1 min-h-0 overflow-y-auto notebook-scroll px-5 py-4 space-y-5"
       >
@@ -499,11 +532,10 @@ export function TutorDrawer({
           <div className="space-y-4 pt-1">
             <div className="border-l-2 border-dashed border-[var(--ui-accent)]/60 pl-3.5 space-y-2">
               <p className="font-display text-[18px] text-[var(--text-primary)] leading-snug">
-                Tu margen socrático de matemáticas e IA
+                {context.history_question ?? '¿Qué quieres entender mejor?'}
               </p>
               <p className="text-[14.5px] text-[var(--text-secondary)] leading-relaxed">
-                Pregúntame sobre la idea que tienes abierta, pide pistas antes de ver la respuesta
-                completa o adjunta un boceto de tu cuaderno.
+                {context.history_lead ?? 'Pide una pista, comparte un boceto de tu cuaderno o cuéntame dónde te atascaste.'}
               </p>
               {context.appView === 'lab3d' && (
                 <p className="text-[13.5px] font-hand text-[var(--text-muted)]">
@@ -722,7 +754,7 @@ export function TutorDrawer({
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleComposerKeyDown}
             rows={2}
-            placeholder="Escribe tu duda o hipótesis… (Enter para enviar)"
+            placeholder="Escribe tu pregunta…"
             aria-label="Pregunta para el Tutor de Cuaderno"
             className="flex-1 min-w-0 resize-none bg-transparent border-b-2 border-dashed border-[var(--hairline-strong)] focus:border-[var(--ui-accent)] py-1.5 px-1 text-[15px] leading-snug text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none transition-colors"
           />
@@ -738,6 +770,7 @@ export function TutorDrawer({
           </CrayonButton>
         </div>
       </div>
+      </>}
     </aside>
   );
 }

@@ -1,10 +1,13 @@
 @import "tailwindcss";
+@import "@fontsource/shantell-sans/latin-600.css";
+@import "@fontsource/shantell-sans/latin-700.css";
+@import "@fontsource/patrick-hand/latin-400.css";
 @import "katex/dist/katex.min.css";
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   /* Sustrato Papel Algodón Blanco Luminoso (Sketchbook) */
-  --bg-paper: #FCFBF8;
+  --bg-paper: #fffaf0;
   --bg-paper-wash: rgba(252, 251, 248, 0.88);
   --bg-surface: #F4F1EA;
   --bg-surface-muted: #EAE5DA;
@@ -31,19 +34,18 @@
   --crayon-pencil: #6E7078;
 
   /* Paleta Unificada de Baja Saturación para la Interfaz (UI Editorial) */
-  --ui-accent: #35536E;
+  --ui-accent: #254f83;
   --ui-success: #3F6652;
   --ui-warning: #A2473D;
 
   /* Texto en grafito nítido */
-  --text-primary: #18191D;
+  --text-primary: #22283c;
   --text-secondary: #3E4149;
-  --text-muted: #656973;
+  --text-muted: #565e6a;
 
-  /* Tipografía artesanal de crayón (2+1: Pangolin + Patrick Hand + JetBrains Mono) */
-  --font-display: 'Pangolin', 'Patrick Hand', cursive;
+  --font-display: 'Shantell Sans', 'Patrick Hand', cursive;
   --font-sans: 'Patrick Hand', cursive, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --font-mono: ui-monospace, SFMono-Regular, monospace;
 }
 
 .dark {
@@ -109,7 +111,6 @@ body {
 }
 
 #root {
-  zoom: 1.04;
   width: 100%;
   height: 100%;
   margin: 0;
@@ -966,6 +967,7 @@ select:focus-visible,
   *,
   *::before,
   *::after {
+    animation-delay: 0s !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
@@ -1103,4 +1105,301 @@ select:focus-visible,
 }
 .formula-nowrap {
   white-space: nowrap;
+}
+
+.ink-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+.skip-link {
+  position: fixed;
+  left: 12px;
+  top: 10px;
+  z-index: 80;
+  background: var(--bg-paper);
+  padding: 10px 16px;
+  transform: translateY(-180%);
+}
+.skip-link:focus {
+  transform: none;
+}
+:focus-visible {
+  outline: 3px solid var(--book-blue);
+  outline-offset: 3px;
+}
+main:focus {
+  outline: none;
+}
+[data-app-view='history'] main.notebook-paper-bg {
+  background: var(--bg-paper);
+}
+
+.notebook-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: clamp(10px, 2vw, 28px);
+  background: transparent;
+  color: var(--text-primary);
+}
+.notebook-dialog[open] {
+  display: grid;
+  place-items: center;
+}
+.notebook-dialog::backdrop {
+  background: #13152599;
+  backdrop-filter: blur(3px);
+}
+.notebook-dialog .sketch-modal {
+  position: relative;
+  animation: page-enter 0.3s ease-out;
+  border: 1px solid var(--hairline-strong);
+  background: var(--paper-grain), var(--bg-paper);
+  box-shadow: 4px 7px 30px #17182938;
+}
+.notebook-dialog .sketch-modal::before {
+  display: none;
+}
+.guide-close {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.guide-label {
+  font: 600 16px var(--font-display);
+  color: var(--book-blue);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#welcome-title {
+  letter-spacing: -0.045em;
+  margin-right: 10px;
+}
+[data-testid='welcome-guide'] li {
+  align-items: center;
+}
+[data-testid='welcome-guide'] li .font-display {
+  color: var(--book-blue);
+  font-size: 16px;
+}
+[data-testid='welcome-guide'] li :last-child {
+  font-size: 16px;
+}
+[data-testid='welcome-guide'] [role='radio'] {
+  min-height: 44px;
+}
+[data-testid='welcome-guide'] [data-testid='welcome-start'] {
+  background: var(--book-blue);
+  color: var(--bg-paper);
+  border-radius: 5px 9px 5px 8px;
+}
+[data-testid='welcome-start']::before {
+  display: none;
+}
+[data-testid='welcome-start'] span {
+  color: inherit;
+}
+[data-testid='module-workspace'] {
+  scrollbar-gutter: stable;
+  overscroll-behavior-y: contain;
+}
+.course-tabs {
+  display: flex;
+  gap: clamp(10px, 2vw, 32px);
+  align-items: center;
+}
+.course-tabs button {
+  min-height: 36px;
+}
+.course-head {
+  animation: page-enter 0.38s ease-out;
+}
+.course-head h1 {
+  color: var(--book-blue);
+  letter-spacing: -0.045em;
+  line-height: 1.14;
+}
+.course-head > div:first-child button:first-child {
+  color: var(--book-blue);
+  font-size: 17px;
+  min-height: 36px;
+}
+[data-scroll-chapter] h2 {
+  letter-spacing: -0.03em;
+}
+[data-scroll-chapter] {
+  scroll-margin-top: 84px;
+}
+@media (max-width: 900px) {
+  .course-tabs {
+    flex: 1;
+    justify-content: space-between;
+  }
+  .course-tabs button[aria-current] {
+    font-size: 15px;
+  }
+  [data-testid='game-hud'] > button span {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .course-tabs {
+    gap: 6px;
+  }
+  .course-tabs button {
+    font-size: 14px;
+  }
+  .course-tabs button[aria-current] {
+    font: 600 13px var(--font-display);
+  }
+  [data-testid='module-workspace'] > .sticky > div:first-child {
+    flex-wrap: nowrap;
+    padding-inline: 9px;
+  }
+}
+[data-testid='tutor-drawer'] {
+  background: var(--paper-grain), var(--bg-paper);
+  border-left: 1px solid var(--hairline-strong);
+  box-shadow: -8px 0 30px #1b163228;
+  animation: unfold 0.34s cubic-bezier(0.23, 0.82, 0.28, 1);
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+[data-testid='tutor-close-btn'] {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+}
+[data-testid='tutor-context-label'] {
+  font-size: 17px;
+}
+[data-testid='tutor-quick-actions'] button {
+  font-size: 16px;
+  min-height: 32px;
+}
+[data-testid='tutor-drawer'] textarea {
+  border: 1px solid var(--hairline-strong);
+  border-radius: 8px;
+  padding: 8px;
+  font-size: 17px;
+}
+.local-guide {
+  padding: 24px;
+  font-size: 20px;
+  line-height: 1.5;
+  overflow-y: auto;
+}
+.local-guide p {
+  margin: 12px 0 24px;
+}
+.study-question {
+  border-left: 4px solid #d29a29;
+  background: var(--bg-surface);
+  padding: 20px;
+  margin-bottom: 30px;
+}
+.study-question h3 {
+  font: 600 19px/1.4 var(--font-display);
+  text-wrap: pretty;
+}
+.study-question p {
+  margin: 8px 0;
+}
+.study-question summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+  min-height: 44px;
+  color: var(--book-blue);
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.local-guide [role='status'] {
+  font-size: 17px;
+  color: var(--text-secondary);
+}
+.local-guide button {
+  cursor: pointer;
+  padding: 8px 18px;
+  color: var(--book-blue);
+}
+@media (max-height: 590px) {
+  [data-testid='tutor-drawer'] {
+    overflow-y: auto;
+    display: block;
+  }
+  [data-testid='tutor-messages'] {
+    min-height: 125px;
+  }
+}
+[data-testid='workspace-mode-switcher'] {
+  background: var(--paper-grain), var(--bg-paper);
+  border-radius: 8px 5px;
+  border-color: var(--hairline-strong);
+}
+[data-testid='workspace-mode-switcher'] button {
+  min-height: 27px;
+}
+[data-app-view='lab3d'] main {
+  animation: page-enter 0.34s ease-out;
+}
+
+.course-figure [aria-pressed] {
+  min-height: 32px;
+  font-size: 13px;
+}
+.course-figure [aria-pressed='true'] {
+  background: color-mix(in srgb, var(--book-blue) 9%, transparent);
+  border-radius: 6px 5px 2px 4px;
+}
+.scroll-beat[data-beat-active] {
+  opacity: 1;
+}
+.scroll-beat::before {
+  content: '';
+  position: absolute;
+  inset: -15px -12px;
+  background: color-mix(in srgb, var(--book-blue) 6%, transparent);
+  clip-path: polygon(1% 4%, 99% 0, 100% 95%, 75% 98%, 0 100%);
+  transform: scaleX(0.1);
+  transform-origin: left;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 0.48s cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 0.24s;
+}
+.scroll-beat[data-beat-active]::before {
+  opacity: 1;
+  transform: scaleX(1);
+}
+@media (max-height: 720px) and (max-width: 1023px) {
+  .course-figure {
+    position: relative;
+    top: 0;
+  }
+}
+@media (max-width: 1023px) and (min-height: 721px) {
+  .course-figure [data-testid='hand-3d-canvas'] {
+    max-height: 24dvh;
+    object-fit: contain;
+  }
 }

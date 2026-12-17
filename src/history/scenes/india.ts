@@ -1,3 +1,5 @@
+import { courtyard } from '../kit/scenery';
+import { draw_actor } from '../kit/actors';
 import { Pt, blob, circle, ellipse, rect, smooth, spline } from '../engine/geom';
 import { liveFlame } from '../kit/paint';
 import { C, shade } from '../engine/palette';
@@ -5,7 +7,6 @@ import { Painter } from '../engine/painter';
 import { TAU, lerp, rng } from '../engine/rng';
 import { bricks, floor } from '../kit/build';
 import { birds, cloud, flowers, sky, tree } from '../kit/nature';
-import { person } from '../kit/people';
 import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
@@ -285,63 +286,32 @@ function draw(p: Painter): void {
   });
 
   // ---------------------------------------------------------------- Brahmagupta and his students
+  courtyard(p, ID);
   p.layer('near', { rho: 1.2 });
-  const board = rect(-250, 270, 340, 160);
-  const boardFrame = rect(-265, 255, 370, 190);
+  const board = rect(-250, 204, 340, 160);
+  const boardFrame = rect(-265, 189, 370, 190);
   p.fill(boardFrame, C.umber, { w: 6, p: 1, passes: 1 });
   p.fill(board, C.wheat, { w: 10, p: 0.9, angle: 20, cross: true });
-  p.text('a + 0 = a', -80, 300, { size: 32, ink: 'sepia' });
-  p.text('a − 0 = a', -80, 340, { size: 32, ink: 'sepia' });
-  p.text('a · 0 = 0', -80, 380, { size: 32, ink: 'sepia' });
-  p.text('0 ÷ 0 = 0 ?', -80, 420, { size: 30, ink: 'red' });
+  p.text('a + 0 = a', -80, 227, { size: 32, ink: 'sepia' });
+  p.text('a − 0 = a', -80, 265, { size: 32, ink: 'sepia' });
+  p.text('a · 0 = 0', -80, 303, { size: 32, ink: 'sepia' });
+  p.text('0 ÷ 0 = ?', -80, 341, { size: 30, ink: 'red' });
   p.outline(boardFrame, { w: 2, p: 0.85 });
   const rug: Pt[] = [[-470, 430], [-230, 425], [-210, 505], [-500, 510]];
   p.fill(rug, C.vermilion, { w: 8, p: 1 });
   p.outline(rug, { w: 2, p: 0.8 });
   p.glaze(ellipse(-375, 492, 110, 20, 22), C.cocoa, 0.22);
-  p.layer('brahmagupta', {
-    rho: 1.2,
-    sprite: { sheet: 'india_brahmagupta', anchor: [-375, 495], height: 335, rest: 3, beats: [2, 4, 0], poke: 6, seated: true },
-    anim: { pivot: [-375, 495], group: 'brahmagupta' },
-  });
-  p.hot('brahmagupta', rect(-510, 150, 275, 355));
+  draw_actor(p, 'brahmagupta', -375, 495, 335);
   p.layer('near');
   // student with a palm-leaf manuscript: debts and fortunes
-  person(p, {
-    x: 370,
-    y: 500,
-    h: 400,
-    facing: -1,
-    skin: C.skin3,
-    outfit: 'dress',
-    color: C.teal,
-    trim: C.marigold,
-    hair: 'braid',
-    hairColor: C.charcoal,
-    necklace: C.marigold,
-    hands: { l: [220, 270], r: [320, 265] },
-    seed: 'student',
-  });
+  draw_actor(p, 'student', 370, 500, 400);
+  p.layer('manuscript', { rho: 1.2 });
   const leaf: Pt[] = [[160, 255], [350, 245], [355, 275], [162, 288]];
   p.fill(leaf, C.wheat, { w: 5, p: 1, passes: 1 });
   p.outline(leaf, { ink: 'sepia', w: 1.6, p: 0.8 });
   p.text('−3 + 5 = 2', 256, 266, { size: 24, ink: 'sepia', rot: -0.04 });
-  person(p, {
-    x: 600,
-    y: 510,
-    h: 300,
-    child: true,
-    facing: -1,
-    skin: C.skin4,
-    outfit: 'tunic',
-    color: C.lime,
-    hair: 'short',
-    hairColor: C.charcoal,
-    mouth: 'open',
-    hands: { l: [520, 300], r: [630, 360] },
-    arm: { layer: 'kid-arm', rot: [0.15, 1, 0.2] },
-    seed: 'kid',
-  });
+  draw_actor(p, 'learner', 600, 510, 300);
+  p.layer('near');
   p.layer('peacock', { rho: 1.2, anim: { pivot: [-640, 420], rot: [0.03, 3.6, 0] } });
   peacock(p, -660, 430, 170);
 
@@ -368,5 +338,5 @@ export const india: SceneDef = {
   hole: DOORWAY,
   draw,
   paper: '#f4e4c4',
-  atmos: { haze: '#ebdcb8', light: [-0.65, -0.76], grade: { tint: '#d6974c', amount: 0.07, sat: 0.9 } },
+  atmos: { haze: '#ebdcb8', light: [-0.65, -0.76], grade: { tint: '#d6974c', amount: 0.07, sat: 1.04 } },
 };

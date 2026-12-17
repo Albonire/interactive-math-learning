@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { SCENES } from '../scenes';
+import { StrokePainter } from '../engine/stroke/emit';
 import { POKE_HOLD, SHEETS, SWAP, SpriteSpec, actingAt, actingPose, posePlacement } from './sprite';
 import { PoseMask, healNotches, keyWhiteAndMeasure, registerPoses } from './spriteBake';
 
@@ -136,21 +135,56 @@ test('posePlacement puts the floor point of every registered pose on the anchor,
   }
 });
 
-test('every sprite a drawing asks for is baked, and its poses exist', () => {
-  const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../scenes');
-  let n = 0;
-  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.ts'))) {
-    const src = fs.readFileSync(path.join(dir, f), 'utf8');
-    for (const m of src.matchAll(/sprite: \{ sheet: '(\w+)'.*?rest: (\d+), beats: \[([^\]]*)\], poke: (\d+)/g)) {
-      n++;
-      const sheet = SHEETS[m[1]];
-      assert.ok(sheet, `${f}: ${m[1]} is not baked`);
-      const poses = [Number(m[2]), Number(m[4]), ...m[3].split(',').filter(Boolean).map(Number)];
-      for (const k of poses) assert.ok(k >= 0 && k < sheet.poses.length, `${f}: pose ${k} of ${m[1]}`);
-      assert.ok(fs.existsSync(path.resolve(dir, '../../../public' + sheet.src)), `${sheet.src} exists`);
+test('every era has articulated characters that move and respond without bitmap sheets', () => {
+  const expected = new Set([
+    'carver', 'child', 'fisher', 'teacher', 'girl', 'boy', 'ahmes', 'st1', 'st2', 'euclid',
+    'sira-boy', 'archimedes', 'liuhui', 'pupil', 'brahmagupta', 'student', 'learner',
+    'scribe', 'apprentice', 'khwarizmi', 'astronomer', 'scholar', 'fibonacci', 'merchant',
+    'listener', 'descartes', 'newton', 'citizen1', 'citizen2', 'citizen3', 'ada', 'babbage',
+    'cantor', 'noether', 'hand', 'wren', 'turing', 'mandelbrot', 'kid', 'astro', 'coder', 'friend',
+  ]);
+  for (const scene of SCENES) {
+    const painter = new StrokePainter();
+    scene.draw(painter);
+    const { layers, hots } = painter.finish();
+    const { rigs, ticks } = painter.runtime();
+    const actors = layers.filter(({ spec }) => expected.has(spec.name));
+    assert.ok(actors.length > 0, scene.id);
+    assert.ok(layers.every(({ spec }) => !('sprite' in spec)), scene.id);
+    assert.ok(layers.some(({ spec }) => spec.name === 'portal-trace' && spec.enter && spec.exit), scene.id);
+    for (const { spec, mesh } of actors) {
+      const rig = rigs.get(spec.name);
+      assert.ok(spec.rig && rig && mesh.nv > 0 && spec.anim?.group === spec.name, spec.name);
+      assert.ok(hots.some(hot => hot.group === spec.name && hot.shape.length >= 3), spec.name);
+      const pose = (time: number, pulse: number) => {
+        for (const tick of ticks) tick(time, {
+          zoom: 1, f: 0, look: [0, 0], pointer: null, poked: group => group === spec.name ? pulse : 0,
+        });
+        rig.solve();
+        assert.ok(rig.mats.every(Number.isFinite));
+        return rig.mats.slice();
+      };
+      const rest = pose(0, 0);
+      assert.notDeepEqual(rest, pose(1.35, 0), spec.name + ' idle');
+      assert.notDeepEqual(rest, pose(0, 0.5), spec.name + ' response');
+      assert.deepEqual(rest, pose(0, 0), spec.name + ' repeatability');
+      if (spec.name === 'babbage' || spec.name === 'sira-boy') {
+        const drive = layers.find(layer => layer.spec.name === 'crank')!.spec.anim!;
+        const [x, y] = drive.pivot;
+        const radius = spec.name === 'babbage' ? 60 : 34;
+        for (let step = 0; step < 24; step++) {
+          const t = step * Math.PI / 12 / drive.spin!;
+          pose(t, 0);
+          const angle = t * drive.spin! - (spec.name === 'babbage' ? Math.PI / 2 : 0);
+          const [hx, hy] = rig.point('hand');
+          const miss = Math.hypot(hx - x - radius * Math.cos(angle), hy - y - radius * Math.sin(angle));
+          assert.ok(miss < 4, spec.name + ' lost grip');
+        }
+      }
+      expected.delete(spec.name);
     }
   }
-  assert.ok(n >= 30);
+  assert.deepEqual([...expected], []);
 });
 
 test('registerPoses lines a shifted copy of a pose back up with it', () => {

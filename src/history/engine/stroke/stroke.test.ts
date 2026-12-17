@@ -58,3 +58,20 @@ test('a line is cut where it leaves a clip, keeping caps only at its own ends', 
   const zig = clipLine([[5, 5], [15, 5], [15, 8], [5, 8]], square);
   assert.equal(zig.length, 2);
 });
+
+test('text uses the drawing baseline with the apex of A above its feet', () => {
+  const p = new StrokePainter();
+  p.layer('letter');
+  p.text('A', 0, 0, { size: 100 });
+  const mesh = p.finish().layers[0].mesh;
+  const data = new Float32Array(mesh.verts);
+  const points = Array.from({ length: mesh.nv }, (_, i) => {
+    const offset = i * STRIDE / 4;
+    return { x: data[offset], y: data[offset + 1] };
+  });
+  const width = (xs: number[]) => Math.max(...xs) - Math.min(...xs);
+  const top = points.filter(p => p.y < -20);
+  const bottom = points.filter(p => p.y > 20);
+  assert.ok(top.length && bottom.length);
+  assert.ok(width(top.map(p => p.x)) < width(bottom.map(p => p.x)));
+});

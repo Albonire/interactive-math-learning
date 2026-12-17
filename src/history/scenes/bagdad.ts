@@ -1,3 +1,5 @@
+import { courtyard } from '../kit/scenery';
+import { draw_actor } from '../kit/actors';
 import { Pt, arc, circle, ellipse, rect, smooth, spline } from '../engine/geom';
 import { liveWaterRipples } from '../kit/paint';
 import { C, shade } from '../engine/palette';
@@ -5,8 +7,7 @@ import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
 import { archShape, bricks, lantern, rug, shelf, stool, table } from '../kit/build';
 import { disc, stars, water } from '../kit/nature';
-import { person } from '../kit/people';
-import { astrolabe, balance, book } from '../kit/props';
+import { astrolabe, balance, book, rete } from '../kit/props';
 import { motes } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
@@ -223,48 +224,23 @@ function draw(p: Painter): void {
   }
 
   // ---------------------------------------------------------------- the astronomer and Al-Khwarizmi
+  courtyard(p, ID);
   p.layer('near', { rho: 1.2 });
-  person(p, {
-    x: -480,
-    y: 480,
-    h: 440,
-    facing: 1,
-    skin: C.skin3,
-    outfit: 'robe',
-    color: C.plum,
-    trim: C.marigold,
-    belt: C.marigold,
-    hat: 'turban',
-    hatColor: C.ivory,
-    beard: 'full',
-    beardColor: C.cocoa,
-    hands: { l: [-380, 240], r: [-320, 140] },
-    seed: 'astronomer',
-  });
+  draw_actor(p, 'astronomer', -480, 480, 440);
+  p.layer('near');
   // a young student on a cushion, copying from a book
   const cushion = ellipse(-110, 420, 90, 26, 24);
   p.fill(cushion, C.marigold, { w: 6, p: 1, passes: 1 });
   p.outline(cushion, { w: 1.8, p: 0.8 });
-  person(p, {
-    x: -100,
-    y: 470,
-    h: 300,
-    child: true,
-    pose: 'sit',
-    seat: 410,
-    facing: 1,
-    skin: C.skin3,
-    outfit: 'tunic',
-    color: C.teal,
-    hat: 'kufi',
-    hatColor: C.ivory,
-    hands: { l: [-30, 380], r: [10, 370] },
-    seed: 'pupil',
-  });
+  draw_actor(p, 'scholar', -100, 470, 300);
+  p.layer('near');
   book(p, -10, 380, 110, 60, { cover: C.teal, left: ['1 2 3'], right: ['4 5 6'], size: 16 });
   p.layer('astrolabe', { rho: 1.2, anim: { pivot: [-330, 110], rot: [0.05, 4, 0] } });
   p.pen([[-330, 110], [-330, 140]], { ink: 'dark', w: 2, p: 0.9, dots: false, wobble: 0 });
   astrolabe(p, -330, 230, 90);
+  rete(p, -330, 230, 85);
+  p.wax([[-395, 277], [-265, 183]], '#573d38', { w: 6, p: 1 });
+  p.spot(-330, 230, 10, C.lapis);
   p.layer('near');
   table(p, 330, 490, 420, 190, C.umber, C.lapis);
   book(p, 250, 270, 220, 120, { cover: C.brick, left: ['x² + 10x', '= 39'], right: ['x = 3'], size: 28 });
@@ -273,12 +249,7 @@ function draw(p: Painter): void {
   p.layer('near');
   stool(p, 595, 500, 120, 150, C.umber);
   p.glaze(ellipse(590, 502, 82, 14, 20), C.indigo, 0.18);
-  p.layer('khwarizmi', {
-    rho: 1.2,
-    sprite: { sheet: 'bagdad_khwarizmi', anchor: [590, 504], height: 410, rest: 5, beats: [4, 8, 2], poke: 8, seated: true },
-    anim: { pivot: [590, 504], group: 'khwarizmi' },
-  });
-  p.hot('khwarizmi', rect(460, 85, 260, 425));
+  draw_actor(p, 'khwarizmi', 590, 504, 410);
 
   // ---------------------------------------------------------------- foreground: the fountain
   // dust turning in the lamplight under the hanging lanterns
@@ -313,5 +284,5 @@ export const bagdad: SceneDef = {
   hole: ARCH,
   draw,
   paper: '#e8d8ba',
-  atmos: { haze: '#3b4166', light: [0.15, -0.95], grade: { tint: '#c88446', amount: 0.11, sat: 0.88 } },
+  atmos: { haze: '#3b4166', light: [0.15, -0.95], grade: { tint: '#c88446', amount: 0.11, sat: 1.04 } },
 };

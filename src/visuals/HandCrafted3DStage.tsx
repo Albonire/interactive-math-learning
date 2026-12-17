@@ -198,7 +198,7 @@ export function HandCrafted3DStage({
 
   // 5-second inactivity timer for floating 'Crayón Guía' inside the embedded 3D viewport
   useEffect(() => {
-    if (!isVisible || dragging) {
+    if (!isVisible || dragging || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setIdleGuideActive(false);
       return;
     }
@@ -502,7 +502,7 @@ export function HandCrafted3DStage({
               setManualProgress(null);
             }}
             className="sketch-btn inline-flex items-center gap-1 px-2.5 py-1 text-[13px] font-hand text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
-            title="Sincronizar de nuevo con el scroll y vista inicial"
+            title="Volver a la vista inicial y seguir la lectura"
           >
             <CrayonReset size={13} />
             <span>Recentrar</span>
@@ -522,7 +522,7 @@ export function HandCrafted3DStage({
           onKeyDown={handleKeyDown}
           tabIndex={0}
           role="img"
-          style={{ width: size.w, height: size.h, touchAction: 'none' }}
+          style={{ width: size.w, height: size.h, touchAction: 'pan-y pinch-zoom' }}
           className={`block w-full rounded-sm focus-visible:outline-2 focus-visible:outline-dashed focus-visible:outline-[var(--ui-accent)] ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
           aria-label={`Escultura matemática 3D: ${scene.title}. ${scene.subtitle} Arrastra o usa las flechas para girar.`}
         />
@@ -546,7 +546,7 @@ export function HandCrafted3DStage({
             idleGuideActive ? 'opacity-0' : 'opacity-80'
           }`}
         >
-          <span className="hidden sm:inline">Arrastra o usa las flechas para girar · </span>el scroll transforma la escena
+          <span className="hidden sm:inline">Arrastra o usa las flechas para girar · </span>la figura sigue tu lectura
         </span>
       </div>
 
@@ -557,10 +557,12 @@ export function HandCrafted3DStage({
         </span>
         <div className="flex items-center gap-2 flex-1">
           {[0, 0.33, 0.67, 1].map((stop, idx) => {
-            const active = Math.abs(effectiveProgress - stop) < 0.19;
+            const active = Math.round(effectiveProgress * 3) === idx;
             return (
               <button
                 key={stop}
+                aria-pressed={active}
+                aria-label={`Fase ${idx + 1} de la figura 3D`}
                 type="button"
                 onClick={() => {
                   registerActivity();
@@ -585,7 +587,7 @@ export function HandCrafted3DStage({
               }}
               className="font-hand text-[12.5px] text-[var(--ui-accent)] underline decoration-dotted cursor-pointer shrink-0"
             >
-              Seguir scroll
+              Seguir lectura
             </button>
           )}
         </div>

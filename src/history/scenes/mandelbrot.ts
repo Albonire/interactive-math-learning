@@ -1,3 +1,5 @@
+import { workshop } from '../kit/scenery';
+import { draw_actor } from '../kit/actors';
 import { Pt, circle, ellipse, rect, smooth } from '../engine/geom';
 import { C, mix, shade } from '../engine/palette';
 import { Box, Painter } from '../engine/painter';
@@ -213,6 +215,7 @@ function draw(p: Painter): void {
   p.pen([...CARDIOID, CARDIOID[0]].map(([x, y]) => [x + (x - P.x) * 0.02, y + (y - P.y) * 0.02] as Pt), { ink: C.lemon, w: 1.8, p: 0.6, dots: false });
 
   // ---------------------------------------------------------------- Mandelbrot, the terminal and a child with a fern
+  workshop(p, ID);
   p.layer('near', { rho: 1.2 });
   table(p, 520, 560, 400, 180, C.ash);
   // a green-screen terminal: a deep cream case, the glass bulging inside a rounded bezel
@@ -270,12 +273,7 @@ function draw(p: Painter): void {
   p.pen(coil, { ink: C.charcoal, w: 1.6, p: 0.85, dots: false });
   p.glaze(ellipse(270, 558, 92, 16, 22), C.indigo, 0.16);
   p.glaze(ellipse(270, 556, 62, 10, 18), C.umber, 0.18);
-  p.layer('mandelbrot', {
-    rho: 1.2,
-    sprite: { sheet: 'mandelbrot', anchor: [270, 560], height: 465, rest: 0, beats: [3, 8], poke: 7 },
-    anim: { pivot: [270, 560], group: 'mandelbrot' },
-  });
-  p.hot('mandelbrot', rect(140, 85, 260, 480));
+  draw_actor(p, 'mandelbrot', 270, 560, 465);
   p.layer('near');
   // the child and the fern
   potPlant(p, -340, 560, 90, C.leaf);
@@ -284,12 +282,7 @@ function draw(p: Painter): void {
   fern(p, -340, 470, 150, 0.3, C.moss, 'fernC');
   p.glaze(ellipse(-550, 558, 72, 13, 20), C.indigo, 0.16);
   p.glaze(ellipse(-550, 556, 46, 8, 16), C.umber, 0.18);
-  p.layer('kid', {
-    rho: 1.2,
-    sprite: { sheet: 'mandelbrot_kid', anchor: [-550, 560], height: 335, rest: 0, beats: [5, 2, 3], poke: 7 },
-    anim: { pivot: [-550, 560], group: 'kid' },
-  });
-  p.hot('kid', rect(-660, 220, 220, 350));
+  draw_actor(p, 'kid', -550, 560, 335);
 
   // ---------------------------------------------------------------- foreground: printer paper spilling, a romanesco
   butterfly(p, 'butterfly', -170, 290, 18, { rho: 1.25, color: C.marigold, range: [120, 70] });
@@ -378,5 +371,5 @@ export const mandelbrot: SceneDef = {
   hole: CARDIOID,
   draw,
   paper: '#edece4',
-  atmos: { haze: '#d4e0e6', light: [-0.58, -0.81], grade: { tint: '#8ca2b8', amount: 0.07, sat: 0.9 } },
+  atmos: { haze: '#d4e0e6', light: [-0.58, -0.81], grade: { tint: '#8ca2b8', amount: 0.07, sat: 1.02 } },
 };

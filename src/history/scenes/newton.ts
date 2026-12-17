@@ -1,3 +1,5 @@
+import { workshop } from '../kit/scenery';
+import { draw_actor } from '../kit/actors';
 import { Pt, circle, ellipse, rect, smooth, thicken } from '../engine/geom';
 import { catRig } from '../kit/life';
 import { liveFlame } from '../kit/paint';
@@ -190,6 +192,7 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- Newton at his desk with the prism
   p.layer('candle-glow', { rho: 1.2 });
   candleHalo(p, 295, 240, 60);
+  workshop(p, ID);
   p.layer('near', { rho: 1.2 });
   table(p, 180, 470, 520, 230, C.umber);
   prism(p, prismAt[0], prismAt[1], 90);
@@ -208,12 +211,7 @@ function draw(p: Painter): void {
   const chairSeat = rect(450, 344, 114, 18);
   p.fill(chairSeat, C.umber, { w: 6, p: 1, passes: 1 });
   p.outline(chairSeat, { w: 1.8, p: 0.82 });
-  p.layer('newton', {
-    rho: 1.2,
-    sprite: { sheet: 'newton', anchor: [478, 494], height: 425, rest: 1, beats: [5, 2, 8], poke: 3, seated: true },
-    anim: { pivot: [478, 494], group: 'newton' },
-  });
-  p.hot('newton', rect(348, 60, 260, 440));
+  draw_actor(p, 'newton', 478, 494, 425);
   p.layer('near');
   p.layer('cat', { rho: 1.2, anim: { pivot: [-420, 500], rot: [0.03, 3.2, 0] } });
   cat(p, -420, 500, 90, C.charcoal, 1);
@@ -290,5 +288,5 @@ export const newton: SceneDef = {
   hole: WINDOW,
   draw,
   paper: '#eadec4',
-  atmos: { haze: '#dcd3bc', light: [-0.84, -0.54], grade: { tint: '#b58d58', amount: 0.1, sat: 0.88 } },
+  atmos: { haze: '#dcd3bc', light: [-0.84, -0.54], grade: { tint: '#b58d58', amount: 0.1, sat: 1.02 } },
 };

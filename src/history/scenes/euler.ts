@@ -1,3 +1,5 @@
+import { workshop } from '../kit/scenery';
+import { draw_actor } from '../kit/actors';
 import { Pt, arc, circle, ellipse, rect, spline } from '../engine/geom';
 import { liveWaterRipples } from '../kit/paint';
 import { C, shade } from '../engine/palette';
@@ -5,7 +7,6 @@ import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
 import { house } from '../kit/build';
 import { birds, cloud, land, sky, tree, water } from '../kit/nature';
-import { person } from '../kit/people';
 import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset, organic } from './shapes';
@@ -350,6 +351,7 @@ function draw(p: Painter): void {
   });
 
   // ---------------------------------------------------------------- townsfolk on a terrace above the town
+  workshop(p, ID);
   p.layer('near', { rho: 1.2 });
   const terrace = rect(-820, 520, 1640, 300);
   p.fill(terrace, C.stone, { w: 14, p: 1, angle: 2 });
@@ -366,31 +368,12 @@ function draw(p: Painter): void {
   p.outline(rail, { w: 1.8, p: 0.8 });
   p.glaze(ellipse(615, 576, 86, 15, 22), C.indigo, 0.16);
   p.glaze(ellipse(615, 574, 56, 9, 18), C.umber, 0.18);
-  p.layer('citizen1', {
-    rho: 1.2,
-    sprite: { sheet: 'euler_citizen', anchor: [615, 578], height: 425, rest: 1, beats: [0, 7, 2], poke: 3, flip: true },
-    anim: { pivot: [615, 578], group: 'citizen1' },
-  });
-  p.hot('citizen1', rect(490, 145, 250, 440));
+  draw_actor(p, 'citizen1', 528, 537, 425);
   p.layer('near');
-  person(p, { x: 770, y: 590, h: 400, facing: -1, skin: C.skin2, outfit: 'dress', color: C.teal, trim: C.ivory, hair: 'bun', hairColor: C.umber, hands: { l: [700, 430], r: [820, 430] }, seed: 'citizen2' });
-  person(p, {
-    x: -320,
-    y: 600,
-    h: 300,
-    child: true,
-    facing: 1,
-    skin: C.skin1,
-    outfit: 'coat',
-    color: C.marigold,
-    second: C.ivory,
-    hair: 'short',
-    hairColor: C.ochre,
-    mouth: 'open',
-    hands: { l: [-370, 440], r: [-250, 380] },
-    arm: { layer: 'kid-arm', rot: [0.12, 1, 0.3] },
-    seed: 'citizen3',
-  });
+  draw_actor(p, 'citizen2', 711, 543, 400);
+  p.layer('near');
+  draw_actor(p, 'citizen3', -320, 514, 300);
+  p.layer('near');
 
   // ---------------------------------------------------------------- foreground: Euler's paper on the table
   butterfly(p, 'butterfly', -640, 170, 18, { rho: 1.25, color: C.lemon, range: [110, 60] });
@@ -448,5 +431,5 @@ export const euler: SceneDef = {
   hole: KNEIPHOF,
   draw,
   paper: '#efe9d8',
-  atmos: { haze: '#d8e0e4', light: [-0.66, -0.75], grade: { tint: '#a89a82', amount: 0.07, sat: 0.88 } },
+  atmos: { haze: '#d8e0e4', light: [-0.66, -0.75], grade: { tint: '#a89a82', amount: 0.07, sat: 1.02 } },
 };

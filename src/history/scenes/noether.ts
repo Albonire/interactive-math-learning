@@ -1,3 +1,5 @@
+import { workshop } from '../kit/scenery';
+import { draw_actor } from '../kit/actors';
 import { Pt, arc, circle, ellipse, rect } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
@@ -136,6 +138,7 @@ function draw(p: Painter): void {
   for (let i = 0; i < 4; i++) chalkLine(p, SQUARE[i], SQUARE[(i + 1) % 4], 10);
 
   // ---------------------------------------------------------------- Emmy Noether at the board
+  workshop(p, ID);
   p.layer('near', { rho: 1.2 });
   const lectern: Pt[] = [[220, 500], [250, 250], [410, 250], [440, 500]];
   p.fill(lectern, C.umber, { w: 10, angle: 88, p: 1 });
@@ -148,12 +151,7 @@ function draw(p: Painter): void {
   book(p, 330, 220, 200, 90, { cover: C.brick, left: ['Invariante', 'Variations-'], right: ['probleme', '1918'], size: 20 });
   p.glaze(ellipse(151, 500, 86, 15, 22), C.indigo, 0.16);
   p.glaze(ellipse(151, 498, 56, 9, 18), C.umber, 0.18);
-  p.layer('noether', {
-    rho: 1.2,
-    sprite: { sheet: 'noether', anchor: [151, 502], height: 455, rest: 0, beats: [1, 5, 8], poke: 2 },
-    anim: { pivot: [151, 502], group: 'noether' },
-  });
-  p.hot('noether', rect(26, 40, 250, 470));
+  draw_actor(p, 'noether', 151, 502, 455);
 
   // ---------------------------------------------------------------- students, seen from behind
   motes(p, 'chalk', { x0: -520, x1: 480, y0: 120, y1: 300 }, 28, { rho: 1.15, color: C.ivory, size: 2 });
@@ -236,5 +234,5 @@ export const noether: SceneDef = {
   hole: SQUARE,
   draw,
   paper: '#efe7d5',
-  atmos: { haze: '#e2dfd2', light: [0.76, -0.65], grade: { tint: '#a69878', amount: 0.08, sat: 0.86 } },
+  atmos: { haze: '#e2dfd2', light: [0.76, -0.65], grade: { tint: '#a69878', amount: 0.08, sat: 1.02 } },
 };

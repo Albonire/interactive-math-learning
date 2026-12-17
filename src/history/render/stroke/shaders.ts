@@ -248,7 +248,7 @@ void main() {
 
   // 1. Tip-progressive arc-length reveal
   float revealFade = 1.0;
-  if (uReveal < 0.999) {
+  if (uReveal < 0.999 && uVeil.w < 0.5) {
     float span = 0.075;
     float rv = clamp((uReveal * (1.0 + span) - born) / span, 0.0, 1.0);
     if (rv <= 0.001) discard;
@@ -306,7 +306,7 @@ void main() {
     col *= mix(0.94, 1.04, tooth.r);
   } else if (v_tool == 1u) {
     // BALLPOINT PEN: start/end ink pooling blobs, micro roller skips, 5-tier density & violet-copper sheen
-    float blobS = step(0.60, h1(seed * 7.3)) * smoothstep(hw * 4.2, 0.0, s) * 0.28;
+    float blobS = step(0.60, h1(seed * 7.3)) * (1.0 - smoothstep(0.0, hw * 4.2, s)) * 0.28;
     float blobE = step(0.86, h1(seed * 13.7 + 4.1)) * smoothstep(L - hw * 3.6, L, s) * 0.22;
     float pool = clamp(blobS + blobE, 0.0, 0.36);
 
@@ -350,6 +350,17 @@ void main() {
     cov = shape * smoothstep(0.12, 0.48, tooth.r + press * 0.48);
   }
 
+  // Raking light catches the crayon ridges and cools the outer edges of each drawing.
+  vec2 paper = clamp(v_p / 820.0, vec2(-1.0), vec2(1.0));
+  float sideLight = dot(paper, uLightDir.xy);
+  float shade = smoothstep(0.2, 1.6, dot(paper, paper) - sideLight * 0.36);
+  col *= mix(vec3(1.0), vec3(0.71, 0.70, 0.82), shade);
+  col *= 1.0 + 0.085 * sideLight;
+  if (v_tool == 0u) {
+    float ridge = dot(vec2(-v_tan.y, v_tan.x), uLightDir.xy) * q;
+    col *= 1.0 + ridge * 0.14;
+  }
+
   // Atmospheric haze and veil dissolve toward the child scene's air
   if (uHaze.a > 0.001) {
     float luma = dot(col, vec3(0.299, 0.587, 0.114));
@@ -357,9 +368,13 @@ void main() {
     col = mix(col, uHaze.rgb, uHaze.a);
   }
   if (uVeil.w > 0.5 && uReveal < 0.999) {
-    float d = length(v_p - uVeil.xy) / max(1.0, uVeil.z);
-    float lift = clamp((1.0 - uReveal) * (1.2 - d * 0.5), 0.0, 0.85);
-    col = mix(col, uVeilTo, lift * 0.65);
+    vec2 local = (v_p - uVeil.xy) / max(1.0, uVeil.z);
+    float radius = mix(-0.075, 1.02, smoothstep(0.0, 1.0, 1.0 - uReveal));
+    float stroke = dot(v_p, vec2(0.087, 0.211));
+    float streak = 0.014 * sin(stroke) + 0.01 * sin(stroke * 2.36);
+    float edge = length(local) - radius + streak + (tooth.g - 0.5) * 0.064;
+    revealFade = smoothstep(-0.028, 0.047, edge);
+    col = mix(uVeilTo, col, smoothstep(-0.021, 0.068, edge));
   }
 
   float finalA = clamp(alpha * cov * capMask * thin * revealFade * uFade, 0.0, 1.0);

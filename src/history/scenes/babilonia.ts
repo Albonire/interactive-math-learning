@@ -1,3 +1,6 @@
+import { courtyard } from '../kit/scenery';
+import { person } from '../kit/people';
+import { draw_actor } from '../kit/actors';
 import { Pt, blob, circle, ellipse, rect, spline } from '../engine/geom';
 import { liveWaterRipples } from '../kit/paint';
 import { C, shade } from '../engine/palette';
@@ -5,7 +8,6 @@ import { Painter } from '../engine/painter';
 import { rng } from '../engine/rng';
 import { bricks } from '../kit/build';
 import { birds, cloud, grassTufts, land, palm, pebbles, reeds, sky, water } from '../kit/nature';
-import { person } from '../kit/people';
 import { clayTablet, ybc7289 } from '../kit/props';
 import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
@@ -284,55 +286,22 @@ function draw(p: Painter): void {
   }
 
   // ---------------------------------------------------------------- teacher and apprentices
+  courtyard(p, ID);
   p.layer('near', { rho: 1.2 });
   p.glaze(ellipse(-340, 456, 90, 16, 20), C.indigo, 0.16);
   p.glaze(ellipse(-340, 454, 60, 10, 18), C.umber, 0.18);
-  p.layer('teacher', {
-    rho: 1.2,
-    sprite: { sheet: 'babilonia_scribe', anchor: [-340, 458], height: 460, rest: 4, beats: [3, 5, 1], poke: 7 },
-    anim: { pivot: [-340, 458], group: 'teacher' },
-  });
-  p.hot('teacher', rect(-475, -15, 270, 480));
+  draw_actor(p, 'teacher', -340, 458, 460);
   p.layer('near');
 
   const bench = rect(270, 350, 200, 34);
   p.fill(bench, C.umber, { w: 6, p: 1, passes: 1 });
   p.outline(bench, { w: 1.8, p: 0.8 });
-  person(p, {
-    x: 360,
-    y: 470,
-    h: 400,
-    pose: 'sit',
-    seat: 350,
-    facing: -1,
-    skin: C.skin2,
-    outfit: 'robe',
-    color: C.coral,
-    trim: C.marigold,
-    hair: 'braid',
-    hairColor: C.cocoa,
-    hands: { l: [220, 260], r: [290, 275] },
-    seed: 'girl',
-  });
+  draw_actor(p, 'girl', 360, 470, 400);
+  p.layer('tablet', { rho: 1.2 });
   ybc7289(p, 240, 258, 85);
 
-  person(p, {
-    x: 40,
-    y: 480,
-    h: 290,
-    child: true,
-    pose: 'sit',
-    seat: 430,
-    facing: 1,
-    skin: C.skin3,
-    outfit: 'tunic',
-    color: C.olive,
-    hair: 'crop',
-    hairColor: C.cocoa,
-    hands: { l: [105, 390], r: [150, 395] },
-    arm: { layer: 'boy-arm', rot: [0.1, 0.8, 0.2] },
-    seed: 'boy',
-  });
+  draw_actor(p, 'boy', 40, 480, 290);
+  p.layer('near');
   clayTablet(p, 140, 410, 90, 50, 0.05, C.clay);
   const lump = blob(215, 460, 40, 22, R, 0.15);
   p.fill(lump, C.clay, { w: 5, p: 1 });
@@ -369,5 +338,5 @@ export const babilonia: SceneDef = {
   draw,
   // a sand-toned sheet, the midday sun high on the left, a pale hot air
   paper: '#f1dfb9',
-  atmos: { haze: '#f2e4c6', light: [-0.55, -0.85], grade: { tint: '#d9a35c', amount: 0.07, sat: 0.88 } },
+  atmos: { haze: '#f2e4c6', light: [-0.55, -0.85], grade: { tint: '#d9a35c', amount: 0.07, sat: 1.04 } },
 };

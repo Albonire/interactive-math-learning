@@ -1,3 +1,5 @@
+import { workshop } from '../kit/scenery';
+import { draw_actor } from '../kit/actors';
 import { Pt, arc, circle, ellipse, rect, smooth } from '../engine/geom';
 import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
@@ -235,15 +237,11 @@ function draw(p: Painter): void {
   giltRing(p, P.x, P.y, RX + 6, RY + 6, 22);
 
   // ---------------------------------------------------------------- Cantor at his desk
+  workshop(p, ID);
   p.layer('near', { rho: 1.2 });
   motes(p, 'window-dust', { x0: WX0 - 200, x1: WX1, y0: -300, y1: 100 }, 18, { rho: 1.15, color: C.ivory, size: 2 });
   p.layer('near');
-  p.layer('cantor', {
-    rho: 1.2,
-    sprite: { sheet: 'cantor', anchor: [330, 424], height: 410, rest: 0, beats: [8, 4, 9], poke: 6, seated: true },
-    anim: { pivot: [330, 424], group: 'cantor' },
-  });
-  p.hot('cantor', rect(200, 10, 260, 420));
+  draw_actor(p, 'cantor', 330, 424, 410);
   // the desk in front of him (drawn on its own layer after Cantor so his knees tuck behind it)
   p.layer('near-desk', { rho: 1.2 });
   const dTop: Pt[] = [[-60, 236], [470, 236], [490, 262], [-80, 262]];
@@ -331,5 +329,5 @@ export const cantor: SceneDef = {
   hole: HOLE,
   draw,
   paper: '#ede9df',
-  atmos: { haze: '#cfd8e6', light: [-0.78, -0.62], grade: { tint: '#8d9cb8', amount: 0.08, sat: 0.86 } },
+  atmos: { haze: '#cfd8e6', light: [-0.78, -0.62], grade: { tint: '#8d9cb8', amount: 0.08, sat: 1.02 } },
 };
