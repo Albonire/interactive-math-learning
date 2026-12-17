@@ -7,7 +7,7 @@
 import polygonClipping, { MultiPolygon } from 'polygon-clipping';
 import { Pt, arc, bbox, ellipse, smooth, spans } from '../geom';
 import { arcLengths, traceHand } from '../hand';
-import { Atmos, INK, Ink, atmosFor, gradeRgb, hexToRgb, shade } from '../palette';
+import { Atmos, INK, Ink, atmosFor, gradeRgb, hexToRgb, mix, shade } from '../palette';
 import { Rng, TAU, clamp, lerp, rng } from '../rng';
 import { Rig, SkinFn } from '../rig';
 import type {
@@ -593,57 +593,96 @@ export class StrokePainter implements Painter {
       }
     };
 
-    let chain: Pt[] = [];
-    let dir = R() < 0.5 ? 1 : -1;
-    let lastU = 0;
-    let lastV = 0;
-    let rowsInChain = 0;
-
-    for (let v = b.y0 + step * 0.45; v <= b.y1 - step * 0.15; v += step * (0.9 + R() * 0.2)) {
-      const ivs = spans(rotPoly, v);
-      if (!ivs.length) {
-        if (chain.length >= 2) emitChain(chain);
-        chain = [];
-        rowsInChain = 0;
-        continue;
-      }
-      // chain the widest span; emit secondary spans on concave shapes as separate strokes
-      let mainIdx = 0;
-      for (let k = 1; k < ivs.length; k++) {
-        if (ivs[k][1] - ivs[k][0] > ivs[mainIdx][1] - ivs[mainIdx][0]) mainIdx = k;
-      }
-      for (let k = 0; k < ivs.length; k++) {
-        const [u0, u1] = ivs[k];
-        const a = u0 + (R() - 0.5) * inset;
-        const c = u1 + (R() - 0.5) * inset;
-        if (c - a < 1) continue;
-        if (k !== mainIdx) {
-          emitChain([toWorld(a, v), toWorld((a + c) * 0.5, v + (R() - 0.5) * step * 0.25), toWorld(c, v)]);
-          continue;
+    /**
+     * One back-and-forth pass over the rows of the shape, kept to the columns
+     * u0..u1 (with ragged, overlapping seams) so a wide area is laid patch by patch
+     * the way a hand covers a big sheet, never in rows running edge to edge.
+     */
+    const pass = (U0: number, U1: number, start: number, jitter: number, st: StrokeStyle) => {
+      const local = st === style ? emitChain : (chain: Pt[]) => {
+        if (chain.length < 2) return;
+        const traced = traceHand(chain, { w: effW, hand: o.hand ?? 0.55, seed: this.salt + chain.length + U0, eps: clamp(effW * 0.14, 0.4, 1.8) }).pts;
+        if (!clip) this.emitRibbon(traced, effW, st, mark, true, true);
+        else for (const run of clipLine(traced, clip)) this.emitRibbon(run.pts, effW, st, mark, run.capA, run.capB);
+      };
+      const width = U1 - U0;
+      let chain: Pt[] = [];
+      let dir = R() < 0.5 ? 1 : -1;
+      let lastU = 0;
+      let lastV = 0;
+      let rowsInChain = 0;
+      for (let v = b.y0 + step * start; v <= b.y1 - step * 0.15; v += step * (1 - jitter + R() * jitter * 2)) {
+        const raw = spans(rotPoly, v);
+        const ivs: Array<[number, number, boolean, boolean]> = [];
+        for (const [u0, u1] of raw) {
+          // seams overlap by a random amount on every row
+          const sa = U0 - effW * (0.35 + R() * 0.9);
+          const sc = U1 + effW * (0.35 + R() * 0.9);
+          const a0 = Math.max(u0, sa);
+          const c0 = Math.min(u1, sc);
+          if (c0 - a0 > 1) ivs.push([a0, c0, a0 === u0, c0 === u1]);
         }
-        const startU = dir > 0 ? a : c;
-        const endU = dir > 0 ? c : a;
-        const midU = (startU + endU) * 0.5;
-        const sag = (R() - 0.5) * Math.min(step * 0.4, (c - a) * 0.04);
-        // break chain if jump is too wide or chain gets long
-        if (chain.length > 0 && (Math.abs(startU - lastU) > Math.max(effW * 4.5, spanU * 0.45) || rowsInChain >= 10)) {
-          emitChain(chain);
+        if (!ivs.length) {
+          if (chain.length >= 2) local(chain);
           chain = [];
           rowsInChain = 0;
+          continue;
         }
-        if (chain.length > 0) {
-          chain.push(toWorld((lastU + startU) * 0.5 + dir * effW * 0.15, (lastV + v) * 0.5));
+        // chain the widest span; emit secondary spans on concave shapes as separate strokes
+        let mainIdx = 0;
+        for (let k = 1; k < ivs.length; k++) {
+          if (ivs[k][1] - ivs[k][0] > ivs[mainIdx][1] - ivs[mainIdx][0]) mainIdx = k;
         }
-        chain.push(toWorld(startU, v));
-        if (c - a > effW * 3.5) chain.push(toWorld(midU, v + sag));
-        chain.push(toWorld(endU, v));
-        lastU = endU;
-        lastV = v;
-        dir = -dir;
-        rowsInChain++;
+        for (let k = 0; k < ivs.length; k++) {
+          const [u0, u1, edgeA, edgeC] = ivs[k];
+          const a = u0 + (edgeA ? (R() - 0.5) * inset : 0);
+          const c = u1 + (edgeC ? (R() - 0.5) * inset : 0);
+          if (c - a < 1) continue;
+          if (k !== mainIdx) {
+            local([toWorld(a, v), toWorld((a + c) * 0.5, v + (R() - 0.5) * step * 0.25), toWorld(c, v)]);
+            continue;
+          }
+          const startU = dir > 0 ? a : c;
+          const endU = dir > 0 ? c : a;
+          const midU = (startU + endU) * 0.5;
+          const sag = (R() - 0.5) * Math.min(step * 0.4, (c - a) * 0.04);
+          // break chain if jump is too wide or chain gets long
+          if (chain.length > 0 && (Math.abs(startU - lastU) > Math.max(effW * 4.5, Math.min(spanU, width) * 0.45) || rowsInChain >= 10)) {
+            local(chain);
+            chain = [];
+            rowsInChain = 0;
+          }
+          if (chain.length > 0) {
+            chain.push(toWorld((lastU + startU) * 0.5 + dir * effW * 0.15, (lastV + v) * 0.5));
+          }
+          chain.push(toWorld(startU, v));
+          if (c - a > effW * 3.5) chain.push(toWorld(midU, v + sag));
+          chain.push(toWorld(endU, v));
+          lastU = endU;
+          lastV = v;
+          dir = -dir;
+          rowsInChain++;
+        }
       }
+      if (chain.length >= 2) local(chain);
+    };
+
+    const patchW = o.patch ?? clamp(effW * 15, 150, 420);
+    if (spanU <= patchW * 1.45) {
+      pass(-Infinity, Infinity, 0.45, 0.1, style);
+      return;
     }
-    if (chain.length >= 2) emitChain(chain);
+    // wide: columns with jittered seams, each with its own row phase and pressure
+    const cols = Math.max(2, Math.round(spanU / patchW));
+    const cw = spanU / cols;
+    const seams: number[] = [b.x0 - 1];
+    for (let k = 1; k < cols; k++) seams.push(b.x0 + cw * k + (R() - 0.5) * cw * 0.34);
+    seams.push(b.x1 + 1);
+    const p0 = o.p ?? 0.88;
+    for (let k = 0; k < cols; k++) {
+      const st: StrokeStyle = k === 0 ? style : { ...style, press: pByte(p0 * (0.9 + R() * 0.16)), seed: R() * 1000 };
+      pass(k === 0 ? -Infinity : seams[k], k === cols - 1 ? Infinity : seams[k + 1], 0.2 + R() * 0.55, 0.17, st);
+    }
   }
 
   /** Multi-layer crayon coat: 2-3 scribble passes rotated by `turn` degrees with diminishing width. */
@@ -663,6 +702,7 @@ export class StrokePainter implements Painter {
         register: o.register ?? (i === 0 ? 2.2 : 3.4),
         maxRows: o.maxRows ?? (i === 0 ? 26 : 18),
         tool: o.tool ?? 'wax',
+        patch: o.patch,
         seed: `${o.seed ?? ''}:lay:${i}`,
       });
     }
@@ -690,6 +730,7 @@ export class StrokePainter implements Painter {
         gap: o.gap ?? 0.64,
         register: clamp(w * 0.2, 1.2, 4.5),
         maxRows: span > 900 ? 34 : 24,
+        patch: o.len ? o.len * 1.6 : undefined,
         seed: o.seed,
       });
     } else {
@@ -701,12 +742,104 @@ export class StrokePainter implements Painter {
         gap: o.gap ?? 0.62,
         register: clamp(w * 0.18, 0.8, 3.5),
         maxRows: span > 900 ? 32 : 22,
+        patch: o.len ? o.len * 1.6 : undefined,
         seed: o.seed,
       });
     }
+    const lit = o.lit ?? (span >= 50 && span <= 560 ? 0.5 : 0);
+    if (lit > 0.02) this.model(shape, color, lit, w, p, angle, R);
     if (o.edge && o.edge > 0) {
       this.wax(shape, color, { w: o.edge, p: p * 0.85, closed: true, hand: 0.65 });
     }
+  }
+
+  /**
+   * Models a filled shape by the drawing's light: a cool, denser coat on the side
+   * turned away from it, a pencil hatch in the core of that shadow, and a pale warm
+   * pass along the edge that faces the light. Every shape of a drawing turns to the
+   * same light, which is most of what keeps the picture in one key.
+   */
+  private model(shape: Pt[], color: string, lit: number, w: number, p: number, angle: number, R: Rng): void {
+    const [r, g, bl] = hexToRgb(color);
+    const luma = 0.299 * r + 0.587 * g + 0.114 * bl;
+    if (luma < 52) return;
+    const m = this.xformStack[this.xformStack.length - 1];
+    // the light's direction in the shape's own units
+    const [lx0, ly0] = this.atmos.light;
+    let lx = m[0] * lx0 + m[3] * ly0;
+    let ly = m[1] * lx0 + m[4] * ly0;
+    const ll = Math.hypot(lx, ly) || 1;
+    lx /= ll;
+    ly /= ll;
+    let t0 = Infinity;
+    let t1 = -Infinity;
+    let cx = 0;
+    let cy = 0;
+    for (const [x, y] of shape) {
+      const t = x * lx + y * ly;
+      t0 = Math.min(t0, t);
+      t1 = Math.max(t1, t);
+      cx += x;
+      cy += y;
+    }
+    cx /= shape.length;
+    cy /= shape.length;
+    const T = t1 - t0;
+    if (T < 10) return;
+    const big = T * 4 + 400;
+    const px = -ly;
+    const py = lx;
+    // the part of the plane with t below tc, as a quad around the shape
+    const below = (tc: number, wob: number): Pt[] => {
+      const c0 = (tc - (cx * lx + cy * ly));
+      const ox = cx + lx * c0;
+      const oy = cy + ly * c0;
+      const pts: Pt[] = [];
+      const n = 7;
+      for (let i = 0; i <= n; i++) {
+        const k = (i / n - 0.5) * 2;
+        const d = (R() - 0.5) * wob;
+        pts.push([ox + px * big * k + lx * d, oy + py * big * k + ly * d]);
+      }
+      pts.push([ox + px * big - lx * big, oy + py * big - ly * big]);
+      pts.push([ox - px * big - lx * big, oy - py * big - ly * big]);
+      return pts;
+    };
+    const across = (Math.atan2(ly, lx) * 180) / Math.PI + 90;
+    const dark = shade(color, -0.17 * lit - 0.04);
+    // half tone, then the core of the shadow
+    this.clip(below(t0 + T * 0.56, T * 0.08), () =>
+      this.scribble(shape, { color: dark, w: w * 0.86, p: p * (0.42 + 0.26 * lit), angle: angle + 38, gap: 0.78, register: 2, maxRows: 18, alpha: 0.78, seed: `lit:${angle}` })
+    );
+    this.clip(below(t0 + T * 0.3, T * 0.06), () =>
+      this.scribble(shape, { color: shade(color, -0.26 * lit - 0.06), w: w * 0.72, p: p * (0.5 + 0.3 * lit), angle: across + (R() - 0.5) * 24, gap: 0.82, register: 1.6, maxRows: 14, alpha: 0.82, seed: `core:${angle}` })
+    );
+    if (lit >= 0.3 && T >= 46 && T <= 460) {
+      this.clip(below(t0 + T * 0.4, T * 0.1), () =>
+        this.hatch(shape, { angle: across + 42 + (R() - 0.5) * 16, gap: clamp(T * 0.05, 5.5, 11), ink: shade(color, -0.5), w: clamp(T * 0.009, 1, 1.9), p: 0.32 + lit * 0.18, len: clamp(T * 0.32, 22, 90), tool: 'pencil', seed: `hatch:${angle}` })
+      );
+    }
+    // the lit edge
+    this.clip(this.flip(below(t1 - T * 0.2, T * 0.05), cx, cy, lx, ly), () =>
+      this.scribble(shape, { color: mix(color, '#fff4d8', 0.26 + 0.2 * lit), w: w * 0.7, p: 0.4 + 0.18 * lit, angle: across + (R() - 0.5) * 20, gap: 0.86, register: 1.4, maxRows: 10, alpha: 0.7, seed: `light:${angle}` })
+    );
+  }
+
+  /** The quad on the other side of the same line: reflects it through the line's centre along the light. */
+  private flip(q: Pt[], cx: number, cy: number, lx: number, ly: number): Pt[] {
+    // the first 8 points lie on the line; mirror the two far corners across it
+    const line = q.slice(0, q.length - 2);
+    const [ax, ay] = line[0];
+    const [bx, by] = line[line.length - 1];
+    const mx = (ax + bx) / 2;
+    const my = (ay + by) / 2;
+    const far = q.slice(q.length - 2).map(([x, y]) => {
+      const d = (x - mx) * lx + (y - my) * ly;
+      return [x - 2 * d * lx, y - 2 * d * ly] as Pt;
+    });
+    void cx;
+    void cy;
+    return [...line, ...far];
   }
 
   bands(shape: Pt[], stops: Stop[], o: WaxOpts & { axis?: number } = {}): void {
@@ -740,26 +873,50 @@ export class StrokePainter implements Painter {
     const p = o.p ?? 0.88;
     const vary = o.vary ?? 0.05;
 
-    for (let v = b.y0 + step * 0.4; v <= b.y1; v += step * (0.88 + R() * 0.24)) {
+    // rows are laid in strokes of varied length that overlap where they meet, so
+    // a sky or a wall reads as many passes of a crayon, not as ruled stripes
+    const len = o.len ?? 0;
+    for (let v = b.y0 + step * 0.4; v <= b.y1; v += step * (0.84 + R() * 0.32)) {
       const ivs = spans(rotPoly, v);
       for (const [u0, u1] of ivs) {
         if (u1 - u0 < 1) continue;
-        const midW = toWorld((u0 + u1) * 0.5, v);
-        const gt = (midW[0] * gax + midW[1] * gay - gproj.t0) / Math.max(1e-6, gproj.t1 - gproj.t0);
-        let col = pickStop(stops, gt + (R() - 0.5) * 0.046, R);
-        if (vary > 0) col = shade(col, (R() - 0.5) * vary * 2);
-        const style: StrokeStyle = {
-          tool: TOOL.WAX,
-          rgba: this.color(col, 1),
-          press: pByte(p * (0.88 + R() * 0.2)),
-          seed: R() * 1000,
-          boil: bByte(0.75),
-          body: uByte(0.6),
-        };
-        const seg = [toWorld(u0 - effW * 0.2, v), toWorld((u0 + u1) * 0.5, v + (R() - 0.5) * step * 0.35), toWorld(u1 + effW * 0.2, v)];
-        const traced = traceHand(seg, { w: effW, hand: 0.45, seed: this.salt + v, eps: clamp(effW * 0.16, 0.6, 2.5) }).pts;
-        if (!clip) this.emitRibbon(traced, effW, style, mark, true, true);
-        else for (const run of clipLine(traced, clip)) this.emitRibbon(run.pts, effW, style, mark, run.capA, run.capB);
+        const a0 = u0 - effW * 0.2;
+        const c0 = u1 + effW * 0.2;
+        const dashes: Array<[number, number]> = [];
+        if (len > 0 && c0 - a0 > len * 1.5) {
+          let u = a0;
+          let first = true;
+          while (u < c0 - 1) {
+            let e = Math.min(c0, u + len * (first ? 0.3 + R() * 0.75 : 0.6 + R() * 0.8));
+            if (c0 - e < len * 0.3) e = c0;
+            dashes.push([u, e]);
+            if (e >= c0) break;
+            u = e - effW * (0.3 + R() * 0.8);
+            first = false;
+          }
+        } else {
+          dashes.push([a0, c0]);
+        }
+        for (const [da, dc] of dashes) {
+          const midW = toWorld((da + dc) * 0.5, v);
+          const gt = (midW[0] * gax + midW[1] * gay - gproj.t0) / Math.max(1e-6, gproj.t1 - gproj.t0);
+          let col = pickStop(stops, gt + (R() - 0.5) * 0.046, R);
+          if (vary > 0) col = shade(col, (R() - 0.5) * vary * 2);
+          const style: StrokeStyle = {
+            tool: TOOL.WAX,
+            rgba: this.color(col, 1),
+            press: pByte(p * (0.84 + R() * 0.26)),
+            seed: R() * 1000,
+            boil: bByte(0.75),
+            body: uByte(0.6),
+          };
+          // each stroke leans a little its own way
+          const tilt = dashes.length > 1 ? (R() - 0.5) * Math.min(step * 0.55, (dc - da) * 0.03) : 0;
+          const seg = [toWorld(da, v - tilt), toWorld((da + dc) * 0.5, v + (R() - 0.5) * step * 0.35), toWorld(dc, v + tilt)];
+          const traced = traceHand(seg, { w: effW, hand: 0.45, seed: this.salt + v + da, eps: clamp(effW * 0.16, 0.6, 2.5) }).pts;
+          if (!clip) this.emitRibbon(traced, effW, style, mark, true, true);
+          else for (const run of clipLine(traced, clip)) this.emitRibbon(run.pts, effW, style, mark, run.capA, run.capB);
+        }
       }
     }
   }

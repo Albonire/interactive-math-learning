@@ -7,7 +7,7 @@
 import type { Pt } from '../engine/geom';
 import type { Box } from '../engine/painter';
 import type { Affine } from './camera';
-import { TOOTH, toothField } from './stroke/renderer';
+import { TOOTH, toothField, type Light } from './stroke/renderer';
 
 const NOISE = `
 float h21(vec2 p) {
@@ -212,6 +212,10 @@ uniform vec3 uAff;
 uniform vec2 uScreen;
 uniform vec3 uPaper;
 uniform float uGrainPx;
+uniform vec4 uFocus;
+uniform vec3 uWarm;
+uniform vec3 uCool;
+uniform vec3 uLightDir;
 out vec4 frag;
 void main() {
   vec2 sp = v_sp * uScreen;
@@ -227,7 +231,16 @@ void main() {
   // subtle cellulose tooth + cloudy sheet formation in scene-local space
   float fiber = (t.r - 0.5) * 0.048 + (t.b - 0.5) * 0.036;
   vec3 col = clamp(uPaper * (1.0 + fiber), 0.0, 1.0);
-  frag = vec4(col, 1.0);
+  // the same pool of light as the strokes, so bare paper sits in it too
+  if (uFocus.w > 0.001) {
+    float sideLight = dot(clamp(p / 820.0, vec2(-1.0), vec2(1.0)), uLightDir.xy);
+    float fr = length((p - uFocus.xy) / max(1.0, uFocus.z));
+    float away = smoothstep(0.3, 1.2, fr - sideLight * 0.22) * uFocus.w;
+    float near = (1.0 - smoothstep(0.05, 0.62, fr)) * uFocus.w;
+    col *= mix(vec3(1.0), uCool, away) * mix(vec3(1.0), uWarm, near);
+    col *= 1.0 + 0.06 * sideLight;
+  }
+  frag = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
 `;
 
@@ -599,7 +612,7 @@ export class GLCompositor {
     this.lu = uniforms(gl, this.layerProg, ['uCrop', 'uAff', 'uScreen', 'uAnim', 'uMove', 'uTex', 'uAux', 'uAuxCrop', 'uHasAux', 'uReveal', 'uFade', 'uTime', 'uBoilK', 'uBoil', 'uUnitsPerPx', 'uWind', 'uFlick', 'uQuad', 'uClamp', 'uLightDir']);
     this.fu = uniforms(gl, this.flatProg, ['uAff', 'uScreen', 'uColor']);
     this.paperProg = compile(gl, PAPER_VS, PAPER_FS);
-    this.paperU = uniforms(gl, this.paperProg, ['uTooth', 'uAff', 'uScreen', 'uPaper', 'uGrainPx']);
+    this.paperU = uniforms(gl, this.paperProg, ['uTooth', 'uAff', 'uScreen', 'uPaper', 'uGrainPx', 'uFocus', 'uWarm', 'uCool', 'uLightDir']);
     this.filmProg = compile(gl, FILM_VS, FILM_FS);
     this.filmU = uniforms(gl, this.filmProg, ['uScene', 'uSize', 'uFrame', 'uGrain', 'uPx']);
     this.emptyVao = gl.createVertexArray()!;
@@ -821,7 +834,7 @@ export class GLCompositor {
   }
 
   /** Renders physical cellulose paper in scene-local coordinates (respecting active stencil). */
-  paper(aff: Affine, rgb: [number, number, number]): void {
+  paper(aff: Affine, rgb: [number, number, number], light?: Light): void {
     const gl = this.gl;
     if (!this.tooth) this.tooth = makeToothTexture(gl);
     gl.useProgram(this.paperProg);
@@ -829,6 +842,10 @@ export class GLCompositor {
     gl.uniform2f(this.paperU.uScreen, this.W, this.H);
     gl.uniform3f(this.paperU.uPaper, rgb[0], rgb[1], rgb[2]);
     gl.uniform1f(this.paperU.uGrainPx, this.grainPx);
+    gl.uniform4f(this.paperU.uFocus, light?.focus[0] ?? 0, light?.focus[1] ?? 0, light?.focus[2] ?? 1, light?.focus[3] ?? 0);
+    gl.uniform3f(this.paperU.uWarm, light?.warm[0] ?? 1, light?.warm[1] ?? 1, light?.warm[2] ?? 1);
+    gl.uniform3f(this.paperU.uCool, light?.cool[0] ?? 1, light?.cool[1] ?? 1, light?.cool[2] ?? 1);
+    gl.uniform3f(this.paperU.uLightDir, this.lightDir[0], this.lightDir[1], this.lightDir[2]);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tooth);
     gl.uniform1i(this.paperU.uTooth, 0);

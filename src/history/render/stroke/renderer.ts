@@ -40,6 +40,19 @@ export interface StrokeDraw {
   haze?: [number, number, number, number];
   soft?: number;
   veil?: { x: number; y: number; r: number; to: [number, number, number] };
+  /** The drawing's light pool (see Light). */
+  light?: Light;
+}
+
+/**
+ * Where a drawing's light gathers and what it does: focus is the centre and radius,
+ * in drawing units, and the strength (0 turns it off); warm multiplies what is near
+ * the focus, cool what is toward the frame.
+ */
+export interface Light {
+  focus: [number, number, number, number];
+  warm: [number, number, number];
+  cool: [number, number, number];
 }
 
 export const TOOTH = 512;
@@ -255,6 +268,9 @@ export class StrokeRenderer {
       'uPenLaw',
       'uHasRig',
       'uBones',
+      'uFocus',
+      'uWarm',
+      'uCool',
     ]);
     const tex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -370,6 +386,10 @@ export class StrokeRenderer {
     const v = d.veil;
     gl.uniform4f(u.uVeil, v?.x ?? 0, v?.y ?? 0, v?.r ?? 1, v ? 1 : 0);
     gl.uniform3f(u.uVeilTo, v?.to[0] ?? 0, v?.to[1] ?? 0, v?.to[2] ?? 0);
+    const L = d.light;
+    gl.uniform4f(u.uFocus, L?.focus[0] ?? 0, L?.focus[1] ?? 0, L?.focus[2] ?? 1, L?.focus[3] ?? 0);
+    gl.uniform3f(u.uWarm, L?.warm[0] ?? 1, L?.warm[1] ?? 1, L?.warm[2] ?? 1);
+    gl.uniform3f(u.uCool, L?.cool[0] ?? 1, L?.cool[1] ?? 1, L?.cool[2] ?? 1);
     if (d.bones) {
       gl.uniform1f(u.uHasRig, 1);
       gl.uniform3fv(u.uBones, d.bones);

@@ -37,7 +37,7 @@ import { Canvas2DCompositor } from './canvas2d';
 import { bindSceneRuntime, renderLevel, sceneMeta, strokeScene, type RenderedAux, type SceneMeta, type Sizes } from './draw';
 import { GLCompositor, GLTex, Shape } from './gl';
 import type { LayerMesh } from '../engine/stroke/mesh';
-import { GLMesh, StrokeRenderer } from './stroke/renderer';
+import { GLMesh, StrokeRenderer, type Light } from './stroke/renderer';
 import type { RenderJob } from './worker';
 
 const COUNT = ERAS.length;
@@ -70,6 +70,8 @@ interface SceneState {
   meshes: Map<number, GLMesh>;
   /** Main-thread runtime (32-bone rigs, 60fps ticks, 12fps live layers). */
   runtime: SceneRuntime | null;
+  /** Where the drawing's light gathers, once its atmosphere is known. */
+  light?: Light;
 }
 
 interface Callbacks {
@@ -95,6 +97,23 @@ interface Arrival {
 function rgb(hex: string): [number, number, number] {
   const [r, g, b] = hexToRgb(hex);
   return [r / 255, g / 255, b / 255];
+}
+
+/**
+ * A drawing's pool of light: centred on its portal, which is what every drawing is
+ * about, warmed by the drawing's own grade, falling off to a cool shade that leans
+ * a little toward its air. Shadows stay cool and light stays warm in every era, so
+ * the twenty drawings read as one book.
+ */
+function lightOf(index: number, meta: SceneMeta): Light {
+  const { px, py } = LINKS[index];
+  const tint = rgb(meta.atmos.grade?.tint ?? '#e8b878');
+  const tl = Math.max(0.05, 0.299 * tint[0] + 0.587 * tint[1] + 0.114 * tint[2]);
+  const warm = tint.map((c) => Math.min(1.12, (1 + (c / tl - 1) * 0.16) * 1.05)) as [number, number, number];
+  const haze = rgb(meta.atmos.haze);
+  const base: [number, number, number] = [0.6, 0.61, 0.79];
+  const cool = base.map((c, k) => c + (haze[k] * 0.85 - c) * 0.2) as [number, number, number];
+  return { focus: [px, py, 940, 1], warm, cool };
 }
 
 export class ZoomView {
@@ -164,7 +183,7 @@ export class ZoomView {
   private sr: StrokeRenderer | null = null;
   private wantStroke: boolean;
   /** Grain, vignette and halation on the way to the screen (?film=0 turns them off). */
-  private film: boolean;
+  private film: boolean | 'auto';
 
   constructor(canvas: HTMLCanvasElement, cb: Callbacks, opts: { era: number; paused: boolean; reducedMotion: boolean; freeze?: { z: number; t: number } | null; engine?: 'raster' | 'stroke'; film?: boolean }) {
     this.canvas = canvas;
@@ -181,7 +200,9 @@ export class ZoomView {
     if (this.reducedMotion) this.intro = 1;
     this.scenes = ERAS.map(() => ({ meta: null, shape: null, paper: rgb(DEFAULT_PAPER), haze: rgb(DEFAULT_PAPER), veilR: 1, lods: new Map(), aux: new Map(), windows: [], meshes: new Map(), runtime: null }));
     this.wantStroke = opts.engine !== 'raster';
-    this.film = opts.film === true;
+    // the film finish is on unless asked off (?film=0); unless asked on (?film=1),
+    // software GL and eco mode go without it
+    this.film = opts.film ?? 'auto';
 
     let be: Backend;
     try {
@@ -548,6 +569,7 @@ export class ZoomView {
         s.meta = a.meta;
         s.paper = rgb(a.meta.paper);
         s.haze = rgb(a.meta.atmos.haze);
+        s.light = lightOf(a.index, a.meta);
         if (a.meta.hole.length >= 3) s.shape = this.be.shape(a.meta.hole);
         const { px, py } = LINKS[a.index];
         s.veilR = 1.25 * a.meta.hole.reduce((r, [x, y]) => Math.max(r, Math.hypot(x - px, y - py)), 60);
@@ -841,12 +863,12 @@ export class ZoomView {
       gb.grainPx = 1.2 * this.dpr;
       if (this.sr) gb.tooth = this.sr.tooth;
     }
-    be.begin(W, H, S.paper, this.film);
+    be.begin(W, H, S.paper, this.film === 'auto' ? !this.isSoftGL && !this.eco : this.film);
     if (!S.meta || !S.lods.has(0)) return;
     const X = baseAffine(W, H, f, LINKS[b]);
     const m = Math.pow(LINKS[b].k, f);
     this.viewF = f;
-    if (this.isGL) (be as GLCompositor).paper(X, S.paper);
+    if (this.isGL) (be as GLCompositor).paper(X, S.paper, S.light);
     this.stepSceneRuntime(b, X, m, f);
     this.drawScene(b, X, m, this.intro, f, 0, 0);
 
@@ -887,7 +909,7 @@ export class ZoomView {
       if (N.meta && N.lods.has(0)) {
         const { frame: cX, magnification: cm } = portal_frame(X, LINKS[i], f, S.meta.hole);
         const cf = Math.log(cm) / Math.log(LINKS[next].k);
-        if (this.isGL) (be as GLCompositor).paper(cX, N.paper);
+        if (this.isGL) (be as GLCompositor).paper(cX, N.paper, N.light);
         else be.fill(S.shape!, X, N.paper);
         this.stepSceneRuntime(next, cX, cm, cf);
         this.drawScene(next, cX, cm, clamp01(0.47 + f * 0.98), cf, level + 1, depth + 1);
@@ -949,6 +971,7 @@ export class ZoomView {
           haze: this.hazeOf(i, spec.rho, f, depth),
           soft: this.softOf(spec.rho, sc / m, depth),
           veil,
+          light: S.light,
         },
         be.W,
         be.H

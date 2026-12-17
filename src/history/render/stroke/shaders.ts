@@ -206,6 +206,9 @@ uniform vec4 uHaze;
 uniform float uSoft;
 uniform vec4 uVeil;
 uniform vec3 uVeilTo;
+uniform vec4 uFocus;
+uniform vec3 uWarm;
+uniform vec3 uCool;
 
 out vec4 frag;
 
@@ -230,6 +233,18 @@ vec3 sampleTooth(vec2 p, vec2 tanDir, float drag) {
   vec3 a = texture(uTooth, q / s0 + vec2(0.17, 0.43)).rgb;
   vec3 b = texture(uTooth, q / (s0 * 2.0) + vec2(0.61, 0.19)).rgb;
   return mix(a, b, fr);
+}
+
+// Multiplier for a point of the drawing: warm near the focus, cool toward the frame.
+vec3 lightPool(vec2 p, float sideLight) {
+  if (uFocus.w <= 0.001) {
+    float shade = smoothstep(0.2, 1.6, dot(clamp(p / 820.0, vec2(-1.0), vec2(1.0)), clamp(p / 820.0, vec2(-1.0), vec2(1.0))) - sideLight * 0.36);
+    return mix(vec3(1.0), vec3(0.71, 0.70, 0.82), shade);
+  }
+  float fr = length((p - uFocus.xy) / max(1.0, uFocus.z));
+  float away = smoothstep(0.3, 1.2, fr - sideLight * 0.22) * uFocus.w;
+  float near = (1.0 - smoothstep(0.05, 0.62, fr)) * uFocus.w;
+  return mix(vec3(1.0), uCool, away) * mix(vec3(1.0), uWarm, near);
 }
 
 void main() {
@@ -350,11 +365,11 @@ void main() {
     cov = shape * smoothstep(0.12, 0.48, tooth.r + press * 0.48);
   }
 
-  // Raking light catches the crayon ridges and cools the outer edges of each drawing.
+  // The light of each drawing gathers on its subject, the portal, warms what is
+  // near it and falls away, cooler, toward the frame; raking light catches the ridges.
   vec2 paper = clamp(v_p / 820.0, vec2(-1.0), vec2(1.0));
   float sideLight = dot(paper, uLightDir.xy);
-  float shade = smoothstep(0.2, 1.6, dot(paper, paper) - sideLight * 0.36);
-  col *= mix(vec3(1.0), vec3(0.71, 0.70, 0.82), shade);
+  col *= lightPool(v_p, sideLight);
   col *= 1.0 + 0.085 * sideLight;
   if (v_tool == 0u) {
     float ridge = dot(vec2(-v_tan.y, v_tan.x), uLightDir.xy) * q;
