@@ -1,10 +1,10 @@
 import { workshop } from '../kit/scenery';
 import { draw_actor } from '../kit/actors';
-import { Pt, blob, circle, ellipse, rect, spline } from '../engine/geom';
+import { Pt, arc, blob, circle, ellipse, rect, spline } from '../engine/geom';
 import { catRig } from '../kit/life';
-import { C, shade } from '../engine/palette';
+import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
-import { TAU, rng } from '../engine/rng';
+import { TAU, lerp, rng } from '../engine/rng';
 import { groundShadow, mug, stool, table } from '../kit/build';
 import { cloud, sky, stars } from '../kit/nature';
 import { cat } from '../kit/people';
@@ -28,12 +28,9 @@ function skyline(p: Painter, base: number): void {
     const w = 60 + R() * 110;
     const h = 120 + R() * 300;
     const b = rect(x, base - h, w, h + 200);
-    p.fill(b, R.pick([C.indigo, C.night, C.dusk, C.plum]), { w: 10, angle: 88, p: 0.95, passes: 1 });
-    for (let wy = base - h + 18; wy < base; wy += 26) {
-      for (let wx = x + 10; wx < x + w - 14; wx += 22) {
-        if (R() < 0.42) p.glaze(rect(wx, wy, 11, 13), R() < 0.7 ? C.butter : C.aqua, 0.9);
-      }
-    }
+    const body = R.pick([C.indigo, C.night, C.dusk, C.plum]);
+    p.fill(b, body, { w: 10, angle: 88, p: 0.95, passes: 1, under: 0.8, lit: 0 });
+    windows(p, x, base - h, w, h, body);
     p.outline(b, { ink: 'light', w: 1.4, p: 0.6 });
     // what stands on the roofs: water tanks on legs, a setback, the boxes of the machines
     const roll = R();
@@ -60,6 +57,55 @@ function skyline(p: Painter, base: number): void {
       p.with({ glow: 1 }, () => p.spot(x + w / 2, base - h - 62, 5, C.red));
     }
     x += w + 6;
+  }
+}
+
+/**
+ * The windows of one tower, floor by floor: a block of flats with its rooms lit
+ * here and there, or an office whose ribbon windows burn along a whole floor.
+ * The side that faces the moon catches its light.
+ */
+function windows(p: Painter, x: number, top: number, w: number, h: number, body: string): void {
+  const R = rng('windows', Math.round(x));
+  const base = top + h;
+  const toMoon = x + w / 2 < P.x ? 1 : -1;
+  p.glaze(rect(toMoon > 0 ? x : x + w * 0.62, top, w * 0.38, h), C.midnight, 0.3);
+  const edge = toMoon > 0 ? x + w - 3 : x + 3;
+  p.wax([[edge, top + 2], [edge, base]], shade(body, 0.32), { w: 4, p: 0.8, hand: 0.05 });
+  p.wax([[x + 2, top + 3], [x + w - 2, top + 3]], shade(body, 0.28), { w: 4, p: 0.8, hand: 0.05 });
+  const dark = shade(body, -0.32);
+  const warm = () => (R() < 0.8 ? mix(C.butter, C.marigold, R() * 0.45) : mix(C.aqua, C.ivory, 0.35));
+  if (R() < 0.62 || w < 80) {
+    // flats: a regular grid, a few rooms lit, now and then a whole floor awake
+    for (let wy = top + 16; wy < base - 10; wy += 26) {
+      const awake = R() < 0.18;
+      for (let wx = x + 11; wx < x + w - 14; wx += 22) {
+        const on = awake ? R() < 0.85 : R() < 0.3;
+        if (on) {
+          const c = warm();
+          p.with({ glow: 0.6 }, () => p.wax([[wx + 5, wy + 1], [wx + 5, wy + 12]], c, { w: 10, p: 1.1, hand: 0.05 }));
+          if (R() < 0.35) p.wax([[wx + 1, wy + 2], [wx + 9, wy + 2]], shade(c, -0.25), { w: 4, p: 0.9, hand: 0.05 });
+        } else {
+          p.wax([[wx + 5, wy + 1], [wx + 5, wy + 12]], dark, { w: 9, p: 0.85, hand: 0.05 });
+        }
+      }
+    }
+  } else {
+    // an office: ribbon windows, lit in long stretches where people work late
+    for (let wy = top + 18; wy < base - 10; wy += 24) {
+      p.wax([[x + 9, wy + 6], [x + w - 9, wy + 6]], dark, { w: 10, p: 0.85, hand: 0.04 });
+      let u = x + 9;
+      while (u < x + w - 18) {
+        const l = 16 + R() * 44;
+        const e = Math.min(x + w - 9, u + l);
+        if (R() < 0.38) {
+          const c = mix(C.butter, C.ivory, 0.25);
+          p.with({ glow: 0.6 }, () => p.wax([[u, wy + 6], [e, wy + 6]], c, { w: 9, p: 1.1, hand: 0.04 }));
+        }
+        u = e + 4;
+      }
+      for (let mx = x + 30; mx < x + w - 12; mx += 22) p.pen([[mx, wy + 1], [mx, wy + 11]], { ink: shade(body, -0.45), w: 1, p: 0.6, dots: false, wobble: 0 });
+    }
   }
 }
 
@@ -115,14 +161,50 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- the roof terrace
   p.layer('main');
   const roof = rect(-840, ROOF, 1680, 820 - ROOF);
-  p.fill(roof, C.terracotta, { w: 20, angle: 4, p: 0.95, len: 160 });
+  p.fill(roof, C.terracotta, { w: 20, angle: 4, p: 0.95, len: 160, under: 0.7 });
   p.clip(roof, () => {
-    for (let y = ROOF + 20; y < 820; y += 48) p.pen([[-840, y], [840, y]], { ink: 'sepia', w: 1.3, p: 0.35, dots: false });
-    for (let x = -800; x < 840; x += 96) p.pen([[x, ROOF], [x * 1.6, 820]], { ink: 'sepia', w: 1.1, p: 0.25, dots: false });
+    const RT = rng(ID, 'tiles');
+    const yh = -60;
+    const rows: number[] = [ROOF];
+    while (rows[rows.length - 1] < 830) rows.push(yh + (rows[rows.length - 1] - yh) * 1.17);
+    const colX = (i: number, y: number) => i * 92 * ((y - yh) / (ROOF - yh));
+    // pale cement between the tiles, a hairline of shadow on its far side
+    const grout = mix(C.terracotta, C.stone, 0.55);
+    const seam = shade(C.terracotta, -0.45);
+    for (let r = 0; r < rows.length - 1; r++) {
+      const y0 = rows[r];
+      const y1 = rows[r + 1];
+      for (let i = -16; i < 16; i++) {
+        const cell: Pt[] = [[colX(i, y0), y0], [colX(i + 1, y0), y0], [colX(i + 1, y1), y1], [colX(i, y1), y1]];
+        if (cell[1][0] < -860 || cell[0][0] > 860) continue;
+        const tone = RT();
+        if (tone < 0.3 || tone > 0.72) p.glaze(cell, shade(C.terracotta, tone < 0.3 ? -0.14 : 0.12), 0.46);
+        // the fired clay is lighter where the glaze wore off at the middle of the tile
+        if (RT() < 0.2) p.glaze(cell.map(([x, y]) => [lerp(x, (cell[0][0] + cell[2][0]) / 2, 0.4), lerp(y, (y0 + y1) / 2, 0.4)] as Pt), C.peach, 0.22);
+        if (RT() < 0.06) p.pen([[lerp(cell[0][0], cell[1][0], 0.3), y0 + 2], [lerp(cell[0][0], cell[1][0], 0.45), lerp(y0, y1, 0.5)], [lerp(cell[3][0], cell[2][0], 0.38), y1 - 2]], { ink: seam, w: 1, p: 0.5, dots: false });
+        if (RT() < 0.08) p.spot(cell[0][0] + 3, y0 + 2, 2.4 + RT() * 2, mix(C.moss, C.night, 0.3), 0.8);
+      }
+      p.wax([[-860, y0], [860, y0]], grout, { w: 1.6 + r * 0.5, p: 0.85, hand: 0.05 });
+      p.pen([[-860, y0 - 1 - r * 0.2], [860, y0 - 1 - r * 0.2]], { ink: seam, w: 0.9, p: 0.4, dots: false });
+    }
+    for (let i = -16; i <= 16; i++) p.wax([[colX(i, ROOF), ROOF], [colX(i, 500), 500], [colX(i, 830), 830]], grout, { w: 2.8, p: 1, hand: 0.05 });
+    // the near tiles sink into the night
+    p.glaze(rect(-840, 560, 1680, 260), C.night, 0.22);
   });
-  const parapet = rect(-840, ROOF - 50, 1680, 54);
-  p.fill(parapet, C.stone, { w: 10, p: 1, passes: 1 });
-  p.outline(parapet, { w: 2, p: 0.8 });
+  // the parapet: rendered block with a coping of flat stones along the top
+  // laid in long strokes along its length so that its top stays a straight, hard edge
+  const WALL = mix(C.stone, C.dusk, 0.35);
+  for (let y = ROOF - 38; y <= ROOF; y += 8) p.wax([[-850, y], [850, y]], shade(WALL, (y - ROOF) * 0.003), { w: 12, p: 1.05, hand: 0.03 });
+  for (let x = -840, k = 0; x < 840; x += 120, k++) p.pen([[x + (k % 2) * 60, ROOF - 40], [x + (k % 2) * 60, ROOF + 4]], { ink: shade(WALL, -0.4), w: 1.1, p: 0.5, dots: false });
+  p.pen([[-850, ROOF - 18], [850, ROOF - 18]], { ink: shade(WALL, -0.35), w: 1, p: 0.4, dots: false });
+  const COPE = mix(C.stone, C.lilac, 0.25);
+  p.wax([[-850, ROOF - 50], [850, ROOF - 50]], COPE, { w: 16, p: 1.1, hand: 0.03 });
+  p.wax([[-850, ROOF - 56], [850, ROOF - 56]], mix(COPE, C.ivory, 0.45), { w: 4, p: 0.9, hand: 0.03 });
+  for (let x = -850; x < 850; x += 70) p.pen([[x, ROOF - 58], [x, ROOF - 42]], { ink: shade(COPE, -0.45), w: 1, p: 0.55, dots: false });
+  p.wax([[-850, ROOF - 40], [850, ROOF - 40]], shade(WALL, -0.4), { w: 5, p: 0.8, hand: 0.03 });
+  p.pen([[-850, ROOF - 58], [850, ROOF - 58]], { w: 1.8, p: 0.8, dots: false });
+  p.pen([[-850, ROOF + 4], [850, ROOF + 4]], { w: 1.8, p: 0.8, dots: false });
+  p.wax([[-850, ROOF + 12], [850, ROOF + 12]], shade(C.terracotta, -0.5), { w: 16, p: 0.7, hand: 0.03, alpha: 0.6 });
   // posts for the lights
   for (const x of [-780, 780]) {
     p.wax([[x, ROOF - 40], [x, -560]], C.charcoal, { w: 10, p: 1, hand: 0 });
@@ -166,22 +248,61 @@ function draw(p: Painter): void {
   p.portal();
   p.layer('veil', { veil: true });
   const face = offset(MOON, 8);
-  p.fill(face, '#f3ecd6', { w: 14, angle: 30, p: 0.96, under: 0.78 });
+  p.fill(face, '#f3ecd6', { w: 14, angle: 30, p: 0.96, under: 0.78, lit: 0 });
   p.clip(face, () => {
-    // Organic hand-scumbled crayon lunar maria (never geometric ovals)
-    const maria: Array<[number, number, number, number]> = [[-0.35, -0.28, 0.34, 0.24], [0.12, -0.34, 0.28, 0.2], [0.24, 0.06, 0.32, 0.25], [-0.22, 0.26, 0.26, 0.16], [0.44, 0.42, 0.16, 0.13]];
-    for (const [u, v, a, b] of maria) {
-      const sea = blob(P.x + u * MOON_R, P.y + v * MOON_R, a * MOON_R, b * MOON_R, R, 0.24, 22);
-      p.fill(sea, C.ash, { w: 9, p: 0.52, passes: 1, under: 0.22, angle: 25 + R() * 40 });
+    const at = (u: number, v: number): Pt => [P.x + u * MOON_R, P.y + v * MOON_R];
+    // the seas as we see them from the north: Procellarum down the left, Imbrium above it,
+    // Serenitatis and Tranquillitas in the middle, Crisium alone at the right edge
+    const SEA = mix(C.slate, '#f3ecd6', 0.38);
+    const maria: Array<[number, number, number, number, number]> = [
+      [-0.56, 0.02, 0.26, 0.46, 0.1],
+      [-0.3, -0.42, 0.3, 0.24, -0.2],
+      [0.1, -0.42, 0.17, 0.16, 0],
+      [0.26, -0.12, 0.23, 0.17, 0.3],
+      [0.64, -0.3, 0.11, 0.08, 0],
+      [0.5, 0.14, 0.13, 0.17, 0.4],
+      [-0.2, 0.36, 0.2, 0.14, -0.1],
+      [-0.46, 0.42, 0.1, 0.1, 0],
+      [0.06, 0.08, 0.14, 0.1, 0.2],
+    ];
+    for (const [u, v, a, b, rot] of maria) {
+      const [cx, cy] = at(u, v);
+      // a wide pale shore that runs into the neighbouring seas, then the dark floor of the sea
+      const sea = blob(cx, cy, a * MOON_R * 1.3, b * MOON_R * 1.3, R, 0.2, 22).map(([x, y]) => [cx + (x - cx) * Math.cos(rot) - (y - cy) * Math.sin(rot), cy + (x - cx) * Math.sin(rot) + (y - cy) * Math.cos(rot)] as Pt);
+      p.fill(sea, mix(SEA, '#f3ecd6', 0.55), { w: 12, p: 0.7, passes: 1, angle: 20 + R() * 50, lit: 0 });
+      p.fill(blob(cx + (R() - 0.5) * a * MOON_R * 0.3, cy + (R() - 0.5) * b * MOON_R * 0.3, a * MOON_R * 0.9, b * MOON_R * 0.88, R, 0.24, 18), SEA, { w: 10, p: 0.72, passes: 1, angle: 60 + R() * 50, lit: 0 });
     }
-    for (let i = 0; i < 9; i++) {
+    // craters: a bright floor, a shadowed wall on the side away from the sun
+    const crater = (u: number, v: number, r: number) => {
+      const [cx, cy] = at(u, v);
+      const rr = r * MOON_R;
+      p.spot(cx, cy, rr, '#fbf6e6', 0.9);
+      p.pen(arc(cx, cy, rr, rr * 0.92, Math.PI * 0.85, Math.PI * 1.75, 10), { ink: shade(SEA, -0.2), w: 1.3, p: 0.5, dots: false });
+    };
+    // Tycho, low on the face, and the long bright rays it threw out
+    {
+      const [tx, ty] = at(-0.12, 0.7);
+      for (let k = 0; k < 11; k++) {
+        const a = (k / 11) * TAU + R() * 0.3;
+        const l = MOON_R * (0.28 + R() * 0.5);
+        p.pencil([[tx + Math.cos(a) * MOON_R * 0.06, ty + Math.sin(a) * MOON_R * 0.06], [tx + Math.cos(a) * l, ty + Math.sin(a) * l]], '#fffaf0', { w: 2.4, p: 0.5 });
+      }
+      crater(-0.12, 0.7, 0.055);
+    }
+    crater(-0.3, -0.1, 0.045);
+    crater(-0.62, -0.18, 0.03);
+    crater(0.38, 0.5, 0.035);
+    crater(0.18, 0.66, 0.028);
+    crater(-0.72, 0.36, 0.026);
+    for (let i = 0; i < 14; i++) {
       const a = R() * TAU;
-      const d = R() * MOON_R * 0.72;
-      const r = MOON_R * (0.04 + R() * 0.055);
-      p.pen(blob(P.x + Math.cos(a) * d, P.y + Math.sin(a) * d, r, r * 0.88, R, 0.14, 14), { ink: 'sepia', w: 1.3, p: 0.38, dots: false, closed: true });
+      const d = Math.sqrt(R()) * 0.86;
+      p.spot(...at(Math.cos(a) * d, Math.sin(a) * d), MOON_R * (0.008 + R() * 0.012), R() < 0.5 ? '#fbf6e6' : shade(SEA, -0.1), 0.7);
     }
-    p.glaze(ellipse(P.x + MOON_R * 0.36, P.y + MOON_R * 0.26, MOON_R * 0.92, MOON_R * 0.92, 40), C.lilac, 0.22);
-    p.glaze(ellipse(P.x - MOON_R * 0.3, P.y - MOON_R * 0.28, MOON_R * 0.56, MOON_R * 0.48, 32), C.white, 0.2);
+    // the limb darkens a little all round, more on the lower right, and the upper left is bright
+    p.glaze(ellipse(P.x + MOON_R * 0.3, P.y + MOON_R * 0.24, MOON_R * 0.95, MOON_R * 0.95, 40), C.lilac, 0.16);
+    p.wax([...offset(MOON, -6), offset(MOON, -6)[0]], mix(C.lilac, '#f3ecd6', 0.4), { w: 12, p: 0.4, hand: 0.2, alpha: 0.5 });
+    p.glaze(ellipse(P.x - MOON_R * 0.34, P.y - MOON_R * 0.36, MOON_R * 0.5, MOON_R * 0.4, 32), C.white, 0.22);
   });
 
   p.layer('rim');

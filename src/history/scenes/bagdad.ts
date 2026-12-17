@@ -26,7 +26,7 @@ const ARCH: Pt[] = archShape(P.x, FLOOR, ARCH_W, FLOOR - P.y + ARCH_W / 2, 'poin
 const SIDE: Array<{ x: number; shape: Pt[] }> = [-560, 560].map((x) => ({ x, shape: archShape(x, FLOOR, 250, 470, 'pointed') }));
 
 function nightView(p: Painter): void {
-  p.bands(rect(-820, -620, 1640, 700), [{ t: 0, color: C.midnight }, { t: 0.6, color: C.night }, { t: 1, color: C.indigo }], { w: 18, angle: 5, axis: 90 });
+  p.bands(rect(-820, -620, 1640, 700), [{ t: 0, color: C.midnight }, { t: 0.6, color: C.night }, { t: 1, color: C.indigo }], { w: 18, angle: 5, axis: 90, under: 0.85 });
   stars(p, { x0: -820, y0: -620, x1: 820, y1: -200 }, 60, 'bag-stars');
   disc(p, 440, -400, 50, C.butter, C.wheat, { craters: true });
   water(p, rect(-820, -120, 1640, 290), [{ t: 0, color: C.indigo }, { t: 1, color: C.night }], { region: { x0: -800, x1: 800, y0: -110, y1: 60 }, ripples: 30, glints: C.butter, seed: 'tigris' });
@@ -50,7 +50,7 @@ function nightView(p: Painter): void {
 
 /** A turned-wood lattice: beads on a grid with crossed spindles. */
 function mashrabiya(p: Painter, shape: Pt[], R: () => number): void {
-  p.bands(offset(shape, 8), [{ t: 0, color: C.night }, { t: 1, color: C.midnight }], { axis: 90, w: 14, angle: 20, p: 1 });
+  p.bands(offset(shape, 8), [{ t: 0, color: C.night }, { t: 1, color: C.midnight }], { axis: 90, w: 14, angle: 20, p: 1, under: 0.85 });
   p.clip(offset(shape, 8), () => {
     const step = 30;
     for (let y = P.y - 300; y < FLOOR + 20; y += step) {

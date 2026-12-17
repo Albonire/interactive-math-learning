@@ -322,8 +322,7 @@ function draw(p: Painter): void {
   p.glaze(rect(-820, fy, 1640, 40), C.night, 0.12);
   // the window's light lying across the tiles, with the shadow of its cross
   const patch: Pt[] = [[WX0 - 40, fy + 30], [WX1 - 60, fy + 30], [WX1 - 200, 640], [WX0 - 260, 640]];
-  p.glaze(patch, C.butter, 0.28);
-  p.glaze(patch, C.ivory, 0.18);
+  p.glaze(patch, C.butter, 0.26);
   const midT = (P.x + HALF + 10 - WX0) / (WX1 - WX0);
   p.glaze([[lerp(WX0 - 40, WX1 - 60, midT) - 8, fy + 30], [lerp(WX0 - 40, WX1 - 60, midT) + 8, fy + 30], [lerp(WX0 - 260, WX1 - 200, midT) + 14, 640], [lerp(WX0 - 260, WX1 - 200, midT) - 14, 640]], C.night, 0.14);
 

@@ -1,6 +1,6 @@
 /** Architecture and interiors: walls, floors, columns, arches, roofs, windows, furniture. */
 import { Pt, arc, ellipse, rect, rotate, smooth } from '../engine/geom';
-import { C, shade } from '../engine/palette';
+import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { clamp, lerp, rng } from '../engine/rng';
 import { castShadow } from './paint';
@@ -108,7 +108,7 @@ export function floor(
       }
     }
     // the floor goes dark where it meets the wall
-    p.glaze(rect(-820, y0, 1640, 22), C.night, 0.26);
+    p.glaze(rect(-820, y0, 1640, 22), mix(shade(color, -0.55), C.night, 0.25), 0.34);
     p.pen([[-820, y0 + 3], [820, y0 + 3]], { ink: shade(color, -0.5), w: 2.2, p: 0.6, dots: false });
     for (let i = -n; i <= n; i++) {
       const xb = vx + i * 140;
@@ -243,6 +243,26 @@ export function groundShadow(p: Painter, x: number, y: number, rx: number, ry: n
   const trail = rx * (1 + 0.35 * Math.abs(lean));
   const cx = x + lean * rx * 0.28;
   castShadow(p, cx, y + ry * 0.06, trail, ry * 0.92, { p: 0.34, angle: lean >= 0 ? 16 : -16 });
+}
+
+/**
+ * One member of a window or door frame, laid with the side of a crayon so its edges
+ * stay straight: a body, a shaded side away from the light, a lit side and two
+ * ink edges. Scribble fills leave ragged edges that read as fur on thin bars.
+ */
+export function frameBar(p: Painter, a: Pt, b: Pt, w: number, color: string): void {
+  const vert = Math.abs(b[0] - a[0]) < Math.abs(b[1] - a[1]);
+  const [lx, ly] = p.lightDir;
+  // the side facing away from the light sits in shade
+  const away = vert ? (lx <= 0 ? 1 : -1) : ly <= 0 ? 1 : -1;
+  const o: Pt = vert ? [away * w * 0.34, 0] : [0, away * w * 0.34];
+  p.wax([a, b], color, { w, p: 1.1, hand: 0.04 });
+  p.wax([[a[0] + o[0], a[1] + o[1]], [b[0] + o[0], b[1] + o[1]]], shade(color, -0.22), { w: w * 0.3, p: 0.8, hand: 0.04 });
+  p.wax([[a[0] - o[0], a[1] - o[1]], [b[0] - o[0], b[1] - o[1]]], mix(color, '#fff6e0', 0.45), { w: w * 0.18, p: 0.55, hand: 0.04 });
+  for (const sgn of [-1, 1]) {
+    const e: Pt = vert ? [sgn * w * 0.5, 0] : [0, sgn * w * 0.5];
+    p.pen([[a[0] + e[0], a[1] + e[1]], [b[0] + e[0], b[1] + e[1]]], { ink: shade(color, -0.55), w: 1.2, p: 0.7, dots: false, wobble: 0.3 });
+  }
 }
 
 /** Wood grain: long faint lines along a board, waving round the odd knot. */

@@ -1,7 +1,7 @@
 import { arc, ellipse, rect, spline, type Pt } from '../engine/geom';
 import type { Painter } from '../engine/painter';
 import { shade, mix } from '../engine/palette';
-import { lerp, rng, TAU } from '../engine/rng';
+import { rng, TAU } from '../engine/rng';
 import { birds, fern, flowers, glitter, grassTufts, reeds } from './nature';
 import { fairyLights, gear, ship } from './props';
 
@@ -444,8 +444,9 @@ function orrery(p: Painter, x: number, y: number, r: number) {
 function sunlight(p: Painter, x: number, y: number, width: number, slant: number) {
   const random = rng('sunlight', x);
   p.layer('sunlight', { rho: 1.05, exit: [0.12, 0.5], anim: { pivot: [x, y], pulse: [8, 0.3, 0.68] } });
-  // broad shafts laid with the side of a pale crayon, soft along their length,
-  // rather than hard lines that read as scratches across whatever they cross
+  // broad shafts glazed thinly in a warm pale colour. Wax laid over the room here
+  // reads as a chalky white smear on whatever the light crosses (the stroke painter
+  // has no additive light), so the shafts stay a tint and the dust carries the sparkle.
   for (let i = 0; i < 6; i++) {
     const a = x + (i / 6 + random() * 0.1) * width;
     const b = a + slant;
@@ -457,17 +458,8 @@ function sunlight(p: Painter, x: number, y: number, width: number, slant: number
         [b + wTop * 2.2, y + 560],
         [b, y + 560],
       ],
-      cream,
-      0.12
-    );
-    p.wax(
-      [
-        [a + wTop * 0.5, y],
-        [lerp(a + wTop * 0.5, b + wTop * 1.1, 0.5), y + 280],
-        [b + wTop * 1.1, y + 520],
-      ],
-      '#fff1cc',
-      { w: wTop * 0.9, p: 0.24, alpha: 0.2, hand: 0.1 }
+      i % 2 ? cream : '#ffe9b0',
+      0.11
     );
   }
   const motes = Array.from({ length: 38 }, () => [random(), random(), random() * 6]);
@@ -604,7 +596,8 @@ export function workshop(
         }
       }
       for (const x of [-582, -390]) p.dot(x, 7, 6, ink);
-      sunlight(p, 296, -28, 297, -427);
+      // no shafts here: the study lays its window light on the floor itself,
+      // where it does not smear across the desk in front of it
       break;
     }
     case 'noether': {

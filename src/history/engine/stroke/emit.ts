@@ -890,6 +890,46 @@ export class StrokePainter implements Painter {
     const p = o.p ?? 0.88;
     const vary = o.vary ?? 0.05;
 
+    // An asked-for under-colour: smooth rows laid first, so that the pits the paper's
+    // tooth leaves in the wax show the colour beneath rather than bare paper. On a
+    // night sky bare paper reads as falling snow; on a pale one a little of it may
+    // still sparkle, so the under-coat is thinner the lighter the colour.
+    if (o.under !== undefined && o.under >= 0.5) {
+      const RU = rng('bands-under', this.salt, o.seed ?? '');
+      const uStep = step * 1.7;
+      const uW = Math.max(effW * 1.25, uStep * 1.5);
+      const uLen = Math.max(o.len ?? 0, 420);
+      for (let v = b.y0 + uStep * 0.3; v < b.y1 + uStep * 0.5; v += uStep) {
+        for (const [u0, u1] of spans(rotPoly, Math.min(v, b.y1 - 0.5))) {
+          if (u1 - u0 < 1) continue;
+          const a0 = u0 - uW * 0.2;
+          const c0 = u1 + uW * 0.2;
+          const n = Math.max(1, Math.round((c0 - a0) / uLen));
+          for (let k = 0; k < n; k++) {
+            const da = lerp(a0, c0, k / n) - (k > 0 ? uW * 0.4 : 0);
+            const dc = lerp(a0, c0, (k + 1) / n);
+            const midW = toWorld((da + dc) * 0.5, v);
+            const gt = (midW[0] * gax + midW[1] * gay - gproj.t0) / Math.max(1e-6, gproj.t1 - gproj.t0);
+            const col = pickStop(stops, gt + (RU() - 0.5) * 0.03, RU);
+            const [r, g, bl] = hexToRgb(col);
+            const dark = 1 - (0.299 * r + 0.587 * g + 0.114 * bl) / 255;
+            const style: StrokeStyle = {
+              tool: TOOL.GEL,
+              rgba: this.color(col, clamp(o.under, 0, 1) * lerp(0.5, 1, clamp(dark * 1.3, 0, 1))),
+              press: pByte(0.9),
+              seed: RU() * 1000,
+              boil: bByte(0.4),
+              body: uByte(0.6),
+            };
+            const seg = [toWorld(da, v), toWorld((da + dc) * 0.5, v + (RU() - 0.5) * uStep * 0.3), toWorld(dc, v)];
+            const traced = traceHand(seg, { w: uW, hand: 0.3, seed: this.salt + v + da + 0.5, eps: 2.5 }).pts;
+            if (!clip) this.emitRibbon(traced, uW, style, mark, true, true);
+            else for (const run of clipLine(traced, clip)) this.emitRibbon(run.pts, uW, style, mark, run.capA, run.capB);
+          }
+        }
+      }
+    }
+
     // rows are laid in strokes of varied length that overlap where they meet, so
     // a sky or a wall reads as many passes of a crayon, not as ruled stripes
     const len = o.len ?? 0;

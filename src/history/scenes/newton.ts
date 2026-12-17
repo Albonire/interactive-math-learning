@@ -6,7 +6,7 @@ import { liveFlame } from '../kit/paint';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { lerp, rng } from '../engine/rng';
-import { archShape, curtain, floor, shelf, table } from '../kit/build';
+import { archShape, curtain, floor, frameBar, shelf, table } from '../kit/build';
 import { cloud, grassTufts, land, sky, tree } from '../kit/nature';
 import { cat } from '../kit/people';
 import { book, candle, candleHalo, prism } from '../kit/props';
@@ -49,13 +49,25 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- the room at Woolsthorpe
   p.layer('main');
   const wallColor = C.wheat;
-  for (const piece of [rect(-820, -820, 1640, SIDE.y0 + 820), rect(-820, SIDE.y1, 1640, 180 - SIDE.y1), rect(-820, SIDE.y0, SIDE.x0 + 820, SIDE.y1 - SIDE.y0), rect(SIDE.x1, SIDE.y0, 820 - SIDE.x1, SIDE.y1 - SIDE.y0)]) {
-    p.fill(piece, wallColor, { w: 22, angle: 80, p: 0.95, len: 260 });
+  // lime plaster: an even coat (the pieces lap into the window so no ragged edge shows the
+  // orchard through the wall), then the soft unevenness of an old wall rather than seams
+  const lap = 6;
+  for (const piece of [rect(-820, -820, 1640, SIDE.y0 + 820 + lap), rect(-820, SIDE.y1 - lap, 1640, 180 - SIDE.y1 + lap), rect(-820, SIDE.y0, SIDE.x0 + 820 + lap, SIDE.y1 - SIDE.y0), rect(SIDE.x1 - lap, SIDE.y0, 820 - SIDE.x1 + lap, SIDE.y1 - SIDE.y0)]) {
+    p.fill(piece, wallColor, { w: 18, angle: 82, p: 0.92, len: 220, under: 0.7, lit: 0 });
   }
-  for (let x = -820; x < 820; x += 160) {
-    if (x > SIDE.x0 - 4 && x < SIDE.x1 + 4) continue;
-    p.pen([[x, -820], [x, 180]], { ink: 'sepia', w: 1.6, p: 0.35, dots: false });
+  const plaster = rng(ID, 'plaster');
+  for (let k = 0; k < 9; k++) {
+    const x = -800 + plaster() * 1600;
+    const y = -620 + plaster() * 640;
+    if (x > SIDE.x0 - 60 && x < SIDE.x1 + 60 && y > SIDE.y0 - 60 && y < SIDE.y1 + 60) continue;
+    p.glaze(ellipse(x, y, 110 + plaster() * 140, 60 + plaster() * 80, 18, plaster() * 3), shade(wallColor, plaster() < 0.5 ? -0.07 : 0.06), 0.3);
   }
+  for (const [x, y, l, a] of [[-300, -560, 56, 1.3], [80, -620, 40, 2.0], [360, -20, 48, 1.7], [-120, 10, 36, 1.1]] as const) {
+    p.pen([[x, y], [x + Math.cos(a) * l * 0.5 + 5, y + Math.sin(a) * l * 0.5], [x + Math.cos(a) * l, y + Math.sin(a) * l]], { ink: shade(wallColor, -0.42), w: 1.1, p: 0.5, dots: false });
+  }
+  for (const [x, y] of [[-640, -300], [-240, -470], [330, -560]] as const) p.spot(x, y, 2.2, shade(wallColor, -0.5), 0.7);
+  p.glaze(rect(-820, -640, 1640, 34), C.umber, 0.22);
+  p.glaze(rect(-820, 30, 1640, 30), C.umber, 0.14);
   const beam = rect(-820, -700, 1640, 60);
   p.fill(beam, C.umber, { w: 10, p: 1, passes: 1 });
   p.outline(beam, { w: 2, p: 0.8 });
@@ -66,13 +78,18 @@ function draw(p: Painter): void {
   });
   floor(p, 180, 820, C.umber, { kind: 'planks', vx: 100 });
   // the open side window
-  const sideFrame = rect(SIDE.x0 - 24, SIDE.y0 - 24, SIDE.x1 - SIDE.x0 + 48, 24);
-  for (const fr of [sideFrame, rect(SIDE.x0 - 24, SIDE.y0, 24, SIDE.y1 - SIDE.y0), rect(SIDE.x1, SIDE.y0, 24, SIDE.y1 - SIDE.y0), rect(SIDE.x0 - 40, SIDE.y1, SIDE.x1 - SIDE.x0 + 80, 28)]) {
-    p.fill(fr, C.umber, { w: 6, p: 1, passes: 1 });
-    p.outline(fr, { w: 1.8, p: 0.8 });
+  {
+    const SF = shade(C.umber, 0.1);
+    const mx = (SIDE.x0 + SIDE.x1) / 2;
+    const my = (SIDE.y0 + SIDE.y1) / 2;
+    frameBar(p, [mx, SIDE.y0], [mx, SIDE.y1], 12, SF);
+    frameBar(p, [SIDE.x0, my], [SIDE.x1, my], 12, SF);
+    frameBar(p, [SIDE.x0 - 8, SIDE.y0 - 22], [SIDE.x0 - 8, SIDE.y1], 28, SF);
+    frameBar(p, [SIDE.x1 + 8, SIDE.y0 - 22], [SIDE.x1 + 8, SIDE.y1], 28, SF);
+    frameBar(p, [SIDE.x0 - 22, SIDE.y0 - 8], [SIDE.x1 + 22, SIDE.y0 - 8], 28, SF);
+    frameBar(p, [SIDE.x0 - 40, SIDE.y1 + 12], [SIDE.x1 + 40, SIDE.y1 + 12], 26, shade(SF, 0.08));
+    p.glaze(rect(SIDE.x0 - 36, SIDE.y1 + 25, SIDE.x1 - SIDE.x0 + 72, 18), C.cocoa, 0.26);
   }
-  p.wax([[(SIDE.x0 + SIDE.x1) / 2, SIDE.y0], [(SIDE.x0 + SIDE.x1) / 2, SIDE.y1]], C.umber, { w: 10, p: 1, hand: 0 });
-  p.wax([[SIDE.x0, (SIDE.y0 + SIDE.y1) / 2], [SIDE.x1, (SIDE.y0 + SIDE.y1) / 2]], C.umber, { w: 10, p: 1, hand: 0 });
   // the sunbeam crossing the room to the prism, and the spectrum on the far wall
   const prismAt: Pt = [200, 170];
   const dx = prismAt[0] - PIN[0];
@@ -179,10 +196,11 @@ function draw(p: Painter): void {
 
   // the window frame, and curtains pulled aside
   p.layer('rim');
-  for (const fr of [rect(WIN.x0 - 30, WIN.y0 - 30, WIN.x1 - WIN.x0 + 60, 30), rect(WIN.x0 - 30, WIN.y0, 30, WIN.y1 - WIN.y0), rect(WIN.x1, WIN.y0, 30, WIN.y1 - WIN.y0), rect(WIN.x0 - 50, WIN.y1, WIN.x1 - WIN.x0 + 100, 32)]) {
-    p.fill(fr, C.umber, { w: 6, p: 1, passes: 1, angle: 10 });
-    p.outline(fr, { w: 1.8, p: 0.8 });
-  }
+  frameBar(p, [WIN.x0 - 15, WIN.y0 - 30], [WIN.x0 - 15, WIN.y1], 30, C.umber);
+  frameBar(p, [WIN.x1 + 15, WIN.y0 - 30], [WIN.x1 + 15, WIN.y1], 30, C.umber);
+  frameBar(p, [WIN.x0 - 30, WIN.y0 - 15], [WIN.x1 + 30, WIN.y0 - 15], 30, C.umber);
+  frameBar(p, [WIN.x0 - 50, WIN.y1 + 16], [WIN.x1 + 50, WIN.y1 + 16], 32, shade(C.umber, 0.08));
+  p.glaze(rect(WIN.x0 - 46, WIN.y1 + 32, WIN.x1 - WIN.x0 + 92, 20), C.cocoa, 0.26);
   p.with({ wind: 0.5 }, () => {
     curtain(p, WIN.x0 - 110, WIN.x0 + 10, WIN.y0 - 40, WIN.y1 + 60, C.brick);
     curtain(p, WIN.x1 - 10, WIN.x1 + 110, WIN.y0 - 40, WIN.y1 + 60, C.brick);
