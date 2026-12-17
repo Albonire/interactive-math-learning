@@ -45,7 +45,7 @@ function read_options(era: number) {
     freeze: on('freeze') ? { z: num('z', era), t: num('t', 0) } : null,
     stats: on('stats'),
     engine: query.get('engine') === 'raster' ? ('raster' as const) : ('stroke' as const),
-    film: on('film'),
+    film: query.get('film') === '0' ? false : on('film') ? true : undefined,
   };
 }
 

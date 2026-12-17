@@ -18,8 +18,17 @@ export interface SceneDef {
 /** A drawing's paper and atmosphere, with the defaults filled in. */
 export function sceneAtmos(s: SceneDef): { paper: string; atmos: Atmos } {
   const paper = s.paper ?? '#f5f0e3';
-  return { paper, atmos: atmosFor(paper, s.atmos) };
+  const atmos = atmosFor(paper, s.atmos);
+  // the box of crayons is the same in every era; what keeps a drawing in its own
+  // key is how firmly it is graded, so every drawing leans well into its tint
+  if (atmos.grade) atmos.grade = { tint: atmos.grade.tint, amount: Math.min(0.24, atmos.grade.amount * GRADE_GAIN), sat: atmos.grade.sat * GRADE_SAT };
+  return { paper, atmos };
 }
+
+/** How much more firmly than written each drawing's grade is applied. */
+const GRADE_GAIN = 1.8;
+/** The share of saturation the grade keeps, over what each drawing asks for. */
+const GRADE_SAT = 0.92;
 
 /** Portal centre and zoom ratio of a drawing. */
 export function portalOf(id: string): { x: number; y: number; k: number } {

@@ -735,16 +735,37 @@ export function draw_actor(
           4
         );
       } else {
-        for (const k of [-1, 1])
-          line(
-            [
-              [k * 28, 54],
-              [k * 20, 84],
-              [-k * 35, 135],
-            ],
-            trim,
-            11
-          );
+        // a wrap collar: the under panel tucks in at the chest, the outer one
+        // crosses over it to the hip, edged with a fine line of the lining
+        line(
+          [
+            [28, 54],
+            [19, 78],
+            [4, 98],
+          ],
+          shade(trim, -0.18),
+          10
+        );
+        line(
+          [
+            [-28, 54],
+            [-17, 86],
+            [12, 116],
+            [35, 135],
+          ],
+          trim,
+          12
+        );
+        line(
+          [
+            [-22, 56],
+            [-11, 86],
+            [16, 114],
+            [38, 131],
+          ],
+          highlight,
+          2.4
+        );
       }
       line(
         [
@@ -801,7 +822,10 @@ export function draw_actor(
           [-58, -60],
           [49, -62],
           [61, 52],
-          [3, 65],
+          // tucked up behind the chin, so a bob never reads as a beard
+          [38, 40],
+          [3, 24],
+          [-40, 42],
         ],
         hair
       );

@@ -351,10 +351,24 @@ export function laptop(p: Painter, x: number, y: number, w: number, lines: strin
   p.light(x, y - h / 2, w * 0.7, C.sky, 0.18);
   const longest = Math.max(...lines.map((l) => l.length));
   const size = Math.min((h * 0.8) / (lines.length + 1), (w * 0.8) / (longest * 0.56));
-  p.clip(glass, () => lines.forEach((ln, i) => {
-    const color = ln.startsWith('--') ? C.olive : ln.startsWith('theorem') || ln.startsWith('lemma') ? C.lilac : i === lines.length - 1 ? C.lime : '#e8f0ff';
-    p.text(ln, glass[0][0] + 14, y - h + size * (i + 1.2), { size, ink: color, align: 'left', font: "'Patrick Hand', monospace", weight: 400 });
-  }));
+  // the lines spread down the screen as an editor shows them, each with its number in the gutter
+  const gap = Math.min(size * 2.1, (h * 0.74) / Math.max(1, lines.length));
+  const gx = glass[0][0];
+  p.clip(glass, () => {
+    p.glaze([[gx, y - h], [gx + size * 1.6, y - h], [gx + size * 1.6, y], [gx, y]], C.night, 0.4);
+    lines.forEach((ln, i) => {
+      const ly = y - h + h * 0.16 + gap * (i + 0.6);
+      const color = ln.startsWith('--') ? C.olive : ln.startsWith('theorem') || ln.startsWith('lemma') ? C.lilac : i === lines.length - 1 ? C.lime : '#e8f0ff';
+      p.text(String(i + 1), gx + size * 0.8, ly, { size: size * 0.8, ink: C.slate, align: 'center', font: "'Patrick Hand', monospace", weight: 400 });
+      p.text(ln, gx + size * 2, ly, { size, ink: color, align: 'left', font: "'Patrick Hand', monospace", weight: 400 });
+    });
+    // the cursor, at the end of the last line
+    const cy = y - h + h * 0.16 + gap * (lines.length + 0.6);
+    p.wax([[gx + size * 2.2, cy - size * 0.55], [gx + size * 2.2, cy + size * 0.35]], C.lime, { w: size * 0.55, p: 1, hand: 0 });
+    // and a status bar along the foot of the window
+    p.wax([[gx + 4, y - h * 0.1], [screen[1][0] - w * 0.1, y - h * 0.1]], shade('#1d2a44', 0.22), { w: size * 1.1, p: 1, hand: 0 });
+    p.spot(gx + size * 1.2, y - h * 0.1, size * 0.28, C.lime, 1);
+  });
   p.outline(screen, { w: 2, p: 0.85 });
   const kb: Pt[] = [[x - w / 2 + 6, y], [x + w / 2 - 6, y], [x + w / 2 + w * 0.1, y + w * 0.22], [x - w / 2 - w * 0.1, y + w * 0.22]];
   p.glaze(ellipse(x, y + w * 0.23, w * 0.6, w * 0.06, 18), C.indigo, 0.18);

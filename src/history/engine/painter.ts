@@ -93,6 +93,8 @@ export interface ScribbleOpts {
   hand?: number;
   boil?: number;
   alpha?: number;
+  /** Width of the patches a wide shape is laid in, in scene units (default about 15 stroke widths). */
+  patch?: number;
   seed?: string | number;
 }
 
@@ -105,6 +107,7 @@ export interface LayOpts {
   register?: number;
   maxRows?: number;
   tool?: 'wax' | 'pencil';
+  patch?: number;
   seed?: string | number;
 }
 

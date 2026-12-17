@@ -3,11 +3,11 @@ import { draw_actor } from '../kit/actors';
 import { Pt, circle, ellipse, rect, spline } from '../engine/geom';
 import { birdRig } from '../kit/life';
 import { liveFlame, liveWaterRipples } from '../kit/paint';
-import { C, shade } from '../engine/palette';
+import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
-import { rng } from '../engine/rng';
+import { lerp, rng } from '../engine/rng';
 import { birds, cloud, sky, water } from '../kit/nature';
-import { column, floor, shelf } from '../kit/build';
+import { column, shelf } from '../kit/build';
 import { potPlant, ship } from '../kit/props';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
@@ -117,6 +117,69 @@ function windmill(p: Painter, x: number, y: number, s: number): void {
   p.pen(sq(A0, B0), ink);
 }
 
+/**
+ * The portico's pavement: slabs of cream and rose marble laid chequerwise, running
+ * back to a border of little squares along the wall, as in the Hellenistic houses
+ * of Alexandria and Delos.
+ */
+function pavement(p: Painter): void {
+  const y0 = 110;
+  const yh = -150;
+  const MARBLE = mix(C.cream, C.sand, 0.35);
+  const ROSE = mix(C.terracotta, C.sand, 0.42);
+  const BLUE = mix(C.slate, C.cream, 0.4);
+  const R = rng(ID, 'pavement');
+  const area = rect(-820, y0, 1640, 710);
+  p.fill(area, MARBLE, { w: 16, angle: 4, p: 0.95, len: 160, under: 0.8, lit: 0 });
+  p.clip(area, () => {
+    // the border: two fillets with a row of rose and blue squares between them
+    const b0 = y0 + 8;
+    const b1 = y0 + 34;
+    p.wax([[-830, b0], [830, b0]], shade(MARBLE, -0.4), { w: 2.4, p: 0.8, hand: 0.05 });
+    p.wax([[-830, b1], [830, b1]], shade(MARBLE, -0.4), { w: 2.4, p: 0.8, hand: 0.05 });
+    for (let x = -820, k = 0; x < 820; x += 30, k++) {
+      const sq = rect(x + 6, b0 + 6, 16, b1 - b0 - 12);
+      p.fill(sq, k % 2 ? ROSE : BLUE, { w: 4, p: 1, passes: 1, lit: 0 });
+    }
+    // the slabs, in perspective toward the sea
+    const top = b1 + 4;
+    const colX = (i: number, y: number) => (i * 120 + 60) * ((y - yh) / (top - yh));
+    const rows: number[] = [top];
+    while (rows[rows.length - 1] < 830) rows.push(yh + (rows[rows.length - 1] - yh) * 1.24);
+    const joint = shade(MARBLE, -0.38);
+    for (let r = 0; r < rows.length - 1; r++) {
+      const ya = rows[r];
+      const yb = rows[r + 1];
+      for (let i = -12; i < 12; i++) {
+        const cell: Pt[] = [[colX(i, ya), ya], [colX(i + 1, ya), ya], [colX(i + 1, yb), yb], [colX(i, yb), yb]];
+        if (cell[1][0] < -860 || cell[0][0] > 860) continue;
+        if ((i + r) % 2 === 0) {
+          p.fill(cell, shade(ROSE, (R() - 0.5) * 0.08), { w: 8 + r * 2, p: 1, passes: 1, angle: 6, lit: 0 });
+        } else if (R() < 0.35) {
+          p.glaze(cell, shade(MARBLE, R() < 0.5 ? -0.06 : 0.06), 0.4);
+        }
+        // a vein or two wandering across the stone
+        if (R() < 0.4) {
+          const u = R();
+          const a = cell[0];
+          const c = cell[2];
+          const vein: Pt[] = [];
+          for (let k = 0; k <= 5; k++) {
+            const t = k / 5;
+            vein.push([lerp(lerp(a[0], cell[1][0], u), lerp(cell[3][0], c[0], 1 - u), t) + Math.sin(k * 2.1 + u * 9) * (4 + r * 2), lerp(ya, yb, t)]);
+          }
+          p.pen(vein, { ink: (i + r) % 2 === 0 ? shade(ROSE, -0.3) : mix(C.stone, MARBLE, 0.4), w: 0.9 + r * 0.15, p: 0.45, dots: false, smooth: 1 });
+        }
+      }
+      p.wax([[-860, ya], [860, ya]], joint, { w: 1.4 + r * 0.4, p: 0.75, hand: 0.05 });
+    }
+    for (let i = -12; i <= 12; i++) p.wax([[colX(i, top), top], [colX(i, 830), 830]], joint, { w: 2, p: 0.75, hand: 0.05 });
+    // the shade of the colonnade at the back, the sun's warmth lying across the near slabs
+    p.glaze(rect(-820, y0, 1640, 40), C.stone, 0.3);
+    p.glaze(rect(-820, 420, 1640, 400), C.marigold, 0.08);
+  });
+}
+
 function draw(p: Painter): void {
   const R = rng(ID);
 
@@ -147,8 +210,7 @@ function draw(p: Painter): void {
 
   // ---------------------------------------------------------------- portico of the Mouseion
   p.layer('main');
-  floor(p, 110, 820, C.cream, { kind: 'tiles', second: C.sand, vx: 0 });
-  p.glaze(rect(-820, 110, 1640, 30), C.stone, 0.25);
+  pavement(p);
   const roof: Pt[] = rect(-820, -620, 1640, 90);
   p.fill(roof, C.ivory, { w: 14, angle: 2, p: 1 });
   const frieze = rect(-820, -560, 1640, 40);

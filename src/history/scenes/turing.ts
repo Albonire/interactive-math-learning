@@ -1,7 +1,7 @@
 import { workshop } from '../kit/scenery';
 import { draw_actor } from '../kit/actors';
-import { Pt, circle, ellipse, rect, smooth } from '../engine/geom';
-import { C, shade } from '../engine/palette';
+import { Pt, arc, circle, ellipse, rect, smooth } from '../engine/geom';
+import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
 import { floor, house, mug, padlock, radiator } from '../kit/build';
@@ -82,6 +82,38 @@ function enigma(p: Painter, x: number, y: number, w: number): void {
   p.glow(0);
 }
 
+/**
+ * A reel of punched teleprinter tape lying on the boards, its tape run out along the
+ * floor under the little machine that steps across it, then curling loose toward us.
+ */
+function tapeReel(p: Painter, cy: number, floorColor: string): void {
+  const R = rng(ID, 'reel');
+  const rx = -200;
+  const TW = 40;
+  p.glaze(ellipse(rx + 8, cy + 18, 76, 18, 20), shade(floorColor, -0.55), 0.36);
+  const path: Pt[] = smooth([[rx + 40, cy], [-120, cy], [150, cy], [200, cy + 8], [236, cy + 36], [214, cy + 66], [150, cy + 74], [100, cy + 92], [150, cy + 122], [300, cy + 128], [420, cy + 120]], false, 3);
+  p.wax(path.map(([x, y]) => [x + 5, y + 8] as Pt), shade(floorColor, -0.5), { w: TW - 4, p: 0.6, hand: 0.1, alpha: 0.5 });
+  p.wax(path, PAPER, { w: TW, p: 1.1, hand: 0.06 });
+  for (const sgn of [-1, 1]) p.pen(path.map(([x, y]) => [x, y + sgn * (TW / 2 - 1)] as Pt), { ink: shade(PAPER, -0.45), w: 1, p: 0.6, dots: false });
+  // feed holes down the middle and the code punched beside them, where the machine is not
+  for (let i = 1; i < path.length - 1; i += 2) {
+    const [x, y] = path[i];
+    if (x > -150 && x < 150 && Math.abs(y - cy) < 2) continue;
+    p.spot(x, y, 1.6, shade(PAPER, -0.5), 0.8);
+    const code = 1 + Math.floor(R() * 31);
+    for (let b = 0; b < 5; b++) if (code & (1 << b)) p.spot(x + 5, y - 14 + b * 6 + (b > 2 ? 4 : 0), 1.8, C.charcoal, 0.85);
+  }
+  // the reel: a fat roll of tape, its face wound round and round
+  const side = ellipse(rx, cy + 8, 60, 22, 30);
+  p.fill(side, shade(PAPER, -0.12), { w: 4, p: 1, passes: 1, under: 0.9, lit: 0 });
+  p.outline(side, { w: 1.4, p: 0.8 });
+  const face = ellipse(rx, cy - 8, 60, 22, 30);
+  p.fill(face, PAPER, { w: 4, p: 1, passes: 1, under: 0.9, lit: 0 });
+  for (let k = 1; k < 8; k++) p.pen(ellipse(rx, cy - 8, 60 - k * 6, 22 - k * 2.2, 24), { ink: shade(PAPER, -0.28), w: 0.8, p: 0.45, dots: false, closed: true });
+  p.fill(ellipse(rx, cy - 8, 11, 4.5, 12), C.charcoal, { w: 2, p: 1, passes: 1 });
+  p.outline(face, { w: 1.4, p: 0.85 });
+}
+
 function draw(p: Painter): void {
   const R = rng(ID);
 
@@ -111,7 +143,10 @@ function draw(p: Painter): void {
   const dado = rect(-820, 60, 1640, 120);
   p.fill(dado, C.forest, { w: 12, angle: 88, p: 1 });
   p.outline(dado, { w: 2, p: 0.8 });
-  floor(p, 180, 820, C.cocoa, { kind: 'planks', vx: 0 });
+  // scrubbed deal boards, lighter than the walls' green, so the hut has a floor to stand on
+  const BOARDS = mix(C.umber, C.sand, 0.3);
+  floor(p, 180, 820, BOARDS, { kind: 'planks', vx: 0, ink: shade(BOARDS, -0.5) });
+  tapeReel(p, 345, BOARDS);
   // the high windows, criss-crossed with anti-blast tape, blackout curtains pulled back
   for (const h of HIGH) {
     const fr = [rect(h.x0 - 20, HY.y0 - 20, h.x1 - h.x0 + 40, 20), rect(h.x0 - 20, HY.y0, 20, HY.y1 - HY.y0), rect(h.x1, HY.y0, 20, HY.y1 - HY.y0), rect(h.x0 - 34, HY.y1, h.x1 - h.x0 + 68, 22)];
@@ -139,7 +174,35 @@ function draw(p: Painter): void {
   p.outline(poster, { w: 1.8, p: 0.8 });
   // the endless tape, pinned across the hut from wall to wall
   const tape: Pt[] = [[-830, TAPE.y1], [-830, TAPE.y0], [830, TAPE.y0], [830, TAPE.y1]];
+  // its shadow on the boards, a little lower where the light comes from above
+  p.glaze(rect(-830, TAPE.y1 - 6, 1660, 34), C.umber, 0.26);
+  p.glaze(rect(-830, TAPE.y1 + 4, 1660, 14), C.night, 0.14);
   p.fill(tape, PAPER, { w: 18, angle: 4, p: 1, under: 0.95 });
+  p.clip(tape, () => {
+    // the paper curls a little: lit along the top, rounding into shade at the foot
+    p.glaze(rect(-830, TAPE.y0, 1660, 40), C.ivory, 0.5);
+    p.glaze(rect(-830, TAPE.y1 - 52, 1660, 52), shade(PAPER, -0.22), 0.4);
+    p.glaze(rect(-830, TAPE.y1 - 18, 1660, 18), C.umber, 0.16);
+  });
+  // a row of sprocket holes punched along each edge, as on teleprinter tape
+  for (let x = -810; x < 830; x += 36) {
+    if (Math.abs(x - P.x) < CW + 10) continue;
+    for (const yy of [TAPE.y0 + 26, TAPE.y1 - 26]) {
+      p.fill(circle(x, yy, 6, 10), shade(C.cream, -0.5), { w: 2, p: 1, passes: 1 });
+      p.pen(arc(x, yy, 6, 6, Math.PI * 0.1, Math.PI * 0.9, 6), { ink: C.ivory, w: 1.2, p: 0.6, dots: false });
+    }
+  }
+  // the work done in each cell: an old symbol rubbed out under the new one, the
+  // state the machine was in when it passed, a cell number in the corner
+  const notes: Array<[number, string, string, string]> = [[-632, '0', 'q₁', '−2'], [-316, '1', 'q₂', '−1'], [316, '0', 'q₄', '+1'], [632, '1', 'q₃', '+2']];
+  for (const [x, old, q, n] of notes) {
+    p.text(old, x + 46, P.y - 6, { size: 170, ink: shade(PAPER, -0.12), rot: 0.06 });
+    p.glaze(ellipse(x + 46, P.y - 10, 70, 90, 20, 0.3), PAPER, 0.55);
+    p.text(q, x + 110, TAPE.y1 - 64, { size: 30, ink: 'blue', rot: -0.05 });
+    p.text(n, x - 126, TAPE.y0 + 58, { size: 22, ink: 'sepia' });
+    p.pen([[x - 120, TAPE.y1 - 58], [x - 72, TAPE.y1 - 62]], { ink: 'blue', w: 1.6, p: 0.7, dots: false });
+    p.pen([[x - 84, TAPE.y1 - 70], [x - 70, TAPE.y1 - 62], [x - 86, TAPE.y1 - 54]], { ink: 'blue', w: 1.6, p: 0.7, dots: false });
+  }
   for (const yy of [TAPE.y0 + 4, TAPE.y1 - 4]) p.pen([[-830, yy], [830, yy]], { ink: 'sepia', w: 2.2, p: 0.8, dots: false });
   for (const x of [-790, -474, 474, 790]) p.pen([[x, TAPE.y0], [x, TAPE.y1]], { ink: 'sepia', w: 2.4, p: 0.8, dots: false });
   const symbols: Array<[number, string]> = [[-632, '1'], [-316, '0'], [316, '1'], [632, '0']];

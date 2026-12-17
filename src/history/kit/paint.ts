@@ -94,9 +94,26 @@ export function halo(
   r0: number,
   r1: number,
   colors: string[],
-  o: { rays?: number; sparks?: number; w?: number; p?: number; seed?: string } = {}
+  o: { rays?: number; sparks?: number; w?: number; p?: number; seed?: string; soft?: boolean } = {}
 ): void {
   const R = rng('halo', cx, cy, o.seed ?? '');
+  if (o.soft !== false) {
+    // a lamp's or a candle's light: soft burnished coats, warmest and densest at the
+    // flame, the outer colour spread thin, and a spark or two caught in it
+    const pr = o.p ?? 0.7;
+    const n = colors.length;
+    for (let i = n - 1; i >= 0; i--) {
+      const t = n > 1 ? i / (n - 1) : 0;
+      p.light(cx, cy, lerp(r0 * 1.3, r1, t), colors[i], pr * lerp(0.62, 0.22, t));
+    }
+    const sparks = Math.min(2, o.sparks ?? 2);
+    for (let i = 0; i < sparks; i++) {
+      const a = R() * TAU;
+      const r = lerp(r0, r1 * 0.6, R());
+      p.dot(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 1.2 + R() * 1.2, 'white', 0.8);
+    }
+    return;
+  }
   const w = o.w ?? clamp((r1 - r0) * 0.24, 3.5, 16);
   const rings = Math.max(2, Math.min(6, Math.round((r1 - r0) / Math.max(8, w * 0.85))));
   for (let i = 0; i < rings; i++) {
@@ -149,7 +166,7 @@ export function spiralOrb(
   o: { haloR?: number; rays?: number; seed?: string } = {}
 ): void {
   if (haloColors.length) {
-    halo(p, cx, cy, r * 0.9, o.haloR ?? r * 2.1, haloColors, { rays: o.rays ?? 10, seed: o.seed });
+    halo(p, cx, cy, r * 0.9, o.haloR ?? r * 2.1, haloColors, { rays: o.rays ?? 10, seed: o.seed, soft: false });
   }
   const sp = spiral(cx, cy, r * 0.08, r * 0.96, 3.5, { n: 48 });
   p.wax(sp, coreColor, { w: clamp(r * 0.34, 4, 22), p: 0.96, hand: 0.5 });

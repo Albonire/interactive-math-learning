@@ -1,6 +1,6 @@
 /** Architecture and interiors: walls, floors, columns, arches, roofs, windows, furniture. */
 import { Pt, arc, ellipse, rect, rotate, smooth } from '../engine/geom';
-import { C, shade } from '../engine/palette';
+import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { clamp, lerp, rng } from '../engine/rng';
 import { castShadow } from './paint';
@@ -57,7 +57,59 @@ export function floor(
   p.fill(shape, color, { w: 18, angle: 4, p: 0.95, len: 160 });
   const vx = o.vx ?? 0;
   const n = o.lines ?? 18;
+  const R = rng('floor', `${y0}:${color}:${vx}`);
+  const H = y1 + 40 - y0;
+  /** Where the i-th line meets depth t (0 at the wall, 1 at the viewer). */
+  const lineAt = (i: number, t: number): Pt => {
+    const xb = vx + i * 140;
+    return [lerp(lerp(vx, xb, 0.12), xb * 1.6 - vx * 0.6, t), y0 + H * t];
+  };
   p.clip(shape, () => {
+    // far boards catch the light from the room, near ones sink into shade
+    p.glaze(rect(-820, y0, 1640, (y1 - y0) * 0.34), shade(color, 0.22), 0.34);
+    p.glaze(rect(-820, y1 - (y1 - y0) * 0.3, 1640, (y1 - y0) * 0.3), shade(color, -0.2), 0.3);
+    if (o.kind !== 'tiles') {
+      // each board its own tone, butt joints staggered from board to board, and grain
+      for (let i = -Math.min(n, 9); i < Math.min(n, 9); i++) {
+        const [ax0] = lineAt(i, 1);
+        const [bx0] = lineAt(i + 1, 1);
+        if (bx0 < -900 && ax0 < -900) continue;
+        if (ax0 > 900 && bx0 > 900) continue;
+        const tone = R();
+        if (tone < 0.32 || tone > 0.7) {
+          const board: Pt[] = [lineAt(i, 0), lineAt(i + 1, 0), lineAt(i + 1, 1), lineAt(i, 1)];
+          p.glaze(board, shade(color, tone < 0.32 ? -0.14 : 0.12), 0.28);
+        }
+        let t = 0.06 + R() * 0.2;
+        while (t < 1) {
+          const a = lineAt(i, t);
+          const b = lineAt(i + 1, t);
+          p.pen([a, b], { ink: o.ink ?? 'sepia', w: 1.3, p: 0.42, dots: false });
+          if (t > 0.3) {
+            p.spot(lerp(a[0], b[0], 0.2), a[1] + 4 * t, 1.4 + t, shade(color, -0.45), 0.7);
+            p.spot(lerp(a[0], b[0], 0.8), a[1] + 4 * t, 1.4 + t, shade(color, -0.45), 0.7);
+          }
+          t += (0.32 + R() * 0.3) * (0.45 + t);
+        }
+        // a few grain lines in the near half, where the boards are wide
+        for (let g = 0; g < 2; g++) {
+          const u = 0.3 + R() * 0.4;
+          const ta = 0.45 + R() * 0.25;
+          const tb = Math.min(1, ta + 0.18 + R() * 0.2);
+          const pts: Pt[] = [];
+          for (let k = 0; k <= 6; k++) {
+            const tt = lerp(ta, tb, k / 6);
+            const l = lineAt(i, tt);
+            const r = lineAt(i + 1, tt);
+            pts.push([lerp(l[0], r[0], u) + Math.sin(k * 1.3 + g) * 3 * tt, l[1]]);
+          }
+          p.pen(pts, { ink: shade(color, -0.32), w: 1, p: 0.36, dots: false, smooth: 1 });
+        }
+      }
+    }
+    // the floor goes dark where it meets the wall
+    p.glaze(rect(-820, y0, 1640, 22), mix(shade(color, -0.55), C.night, 0.25), 0.34);
+    p.pen([[-820, y0 + 3], [820, y0 + 3]], { ink: shade(color, -0.5), w: 2.2, p: 0.6, dots: false });
     for (let i = -n; i <= n; i++) {
       const xb = vx + i * 140;
       p.pen([[lerp(vx, xb, 0.12), y0], [xb * 1.6 - vx * 0.6, y1 + 40]], { ink: o.ink ?? 'sepia', w: 1.6, p: 0.45, dots: false });
@@ -191,6 +243,26 @@ export function groundShadow(p: Painter, x: number, y: number, rx: number, ry: n
   const trail = rx * (1 + 0.35 * Math.abs(lean));
   const cx = x + lean * rx * 0.28;
   castShadow(p, cx, y + ry * 0.06, trail, ry * 0.92, { p: 0.34, angle: lean >= 0 ? 16 : -16 });
+}
+
+/**
+ * One member of a window or door frame, laid with the side of a crayon so its edges
+ * stay straight: a body, a shaded side away from the light, a lit side and two
+ * ink edges. Scribble fills leave ragged edges that read as fur on thin bars.
+ */
+export function frameBar(p: Painter, a: Pt, b: Pt, w: number, color: string): void {
+  const vert = Math.abs(b[0] - a[0]) < Math.abs(b[1] - a[1]);
+  const [lx, ly] = p.lightDir;
+  // the side facing away from the light sits in shade
+  const away = vert ? (lx <= 0 ? 1 : -1) : ly <= 0 ? 1 : -1;
+  const o: Pt = vert ? [away * w * 0.34, 0] : [0, away * w * 0.34];
+  p.wax([a, b], color, { w, p: 1.1, hand: 0.04 });
+  p.wax([[a[0] + o[0], a[1] + o[1]], [b[0] + o[0], b[1] + o[1]]], shade(color, -0.22), { w: w * 0.3, p: 0.8, hand: 0.04 });
+  p.wax([[a[0] - o[0], a[1] - o[1]], [b[0] - o[0], b[1] - o[1]]], mix(color, '#fff6e0', 0.45), { w: w * 0.18, p: 0.55, hand: 0.04 });
+  for (const sgn of [-1, 1]) {
+    const e: Pt = vert ? [sgn * w * 0.5, 0] : [0, sgn * w * 0.5];
+    p.pen([[a[0] + e[0], a[1] + e[1]], [b[0] + e[0], b[1] + e[1]]], { ink: shade(color, -0.55), w: 1.2, p: 0.7, dots: false, wobble: 0.3 });
+  }
 }
 
 /** Wood grain: long faint lines along a board, waving round the odd knot. */

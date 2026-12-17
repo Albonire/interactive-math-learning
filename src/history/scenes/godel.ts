@@ -3,7 +3,6 @@ import { Pt, arc, circle, ellipse, rect, smooth, spline } from '../engine/geom';
 import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
-import { groundShadow } from '../kit/build';
 import { person } from '../kit/people';
 import { steam } from '../kit/life';
 import { snail, tally } from '../kit/motif';
@@ -16,6 +15,7 @@ const P = portalOf(ID);
 /** The coffee in the cup, seen from above: the way through. */
 const CR = 166;
 const HOLE: Pt[] = circle(P.x, P.y, CR, 80);
+const MARBLE = '#bfb2a2';
 
 /** A bentwood chair seen from the front, at (x, y) on the floor. */
 function thonet(p: Painter, x: number, y: number, s: number): void {
@@ -55,6 +55,12 @@ function reader(p: Painter, x: number, y: number, h: number, f: 1 | -1, seed: st
   p.fill(paper, C.ivory, { w: 3, p: 1, passes: 1 });
   for (let k = 0; k < 5; k++) p.pen([[nx - h * 0.12, ny - h * 0.12 + k * h * 0.06], [nx + h * 0.12, ny - h * 0.13 + k * h * 0.06]], { ink: C.ash, w: 1, p: 0.6, dots: false });
   p.outline(paper, { w: 1.2, p: 0.8 });
+}
+
+/** Seen from straight above, a thing on the table casts its own outline, pushed away from the window. */
+function drop(p: Painter, shape: Pt[], dx: number, dy: number): void {
+  p.glaze(shape.map(([x, y]) => [x + dx, y + dy] as Pt), C.umber, 0.3);
+  p.glaze(shape.map(([x, y]) => [x + dx * 1.8, y + dy * 1.8] as Pt), C.indigo, 0.1);
 }
 
 function R2(seed: string): number {
@@ -128,16 +134,22 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- the marble table, from above
   p.layer('main');
   const top = ellipse(0, 300, 900, 700, 90);
-  p.fill(top, C.ivory, { w: 16, p: 1, angle: 20, cross: true });
+  // a grey-rose marble, darker than the china on it so the cup, the papers and
+  // the sugar bowl stand out; the window light pools on the far left of it
+  p.fill(top, MARBLE, { w: 16, p: 1, angle: 20, len: 150 });
   p.clip(top, () => {
-    p.glaze(ellipse(-200, 100, 600, 400, 40), C.white, 0.25);
-    // grey veins wandering across the stone
-    for (let k = 0; k < 9; k++) {
+    p.glaze(ellipse(-300, 40, 640, 420, 40), C.ivory, 0.3);
+    p.glaze(ellipse(-420, -60, 320, 220, 32), C.white, 0.22);
+    p.glaze(ellipse(520, 620, 640, 360, 40), C.umber, 0.16);
+    // veins wandering across the stone, dark ones and a few pale ones
+    for (let k = 0; k < 14; k++) {
       const x0 = -800 + R() * 1600;
       const y0 = -300 + R() * 800;
       const pts: Pt[] = [[x0, y0]];
-      for (let j = 0; j < 5; j++) pts.push([pts[j][0] + 80 + R() * 80, pts[j][1] + (R() - 0.5) * 120]);
-      p.pen(spline(pts, 5), { ink: mix(C.ash, C.ivory, 0.3), w: 1.4 + R() * 1.6, p: 0.5, dots: false });
+      for (let j = 0; j < 6; j++) pts.push([pts[j][0] + 70 + R() * 90, pts[j][1] + (R() - 0.5) * 130]);
+      const pale = k % 3 === 0;
+      p.pen(spline(pts, 5), { ink: pale ? mix(C.ivory, MARBLE, 0.25) : shade(MARBLE, -0.3), w: pale ? 2.4 : 1.2 + R() * 1.4, p: 0.55, dots: false });
+      if (!pale) p.pen(spline(pts.map(([x, y]) => [x + 6, y + 9] as Pt), 5), { ink: shade(MARBLE, -0.16), w: 0.9, p: 0.4, dots: false });
     }
   });
   p.wax([...top.slice(20, 71)], C.brass, { w: 12, p: 1, hand: 0 });
@@ -146,9 +158,9 @@ function draw(p: Painter): void {
   // the sugar bowl, its lid and knob
   const sx = -440;
   const sy = -110;
-  groundShadow(p, sx + 16, sy + 16, 80, 70);
+  drop(p, circle(sx, sy, 76, 32), 14, 16);
   const bowl = circle(sx, sy, 76, 32);
-  p.fill(bowl, C.ivory, { w: 4, p: 1, passes: 1 });
+  p.fill(bowl, C.ivory, { w: 4, p: 1, passes: 1, under: 0.9 });
   p.pen([...circle(sx, sy, 60, 28), circle(sx, sy, 60, 28)[0]], { ink: C.gold, w: 2, p: 0.8, dots: false });
   p.fill(circle(sx - 6, sy - 6, 16, 12), shade(C.ivory, -0.06), { w: 2, p: 1, passes: 1 });
   p.light(sx - 24, sy - 24, 40, C.white, 0.5);
@@ -160,8 +172,8 @@ function draw(p: Painter): void {
   const rot = 0.32;
   const at = (u: number, v: number): Pt => [nx + u * Math.cos(rot) - v * Math.sin(rot), ny + u * Math.sin(rot) + v * Math.cos(rot)];
   const sheet: Pt[] = [at(-150, -200), at(150, -200), at(150, 200), at(-150, 200)];
-  groundShadow(p, nx + 14, ny + 18, 170, 200);
-  p.fill(sheet, mix(C.ivory, C.cream, 0.5), { w: 6, p: 1, angle: 20 });
+  drop(p, [at(-150, -200), at(150, -200), at(150, 200), at(-150, 200)], 10, 12);
+  p.fill(sheet, mix(C.ivory, C.cream, 0.5), { w: 6, p: 1, angle: 20, under: 0.9 });
   p.text('Neue Freie Presse', ...at(0, -150), { size: 26, ink: 'dark', rot, font: 'gentium' });
   p.pen([at(-130, -128), at(130, -128)], { ink: 'dark', w: 1.6, p: 0.85, dots: false });
   for (let c = 0; c < 3; c++) {
@@ -182,8 +194,8 @@ function draw(p: Painter): void {
   const gx = 360;
   const gy = 330;
   const tray = ellipse(gx, gy, 130, 96, 30);
-  groundShadow(p, gx + 10, gy + 12, 130, 96);
-  p.fill(tray, C.ash, { w: 5, p: 1, angle: 30 });
+  drop(p, ellipse(gx, gy, 130, 96, 30), 12, 14);
+  p.fill(tray, C.ash, { w: 5, p: 1, angle: 30, under: 0.8 });
   p.pen([...ellipse(gx, gy, 116, 84, 30), ellipse(gx, gy, 116, 84, 30)[0]], { ink: shade(C.ash, 0.35), w: 2, p: 0.8, dots: false });
   p.outline(tray, { w: 1.6, p: 0.85 });
   const glass = circle(gx + 30, gy - 10, 50, 28);
@@ -193,9 +205,9 @@ function draw(p: Painter): void {
   p.outline(glass, { ink: C.slate, w: 1.4, p: 0.8 });
 
   // the saucer, the spoon on it, and the cup's handle
-  groundShadow(p, P.x + 24, P.y + 30, 290, 270);
+  drop(p, circle(P.x, P.y, 280, 60), 18, 22);
   const saucer = circle(P.x, P.y, 280, 60);
-  p.fill(saucer, C.ivory, { w: 8, p: 1, angle: 30 });
+  p.fill(saucer, C.ivory, { w: 8, p: 1, angle: 30, under: 0.9 });
   p.pen([...circle(P.x, P.y, 262, 56), circle(P.x, P.y, 262, 56)[0]], { ink: C.gold, w: 2.4, p: 0.85, dots: false });
   p.glaze(ellipse(P.x + 40, P.y + 40, 230, 230, 40), C.indigo, 0.06);
   p.outline(saucer, { w: 1.8, p: 0.85 });
@@ -208,7 +220,7 @@ function draw(p: Painter): void {
   p.pen(handle, { w: 1.6, p: 0.85, dots: false });
   // the cup's outer wall, seen from above as a ring
   const wall = circle(P.x, P.y, CR + 26, 64);
-  p.fill(wall, C.ivory, { w: 6, p: 1, passes: 1 });
+  p.fill(wall, C.ivory, { w: 6, p: 1, passes: 1, under: 0.9 });
   p.light(P.x - 80, P.y - 100, 120, C.white, 0.5);
   p.outline(wall, { w: 1.8, p: 0.85 });
   snail(p, -150, 380, 15, { f: 1 });
@@ -245,9 +257,9 @@ function draw(p: Painter): void {
   const by = 258;
   const br = -0.12;
   const bt = (u: number, v: number): Pt => [bx + u * Math.cos(br) - v * Math.sin(br), by + u * Math.sin(br) + v * Math.cos(br)];
-  groundShadow(p, bx + 14, by + 16, 220, 150);
+  drop(p, [bt(-210, -140), bt(210, -140), bt(210, 140), bt(-210, 140)], 10, 12);
   const book: Pt[] = [bt(-210, -140), bt(210, -140), bt(210, 140), bt(-210, 140)];
-  p.fill(book, C.ivory, { w: 5, p: 1, angle: 4 });
+  p.fill(book, C.ivory, { w: 5, p: 1, angle: 4, under: 0.9 });
   for (let k = 0; k < 11; k++) p.pen([bt(-196, -80 + k * 20), bt(196, -80 + k * 20)], { ink: mix(C.sky, C.ivory, 0.3), w: 1, p: 0.6, dots: false });
   p.pen([bt(0, -140), bt(0, 140)], { ink: C.ash, w: 1.6, p: 0.7, dots: false });
   p.outline(book, { w: 1.6, p: 0.85 });

@@ -250,7 +250,7 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- the way in: the sanctum
   p.portal();
   p.layer('veil', { veil: true });
-  p.bands(offset(DOORWAY, 8), [{ t: 0, color: C.night }, { t: 0.6, color: C.plum }, { t: 1, color: C.cocoa }], { axis: 90, w: 14, angle: 30, p: 1, cross: true });
+  p.bands(offset(DOORWAY, 8), [{ t: 0, color: C.night }, { t: 0.6, color: C.plum }, { t: 1, color: C.cocoa }], { axis: 90, w: 14, angle: 30, p: 1, cross: true, under: 0.85 });
   // a ring of lamps: śūnya, the empty circle
   p.with({ glow: 0.5 }, () => {
     p.light(P.x, P.y + 10, 220, C.marigold, 0.2);

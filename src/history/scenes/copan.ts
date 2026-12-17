@@ -4,7 +4,7 @@ import { Pt, circle, ellipse, rect, smooth, spline } from '../engine/geom';
 import { birdRig } from '../kit/life';
 import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
-import { TAU, rng } from '../engine/rng';
+import { TAU, lerp, rng } from '../engine/rng';
 import { cloud, ridge, sky, tree } from '../kit/nature';
 import { groundShadow } from '../kit/build';
 import { butterfly, steam } from '../kit/life';
@@ -150,11 +150,8 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- the plaza and the painted wall
   p.layer('main');
   const plaza: Pt[] = [[-820, 40], [820, 40], [820, 820], [-820, 820]];
-  p.bands(plaza, [{ t: 0, color: C.cream }, { t: 1, color: shade(C.sand, -0.05) }], { axis: 90, w: 18, p: 1, angle: 3, len: 180 });
-  for (let k = 0; k < 7; k++) {
-    const yy = 40 + Math.pow((k + 1) / 7, 1.5) * 780;
-    p.pen([[-820, yy], [820, yy]], { ink: shade(C.sand, -0.35), w: 1.2, p: 0.45, dots: false });
-  }
+  p.bands(plaza, [{ t: 0, color: LIME }, { t: 1, color: shade(C.sand, -0.12) }], { axis: 90, w: 18, p: 1, angle: 3, len: 180 });
+  paving(p, R);
   // the wall of red stucco, its moulding, the medallion's band
   const wall = rect(-470, -330, 940, 370);
   p.fill(wall, C.brick, { w: 10, p: 1, angle: 4 });
@@ -331,6 +328,51 @@ function draw(p: Painter): void {
     bigLeaf(p, 420, 860, 300, -1.9, C.moss);
     bigLeaf(p, -420, 860, 280, -1.2, C.grass);
   });
+}
+
+const LIME = '#e4d2a6';
+
+/**
+ * The plaza laid in big limestone slabs, coursed in rows that shrink toward the wall:
+ * each slab its own tone, joints staggered row to row, the odd corner chipped and a
+ * tuft of grass where a joint has opened.
+ */
+function paving(p: Painter, R: () => number): void {
+  const y0 = 40;
+  const y1 = 830;
+  const W = (y: number) => lerp(980, 2600, (y - y0) / (y1 - y0));
+  const xAt = (u: number, y: number) => u * W(y) * 0.5;
+  const joint = shade(C.sand, -0.42);
+  const rows: number[] = [y0];
+  while (rows[rows.length - 1] < y1) rows.push(rows[rows.length - 1] + 24 + (rows[rows.length - 1] - y0) * 0.22);
+  for (let r = 0; r < rows.length - 1; r++) {
+    const ya = rows[r];
+    const yb = rows[r + 1];
+    p.pen([[-820, yb], [820, yb]], { ink: joint, w: 1.6, p: 0.66, dots: false, wobble: 0.3 });
+    p.pen([[-820, yb + 2.5], [820, yb + 2.5]], { ink: shade(LIME, 0.3), w: 1.1, p: 0.45, dots: false, wobble: 0.3 });
+    let u = -1.1 - R() * 0.18;
+    while (u < 1.1) {
+      const next = u + 0.16 + R() * 0.12;
+      const cell: Pt[] = [[xAt(u, ya), ya], [xAt(next, ya), ya], [xAt(next, yb), yb], [xAt(u, yb), yb]];
+      if (cell[1][0] > -830 && cell[0][0] < 830) {
+        const tone = R();
+        if (tone < 0.3) p.glaze(cell, shade(LIME, -0.14), 0.3);
+        else if (tone > 0.78) p.glaze(cell, shade(LIME, 0.12), 0.32);
+        if (r > 2 && R() < 0.18) {
+          // a chipped corner
+          const [cx, cy] = cell[2];
+          const s = (yb - ya) * 0.3;
+          p.fill([[cx, cy], [cx - s * 1.4, cy], [cx, cy - s]], shade(LIME, -0.3), { w: 2, p: 1, passes: 1 });
+        }
+        p.pen([cell[1], cell[2]], { ink: joint, w: 1.5, p: 0.64, dots: false, wobble: 0.3 });
+        if (r > 3 && R() < 0.12) {
+          const gx = cell[2][0];
+          for (let k = 0; k < 4; k++) p.pen([[gx + (k - 1.5) * 3, yb], [gx + (k - 1.5) * 6, yb - 10 - R() * 10]], { ink: k % 2 ? C.moss : C.leaf, w: 1.6, p: 0.8, dots: false });
+        }
+      }
+      u = next;
+    }
+  }
 }
 
 /** A small curved mark inside a period glyph, varied a little from one glyph to the next. */
