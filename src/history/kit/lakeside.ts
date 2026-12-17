@@ -1,7 +1,20 @@
-import { ellipse, smooth, spline, thicken, type Pt } from '../engine/geom';
-import { C, shade } from '../engine/palette';
+import { arc, ellipse, ik, lerpPt, smooth, spline, thicken, type Pt } from '../engine/geom';
+import { C, mix, shade } from '../engine/palette';
 import type { Painter } from '../engine/painter';
-import { rng } from '../engine/rng';
+import { clamp, lerp, rng } from '../engine/rng';
+import { castShadow } from './paint';
+import {
+  clothInkOf,
+  crayonCloth,
+  crayonHair,
+  crayonSkin,
+  drawCraftedEye,
+  drawCraftedHand,
+  drawCraftedShoe,
+  embroiderLine,
+  hairInkOf,
+  skinInkOf,
+} from './craft';
 
 export function lakeside_figure(
   p: Painter,
@@ -10,500 +23,601 @@ export function lakeside_figure(
   y: number,
   scale: number
 ) {
-  const child = role === 'child';
+  const isChild = role === 'child';
   const standing = role === 'fisher';
-  const side = role === 'carver' ? 1 : -1;
-  const random = rng(role);
-  const skin = child ? '#ab5734' : standing ? '#733925' : '#90462d';
-  const cloth = child ? '#28898b' : standing ? '#b94628' : '#e8962f';
-  const ink = '#291d30';
-  const sun = '#ffbf62';
+  const side: 1 | -1 = role === 'carver' ? 1 : -1;
+  const R = rng(role);
+
+  const skin = isChild ? '#a55635' : standing ? '#763b26' : '#8d462d';
+  const cloth = isChild ? '#248588' : standing ? '#b94a2b' : '#df912c';
+  const trim = isChild ? C.marigold : standing ? C.cream : '#b84327';
+  const hair = '#241a22';
+  const fireRim = '#ffbe61';
+  const skinInk = skinInkOf(skin);
+  const clothInk = clothInkOf(cloth);
+
   const drop = standing ? 120 : 0;
   const at = (a: number, b: number): Pt => [x + side * a * scale, y + (b - drop) * scale];
-  const map = (points: Pt[]) => points.map(([a, b]) => at(a, b));
-  const stroke = (points: Pt[], color: string, w: number) =>
-    p.wax(spline(map(points), 3), color, { w: w * scale, p: 1.08, hand: 0.24 });
-  const paint = (shape: Pt[], color: string, border = true) => {
-    p.fill(shape, color, { w: 5 * scale, angle: 116, p: 1.1, gap: 0.48, vary: 0.045, passes: 2 });
-    if (border) p.outline(shape, { ink, w: 3.3 * scale, p: 1, wobble: 0.15 });
-  };
-  const patch = (points: Pt[], color: string) => paint(smooth(map(points), true, 2), color);
-  const oval = (a: number, b: number, rx: number, ry: number, color: string, edge = true) =>
-    paint(ellipse(...at(a, b), rx * scale, ry * scale, 20), color, edge);
-  const limb = (path: Pt[], widths: number[], color = skin) => {
-    paint(
-      smooth(
+  const map = (pts: Pt[]): Pt[] => pts.map(([a, b]) => at(a, b));
+  const waxLine = (pts: Pt[], color: string, w: number, hand = 0.24) =>
+    p.wax(pts.length >= 3 ? spline(map(pts), 4) : map(pts), color, { w: w * scale, p: 0.9, hand });
+  const penLine = (pts: Pt[], color: string, w: number, hand = 0.2) =>
+    p.pen(pts.length >= 3 ? smooth(map(pts), false, 1) : map(pts), {
+      ink: color,
+      w: clamp(w * scale, 0.85, 3.0),
+      p: 0.82,
+      hand,
+      dots: false,
+    });
+  const pencilLine = (pts: Pt[], color: string, w: number) =>
+    p.pencil(pts.length >= 3 ? smooth(map(pts), false, 1) : map(pts), color, {
+      w: clamp(w * scale, 0.8, 2.6),
+      p: 0.65,
+      hand: 0.34,
+    });
+
+  const { rig } = p.puppet(role, { rho: 1.17, anim: { pivot: [x, y], group: role } });
+  const torso = rig.bone('torso', { at: at(-16, -66) });
+  const head = rig.bone('head', { parent: torso, at: at(0, -176) });
+  const eyes = rig.bone('eyes', { parent: head, at: at(18, -220) });
+  const arm = rig.bone('arm', { parent: torso, at: at(-34, -138) });
+  const wind = rig.bone('catch', { parent: torso, at: at(-102, -184) });
+
+  p.hot(role, ellipse(x, y - (standing ? 216 : 146) * scale, 112 * scale, (standing ? 225 : 150) * scale));
+  castShadow(p, x, y + (standing ? 0 : 4) * scale, (standing ? 96 : 134) * scale, 18 * scale, {
+    color: C.cocoa,
+    ink: 'sepia',
+    p: 0.46,
+  });
+
+  // ---------------------------------------------------------------- grounded legs and bare feet
+  if (standing) {
+    for (const k of [-1, 1]) {
+      const hipX = k * 25;
+      const kneeX = k * 31 + (k === 1 ? 4 : -2);
+      const ankleX = k * 36;
+      const legPoly = smooth(
         thicken(
-          map(path),
-          widths.map((w) => w * scale)
+          map([
+            [hipX, -48],
+            [kneeX, 28],
+            [ankleX, 104],
+          ]),
+          [42 * scale, 31 * scale, 20 * scale]
         ),
         true,
         1
-      ),
-      color
-    );
-  };
-  const { rig } = p.puppet(role, { rho: 1.17, anim: { pivot: [x, y], group: role } });
-  const torso = rig.bone('torso', { at: at(-18, -64) });
-  const head = rig.bone('head', { parent: torso, at: at(0, -177) });
-  const eyes = rig.bone('eyes', { parent: head, at: at(0, -222) });
-  const arm = rig.bone('arm', { parent: torso, at: at(-25, -88) });
-  const wind = rig.bone('catch', { parent: torso, at: at(-101, -184) });
-  p.hot(role, ellipse(x, y - (standing ? 216 : 146) * scale, 112 * scale, (standing ? 225 : 150) * scale));
-  p.glaze(ellipse(x, y, 146 * scale, 21 * scale), ink, 0.6);
-  if (standing) {
-    for (const k of [-1, 1]) {
-      limb(
-        [
-          [k * 26, -47],
-          [k * 33, 27],
-          [k * 38, 112],
-        ],
-        [40, 31, 19]
       );
-      patch(
-        [
-          [k * 38 - 10, 94],
-          [k * 38 + 11, 100],
-          [k * 38 + 36, 117],
-          [k * 38 - 12, 118],
-        ],
-        skin
-      );
+      crayonSkin(p, legPoly, k === -1 ? shade(skin, -0.1) : skin, scale, {
+        edge: 1.9,
+        maxRows: 14,
+        seed: `${role}:leg:${k}`,
+      });
+      // warm campfire rim highlight along inner-forward shin
+      pencilLine([[kneeX + 9, 12], [ankleX + 7, 88]], fireRim, 1.8);
+      drawCraftedShoe(p, at(ankleX, 104), y, side, scale * 0.92, 'bare', {
+        skin: k === -1 ? shade(skin, -0.08) : skin,
+        main: skin,
+        accent: trim,
+        seed: `${role}:ft:${k}`,
+      });
     }
   } else {
-    oval(4, -36, 103, 32, shade(cloth, -0.47));
-    limb(
-      [
-        [-26, -43],
-        [76, -68],
-        [117, -76],
-        [87, -45],
-        [-45, -12],
-      ],
-      [66, 56, 40, 36, 21],
-      shade(skin, -0.24)
+    // woven reed sitting mat cushion & folded cross-legged limbs
+    const matCushion = ellipse(...at(4, -26), 104 * scale, 28 * scale, 22);
+    crayonCloth(p, matCushion, shade(cloth, -0.42), scale, {
+      edge: 1.8,
+      angle: 14,
+      maxRows: 10,
+      seed: `${role}:mat`,
+    });
+
+    const farLeg = smooth(
+      thicken(
+        map([
+          [-24, -44],
+          [74, -68],
+          [112, -72],
+          [82, -42],
+          [-40, -14],
+        ]),
+        [60 * scale, 50 * scale, 36 * scale, 32 * scale, 20 * scale]
+      ),
+      true,
+      1
     );
-    limb(
-      [
-        [22, -49],
-        [-74, -59],
-        [-106, -73],
-        [-86, -38],
-        [55, -6],
-      ],
-      [57, 54, 46, 44, 19]
+    crayonSkin(p, farLeg, shade(skin, -0.14), scale, { edge: 1.85, maxRows: 13, seed: `${role}:fleg` });
+
+    const nearLeg = smooth(
+      thicken(
+        map([
+          [20, -48],
+          [-72, -58],
+          [-104, -68],
+          [-82, -36],
+          [50, -8],
+        ]),
+        [54 * scale, 48 * scale, 40 * scale, 36 * scale, 19 * scale]
+      ),
+      true,
+      1
     );
-    stroke(
-      [
-        [-89, -59],
-        [-66, -43],
-        [23, -17],
-      ],
-      '#cf7140',
-      7
-    );
-    oval(61, -13, 25, 12, skin);
-    for (let i = 0; i < 4; i++)
-      stroke(
-        [
-          [61 + i * 6, -13],
-          [63 + i * 6, -8],
-        ],
-        ink,
-        2
-      );
+    crayonSkin(p, nearLeg, skin, scale, { edge: 1.9, maxRows: 14, seed: `${role}:nleg` });
+    pencilLine([[-82, -54], [-58, -38], [24, -14]], fireRim, 2.0);
+    drawCraftedShoe(p, at(54, -8), at(0, 4)[1], side, scale * 0.88, 'bare', {
+      skin,
+      main: skin,
+      accent: trim,
+      seed: `${role}:sft`,
+    });
   }
+
+  // ---------------------------------------------------------------- torso, neck, woven barkcloth wrap & Ishango bone
   p.bind(rig.rigid(torso), () => {
     if (standing) {
-      stroke(
-        [
-          [-152, -191],
-          [-48, -181],
-          [146, -166],
-        ],
-        ink,
-        13
+      // bamboo/acacia fishing pole resting across fisher's shoulders
+      waxLine([[-154, -190], [-46, -180], [144, -166]], '#5d3822', 8.5, 0.14);
+      waxLine([[-154, -192], [-46, -182], [144, -168]], C.ochre, 3.6, 0.14);
+      p.liner(spline(map([[-154, -190], [-46, -180], [144, -166]]), 3), '#382012', {
+        w: clamp(1.5 * scale, 0.85, 2.3),
+        p: 0.84,
+      });
+      // far arm raised holding the forward end of the shoulder pole
+      const farArm = smooth(
+        thicken(
+          map([
+            [26, -150],
+            [58, -88],
+            [86, -114],
+            [102, -164],
+          ]),
+          [36 * scale, 28 * scale, 24 * scale, 18 * scale]
+        ),
+        true,
+        1
       );
-      stroke(
-        [
-          [-152, -194],
-          [-48, -184],
-          [146, -169],
-        ],
-        C.ochre,
-        5
-      );
-      limb(
-        [
-          [29, -150],
-          [59, -78],
-          [87, -110],
-          [102, -162],
-        ],
-        [38, 28, 24, 19]
-      );
-      oval(101, -166, 13, 16, skin);
+      crayonSkin(p, farArm, shade(skin, -0.08), scale, { edge: 1.85, maxRows: 12, seed: 'fshfarm' });
+      drawCraftedHand(p, at(102, -167), -Math.PI * 0.5, 13 * scale, skin, 'grip', side, scale);
     } else {
-      limb(
-        [
-          [16, -158],
-          [34, -106],
-          [58, -81],
-          [85, -92],
-        ],
-        [39, 34, 26, 22],
-        shade(skin, -0.23)
+      // seated far arm supporting the Ishango bone or resting near knee
+      const farTarget: Pt = role === 'carver' ? [86, -88] : [76, -96];
+      const farElbow = ik([18, -148], farTarget, 52, 48, 1);
+      const farArm = smooth(
+        thicken(
+          map([[18, -148], farElbow, farTarget]),
+          [36 * scale, 29 * scale, 19 * scale]
+        ),
+        true,
+        1
       );
+      crayonSkin(p, farArm, shade(skin, -0.1), scale, { edge: 1.85, maxRows: 12, seed: `${role}:farm` });
     }
-    patch(
-      [
-        [-90, -40],
-        [-70, -151],
-        [-34, -172],
-        [-26, -208],
-        [11, -206],
-        [14, -173],
-        [50, -160],
-        [33, -112],
-        [48, -43],
-      ],
-      skin
+
+    // tucked neck cylinder with warm jaw cast shadow (no detached seam)
+    const neckPoly = map([
+      [-22, -198],
+      [12, -198],
+      [15, -160],
+      [-24, -160],
+    ]);
+    crayonSkin(p, neckPoly, shade(skin, -0.05), scale, { edge: 0, maxRows: 8, shadow: false, seed: `${role}:nk` });
+    p.clip(neckPoly, () => {
+      p.scribble(ellipse(...at(-2, -190), 22 * scale, 12 * scale, 12), {
+        color: shade(skin, -0.34),
+        w: Math.max(1.6, 3 * scale),
+        p: 0.65,
+        alpha: 0.75,
+        maxRows: 5,
+      });
+    });
+    penLine([[-22, -196], [-23, -166]], skinInk, 1.6, 0.12);
+    penLine([[12, -196], [14, -166]], skinInk, 1.6, 0.12);
+
+    // upper torso skin (clean crayonSkin without pale automatic model blotches!)
+    const torsoPoly = smooth(
+      map([
+        [-78, -42],
+        [-64, -148],
+        [-34, -168],
+        [14, -168],
+        [44, -154],
+        [36, -108],
+        [48, -44],
+      ]),
+      true,
+      1
     );
-    patch(
-      [
-        [-87, -46],
-        [-62, -158],
-        [-37, -173],
-        [3, -140],
-        [43, -111],
-        [54, -47],
-        [-22, -32],
-      ],
-      cloth
+    crayonSkin(p, torsoPoly, skin, scale, { edge: 1.95, angle: 34, maxRows: 16, seed: `${role}:tbody` });
+    pencilLine([[-16, -156], [0, -152], [18, -156]], skinInk, 1.2);
+
+    // woven one-shoulder barkcloth wrap & fisher's waist wrap skirt
+    const wrapPoly = smooth(
+      map([
+        [-80, -44],
+        [-60, -156],
+        [-34, -169],
+        [6, -134],
+        [42, -106],
+        [50, -44],
+        [-18, -34],
+      ]),
+      true,
+      1
     );
-    if (standing)
-      patch(
-        [
-          [-66, -86],
-          [36, -91],
-          [75, 4],
-          [8, -4],
-          [-83, 7],
-        ],
-        cloth
-      );
-    stroke(
-      [
-        [-55, -157],
-        [-26, -128],
-        [39, -91],
-      ],
-      shade(cloth, -0.55),
-      10
-    );
-    stroke(
-      [
-        [-48, -164],
-        [-19, -132],
-        [40, -100],
-      ],
-      C.butter,
-      5
-    );
-    for (let i = 0; i < 8; i++)
-      stroke(
-        [
-          [-64 + i * 12, -63],
-          [-61 + i * 12, -55],
-        ],
-        C.cream,
-        4
-      );
-    stroke(
-      [
-        [-63, -46],
-        [-25, -43],
-        [29, -47],
-      ],
-      shade(cloth, -0.45),
-      8
-    );
-    for (let i = 0; i < 9; i++)
-      p.dot(...at(-29 + i * 5, -164 + Math.sin(i * 0.4) * 21), 3.2 * scale, i % 3 === 0 ? C.cream : C.tangerine);
-    if (role === 'carver') {
-      patch(
-        [
-          [-15, -67],
-          [-17, -82],
-          [2, -80],
-          [95, -108],
-          [109, -120],
-          [122, -109],
-          [115, -95],
-          [93, -94],
-          [1, -63],
-          [-8, -55],
-        ],
-        C.cream
-      );
-      for (let i = 0; i < 12; i++) {
-        const a = 26 + i * 5;
-        stroke(
-          [
-            [a, -85 - (a - 26) * 0.29],
-            [a + 3, -77 - (a - 26) * 0.29],
-          ],
-          C.bark,
-          2.6
-        );
-      }
-      oval(91, -88, 11, 13, skin);
-      for (let i = 0; i < 3; i++)
-        stroke(
-          [
-            [83 + i * 6, -95],
-            [85 + i * 6, -85],
-          ],
-          ink,
-          2
-        );
-    }
-    if (child) oval(83, -92, 13, 12, skin);
-  });
-  p.bind(rig.rigid(head), () => {
-    patch(
-      [
-        [-57, -245],
-        [-38, -273],
-        [19, -278],
-        [50, -249],
-        [52, -218],
-        [62, -208],
-        [53, -201],
-        [46, -181],
-        [27, -171],
-        [-13, -179],
-        [-50, -203],
-      ],
-      skin
-    );
-    stroke(
-      [
-        [43, -248],
-        [49, -225],
-        [55, -211],
-      ],
-      sun,
-      5
-    );
-    stroke(
-      [
-        [42, -198],
-        [32, -185],
-        [11, -186],
-      ],
-      '#c36238',
-      7
-    );
-    stroke(
-      [
-        [24, -213],
-        [23, -205],
-        [32, -204],
-      ],
-      ink,
-      2.8
-    );
-    stroke(
-      [
-        [19, -194],
-        [28, -191],
-        [39, -194],
-      ],
-      ink,
-      3.4
-    );
-    stroke(
-      [
-        [1, -206],
-        [9, -205],
-      ],
-      C.coral,
-      5
-    );
-    oval(-9, -262, 62, 35, ink, false);
-    oval(-43, -239, 28, 37, ink, false);
-    for (let i = 0; i < 24; i++) {
-      const angle = i * 0.19 - 0.32;
-      const cx = -10 + 57 * Math.cos(angle);
-      const cy = -255 - 36 * Math.sin(angle);
-      const r = 9 + random() * 7;
-      oval(cx, cy, r, r, ink, false);
-      stroke(
-        [
-          [cx - r * 0.7, cy],
-          [cx, cy - r * 0.7],
-          [cx + r * 0.5, cy - r * 0.5],
-        ],
-        i < 6 ? C.ochre : '#60404a',
-        3
-      );
-    }
-    if (child) {
-      oval(-58, -287, 31, 29, ink, false);
-      stroke(
-        [
-          [-67, -246],
-          [-42, -261],
-          [8, -271],
-          [49, -260],
-        ],
-        C.marigold,
-        11
-      );
-      stroke(
-        [
-          [-66, -246],
-          [-42, -261],
-          [8, -271],
-          [49, -260],
-        ],
-        C.vermilion,
-        4
-      );
-    }
-    oval(-38, -213, 12, 14, skin);
-    stroke(
-      [
-        [-44, -214],
-        [-38, -219],
-        [-34, -210],
-      ],
-      ink,
-      3
-    );
-    p.dot(...at(-39, -199), 4 * scale, C.butter);
-  });
-  p.bind(rig.rigid(eyes), () => {
-    for (const a of [10, 41]) {
-      stroke(
-        [
-          [a - 9, -231],
-          [a, -234],
-          [a + 6, -232],
-        ],
-        ink,
-        4
-      );
-      oval(a, -221, 4.6, 7.2, ink, false);
-      p.dot(...at(a + 1, -224), 1.7 * scale, C.ivory);
-    }
-  });
-  p.bind(rig.rigid(arm), () => {
-    const wrist: Pt = standing ? [-76, -180] : child ? [47, -127] : [16, -112];
+    crayonCloth(p, wrapPoly, cloth, scale, { edge: 2.0, angle: 26, maxRows: 16, seed: `${role}:wrap` });
+
     if (standing) {
-      limb([[-51, -146], [-60, -111], [-99, -80], [-94, -128], wrist], [34, 31, 27, 24, 19]);
-      stroke(
-        [
-          [-99, -91],
-          [-99, -124],
-          [-85, -155],
-        ],
-        '#bb6138',
-        5
+      const kilt = smooth(
+        map([
+          [-64, -76],
+          [38, -80],
+          [66, 4],
+          [4, 8],
+          [-74, 4],
+        ]),
+        true,
+        1
       );
-    } else {
-      limb([[-55, -141], [-59, -100], [-52, -79], [-31, -77], wrist], [36, 35, 33, 30, 20]);
-      stroke(
-        [
-          [-69, -140],
-          [-71, -109],
-          [-66, -85],
-        ],
-        '#bb6138',
-        7
-      );
+      crayonCloth(p, kilt, cloth, scale, { edge: 2.0, angle: 74, maxRows: 14, seed: 'fshkilt' });
+      p.clip(kilt, () => {
+        embroiderLine(p, smooth(map([[-72, -10], [4, -5], [64, -10]]), false, 1), trim, 5.5, scale, C.ochre);
+        for (let i = -2; i <= 2; i++) {
+          penLine([[i * 18, -68], [i * 22 - 4, -2]], clothInk, 1.15, 0.18);
+        }
+      });
     }
-    const [a, b] = wrist;
-    if (role === 'carver')
-      patch(
-        [
-          [1, -132],
-          [23, -127],
-          [39, -84],
-          [17, -94],
-        ],
-        C.slate
-      );
-    oval(a, b, 15, 15, skin);
-    if (child) {
-      for (let i = 0; i < 4; i++) {
-        const finger: Pt[] = [
-          [a - 8 + i * 6, b - 6],
-          [a - 16 + i * 10, b - 24 - Math.sin(i) * 8],
-        ];
-        stroke(finger, ink, 9);
-        stroke(finger, skin, 5);
+
+    // woven diagonal geometric border & cowrie-shell necklace
+    p.clip(wrapPoly, () => {
+      embroiderLine(p, smooth(map([[-52, -162], [-16, -128], [42, -96]]), false, 1), trim, 8.5, scale, C.ivory);
+      // woven chevron/hatch motif at waist band
+      for (let i = 0; i < 7; i++) {
+        const wx = -56 + i * 14;
+        penLine([[wx, -62], [wx + 5, -54], [wx + 10, -62]], C.ivory, 1.5, 0.12);
       }
-      stroke(
-        [
-          [a + 7, b],
-          [a + 23, b - 10],
-        ],
-        skin,
-        7
+      waxLine([[-64, -46], [-18, -42], [44, -46]], shade(cloth, -0.38), 6.5, 0.16);
+    });
+
+    // cowrie shell & terracotta bead necklace
+    const neckBeads = arc(-6, -166, 26, 20, 0.15, Math.PI - 0.15, 8);
+    for (let i = 0; i < neckBeads.length; i++) {
+      const [bx, by] = neckBeads[i];
+      const cowrie = ellipse(...at(bx, by), (i % 2 === 0 ? 3.4 : 2.6) * scale, 2.4 * scale, 10);
+      p.scribble(cowrie, {
+        color: i % 2 === 0 ? C.ivory : C.terracotta,
+        w: Math.max(1.2, 1.8 * scale),
+        p: 0.94,
+        maxRows: 4,
+      });
+      p.outline(cowrie, { ink: '#5a3622', w: clamp(0.95 * scale, 0.65, 1.5), p: 0.78 });
+    }
+
+    // Carver's curved Ishango bone with prime/tally notch groups + supporting hand gripping it
+    if (role === 'carver') {
+      const bonePoly = smooth(
+        map([
+          [-14, -68],
+          [-16, -82],
+          [4, -81],
+          [94, -108],
+          [110, -118],
+          [121, -108],
+          [114, -95],
+          [92, -94],
+          [2, -64],
+          [-8, -58],
+        ]),
+        true,
+        1
       );
-    } else {
-      for (let i = 0; i < 3; i++)
-        stroke(
-          [
-            [a - 4 + i * 6, b - 6],
-            [a - 2 + i * 6, b + 5],
-          ],
-          ink,
-          2
-        );
+      crayonCloth(p, bonePoly, '#f2e3c2', scale, {
+        edge: 1.75,
+        maxRows: 9,
+        hatch: false,
+        ink: '#634329',
+        seed: 'ishbone',
+      });
+      // grouped tally notches etched along the bone shaft
+      const notchOffsets = [18, 23, 28, 37, 41, 45, 49, 53, 62, 66, 70, 74];
+      for (const off of notchOffsets) {
+        const ny = -82 - (off - 18) * 0.31;
+        p.liner(map([[off, ny - 4.5], [off + 2.2, ny + 4.5]]), '#4a2e1b', {
+          w: clamp(1.65 * scale, 0.95, 2.4),
+          p: 0.92,
+        });
+      }
+      drawCraftedHand(p, at(88, -88), -0.3, 13 * scale, skin, 'grip', side, scale);
+    } else if (isChild) {
+      drawCraftedHand(p, at(76, -96), -0.2, 12.5 * scale, skin, 'rest', side, scale);
     }
   });
-  if (standing)
+
+  // ---------------------------------------------------------------- 3/4 head, coiled natural hair, warm firelight & expressions
+  p.bind(rig.rigid(head), () => {
+    if (isChild) {
+      // child's high coiled puff bun behind crown
+      const puff = ellipse(...at(-54, -280), 27 * scale, 25 * scale, 18);
+      crayonHair(p, puff, hair, scale, { edge: 1.8, maxRows: 11, seed: 'chdpuff' });
+    }
+
+    // clean 3/4 face silhouette (single sculpted 3/4 nose, no double-nose spike!)
+    const facePoly = smooth(
+      map([
+        [-52, -242],
+        [-22, -268],
+        [22, -263],
+        [44, -242],
+        [46, -218],
+        [51, -198],
+        [43, -179],
+        [22, -168],
+        [-6, -170],
+        [-36, -182],
+        [-51, -206],
+      ]),
+      true,
+      2
+    );
+    crayonSkin(p, facePoly, skin, scale, { edge: 1.95, angle: 36, maxRows: 17, seed: `${role}:face` });
+
+    // warm campfire golden rim along the fire-facing cheek/forehead + rosy terracotta blush
+    p.clip(facePoly, () => {
+      waxLine([[38, -246], [46, -218], [47, -196], [34, -176]], fireRim, 4.2, 0.2);
+      p.scribble(ellipse(...at(-2, -196), 11 * scale, 6.5 * scale, 12), {
+        color: C.coral,
+        w: Math.max(1.5, 2.6 * scale),
+        p: 0.48,
+        alpha: 0.42,
+        maxRows: 5,
+      });
+      p.scribble(ellipse(...at(40, -198), 7 * scale, 5 * scale, 10), {
+        color: C.coral,
+        w: Math.max(1.3, 2.2 * scale),
+        p: 0.42,
+        alpha: 0.35,
+        maxRows: 5,
+      });
+    });
+
+    // sculpted 3/4 nose
+    p.scribble(ellipse(...at(25, -202), 5.5 * scale, 3.5 * scale, 10), {
+      color: shade(skin, -0.24),
+      w: Math.max(1.2, 2 * scale),
+      p: 0.52,
+      alpha: 0.58,
+      maxRows: 4,
+    });
+    penLine([[22, -216], [29, -205], [22, -201]], skinInk, 1.85, 0.12);
+    p.dot(...at(27, -206), Math.max(0.8, 1.3 * scale), fireRim, 0.72);
+
+    // warm expressive smile
+    const mouthInk = mix(skinInk, '#291317', 0.6);
+    if (isChild) {
+      penLine([[15, -188], [24, -182.5], [33, -188.5]], mouthInk, 2.05, 0.12);
+      waxLine([[18, -181.5], [29, -181.5]], mix(skin, C.coral, 0.4), 2.2, 0.1);
+    } else {
+      penLine([[14, -187], [25, -182], [35, -187.5]], mouthInk, 2.05, 0.12);
+      waxLine([[18, -181], [30, -181]], mix(skin, C.coral, 0.34), 2.2, 0.1);
+    }
+
+    // natural coiled/locs hair crown with layered crayon coils & warm ochre firelight arcs
+    const hairCrown = smooth(
+      map([
+        [-53, -206],
+        [-66, -244],
+        [-42, -278],
+        [10, -281],
+        [44, -264],
+        [49, -240],
+        [28, -245],
+        [10, -252],
+        [-14, -242],
+        [-34, -238],
+        [-37, -208],
+      ]),
+      true,
+      2
+    );
+    crayonHair(p, hairCrown, hair, scale, { edge: 1.85, angle: 44, maxRows: 15, seed: `${role}:hair` });
+
+    for (let i = 0; i < 16; i++) {
+      const ang = -0.3 + i * 0.24;
+      const cx = -11 + 52 * Math.cos(ang);
+      const cy = -252 - 28 * Math.sin(ang);
+      const r = 8.5 + R() * 4.5;
+      const coilPoly = ellipse(...at(cx, cy), r * scale, r * 0.92 * scale, 12);
+      p.scribble(coilPoly, {
+        color: i % 3 === 0 ? shade(hair, 0.08) : hair,
+        w: Math.max(1.6, r * 0.42 * scale),
+        p: 0.9,
+        maxRows: 5,
+      });
+      pencilLine(
+        [
+          [cx - r * 0.48, cy + r * 0.1],
+          [cx, cy - r * 0.52],
+          [cx + r * 0.48, cy - r * 0.1],
+        ],
+        i < 5 ? C.ochre : '#654552',
+        1.7
+      );
+      p.pen(arc(...at(cx, cy), r * 0.9 * scale, r * 0.85 * scale, 0.3, Math.PI * 1.5, 7), {
+        ink: hairInkOf(hair),
+        w: clamp(1.2 * scale, 0.75, 1.8),
+        p: 0.7,
+        dots: false,
+      });
+    }
+
+    if (isChild) {
+      // woven marigold-and-vermilion headband
+      embroiderLine(
+        p,
+        smooth(map([[-60, -242], [-34, -258], [8, -265], [46, -254]]), false, 1),
+        C.marigold,
+        8.5,
+        scale,
+        C.vermilion
+      );
+    }
+
+    // sculpted ear & cowrie/ivory ear stud
+    const earPoly = ellipse(...at(-41, -208), 11 * scale, 13.5 * scale, 14);
+    crayonSkin(p, earPoly, shade(skin, -0.06), scale, { edge: 1.7, maxRows: 7, shadow: false, seed: `${role}:ear` });
+    penLine([[-44, -212], [-39, -208], [-42, -202]], skinInk, 1.2, 0.1);
+    p.dot(...at(-42, -195), Math.max(1.4, 3.2 * scale), C.butter, 0.95);
+
+    // expressive eyebrows above eyes
+    for (const [bx, sx] of [
+      [5, 1.0],
+      [38, 0.84],
+    ] as const) {
+      waxLine(
+        [
+          [bx - 8 * sx, -231],
+          [bx, -235],
+          [bx + 7 * sx, -232],
+        ],
+        '#1e151d',
+        3.6 * sx,
+        0.15
+      );
+    }
+  });
+
+  // ---------------------------------------------------------------- soulful 3/4 eyes
+  p.bind(rig.rigid(eyes), () => {
+    drawCraftedEye(p, ...at(6, -218), 4.5 * scale, 6.1 * scale, side, scale, {
+       lashes: isChild,
+      skin,
+    });
+    drawCraftedEye(p, ...at(38, -218.5), 3.8 * scale, 5.7 * scale, side, scale, {
+      lashes: isChild,
+      skin,
+    });
+  });
+
+  // ---------------------------------------------------------------- foreground articulated arm & role action
+  p.bind(rig.rigid(arm), () => {
+    const wristLocal: Pt = standing ? [-76, -180] : isChild ? [74, -142] : [18, -110];
+    const armCtrl: Pt[] = standing
+      ? [[-46, -146], [-72, -104], [-96, -124], wristLocal]
+      : isChild
+        ? [[-44, -142], [-28, -94], [24, -96], wristLocal]
+        : [[-48, -142], [-58, -96], [-28, -82], wristLocal];
+    const armCurve = smooth(map(armCtrl), false, 2);
+    const armWidths = armCurve.map((_, i) => lerp(35, 19, i / Math.max(1, armCurve.length - 1)) * scale);
+    const armPoly = thicken(armCurve, armWidths);
+    crayonSkin(p, armPoly, skin, scale, { edge: 1.9, maxRows: 14, seed: `${role}:narm` });
+    pencilLine(
+      standing ? [[-88, -114], [-82, -158]] : [[-54, -102], [-22, -86]],
+      fireRim,
+      2.0
+    );
+
+    const prev = armCtrl[armCtrl.length - 2];
+    const dir = Math.atan2(wristLocal[1] - prev[1], (wristLocal[0] - prev[0]) * side);
+
+    if (role === 'carver') {
+      // pinched sharp translucent quartz burin flake carving into the Ishango bone
+      const drawQuartz = () => {
+        const qz = map([
+          [4, -18],
+          [20, -10],
+          [34, 24],
+          [16, 14],
+        ]);
+        p.lay(qz, [C.ivory, '#bcd3dc'], { w: Math.max(1.5, 2.8 * scale), p: 0.9, angle: 52, maxRows: 6 });
+        p.gel(map([[10, -12], [28, 18]]), C.white, { w: clamp(1.6 * scale, 0.9, 2.4), p: 0.95, hand: 0.08 });
+        p.outline(qz, { ink: '#465464', w: clamp(1.5 * scale, 0.85, 2.2), p: 0.86 });
+      };
+      drawCraftedHand(
+        p,
+        at(...wristLocal),
+        dir,
+        14 * scale,
+        skin,
+        'pinch',
+        side,
+        scale,
+        () => p.at({ x: at(...wristLocal)[0] - at(0, 0)[0], y: at(...wristLocal)[1] - at(0, 0)[1] }, () => {})
+      );
+      // place quartz burin cleanly at carver's pinch tip
+      const [wx, wy] = wristLocal;
+      const qPoly = map([
+        [wx + 2, wy - 16],
+        [wx + 17, wy - 9],
+        [wx + 28, wy + 24],
+        [wx + 11, wy + 13],
+      ]);
+      p.lay(qPoly, [C.ivory, '#b9d2dc'], { w: Math.max(1.5, 2.8 * scale), p: 0.92, angle: 52, maxRows: 6 });
+      p.gel(map([[wx + 9, wy - 10], [wx + 24, wy + 18]]), C.white, {
+        w: clamp(1.5 * scale, 0.85, 2.2),
+        p: 0.94,
+        hand: 0.08,
+      });
+      p.outline(qPoly, { ink: '#465464', w: clamp(1.45 * scale, 0.85, 2.1), p: 0.86 });
+      // thumb tip overlapping quartz grip
+      const thumbOver = ellipse(...at(wx + 7, wy - 2), 6.5 * scale, 4.5 * scale, 12);
+      crayonSkin(p, thumbOver, skin, scale, { edge: 1.4, maxRows: 5, shadow: false, seed: 'cvth' });
+      void drawQuartz;
+    } else if (isChild) {
+      // child's raised finger-counting hand with distinct open digits!
+      drawCraftedHand(p, at(...wristLocal), -Math.PI * 0.42, 13.5 * scale, skin, 'count', side, scale);
+    } else {
+      drawCraftedHand(p, at(...wristLocal), -Math.PI * 0.52, 13.5 * scale, skin, 'grip', side, scale);
+    }
+  });
+
+  // ---------------------------------------------------------------- fisher's 3 Lake Edward fish catch
+  if (standing) {
     p.bind(rig.rigid(wind), () => {
       for (let i = 0; i < 3; i++) {
-        const a = -102 - i * 23,
-          b = -118 + 12 * Math.sin(i * 2);
-        stroke(
-          [
-            [a, -184 - i * 2],
-            [a, b],
-          ],
-          ink,
-          2.3
+        const fx = -102 - i * 23;
+        const fy = -118 + 12 * Math.sin(i * 2);
+        penLine([[fx, -184 - i * 2], [fx, fy - 24]], '#4d3320', 1.7, 0.12);
+        // dorsal fin
+        const dorsal = map([
+          [fx + 10, fy - 10],
+          [fx + 20, fy + 2],
+          [fx + 10, fy + 12],
+        ]);
+        crayonCloth(p, dorsal, C.ochre, scale, { edge: 1.3, maxRows: 5, hatch: false, seed: `dfin${i}` });
+        const fishBody = smooth(
+          map([
+            [fx, fy - 25],
+            [fx + 14, fy - 2],
+            [fx, fy + 26],
+            [fx + 10, fy + 40],
+            [fx - 11, fy + 39],
+            [fx, fy + 25],
+            [fx - 13, fy - 2],
+          ]),
+          true,
+          1
         );
-        patch(
-          [
-            [a, b - 24],
-            [a + 14, b],
-            [a, b + 28],
-            [a + 9, b + 40],
-            [a - 11, b + 39],
-            [a, b + 25],
-            [a - 14, b],
-          ],
-          i === 1 ? C.teal : C.cerulean
-        );
-        p.dot(...at(a, b - 11), 3 * scale, ink);
+        const fishCol = i === 1 ? C.teal : C.cerulean;
+        crayonCloth(p, fishBody, fishCol, scale, { edge: 1.65, maxRows: 9, hatch: false, seed: `fish${i}` });
+        // silver belly gleam, gill arc, and bright eye
+        pencilLine([[fx - 6, fy - 12], [fx - 7, fy + 14]], C.ivory, 2.2);
+        penLine([[fx - 7, fy - 9], [fx, fy - 6], [fx + 7, fy - 9]], clothInkOf(fishCol), 1.2, 0.1);
+        p.dot(...at(fx - 2, fy - 15), Math.max(1.2, 2.4 * scale), '#1c1824', 0.95);
+        p.dot(...at(fx - 3, fy - 16), Math.max(0.6, 0.9 * scale), C.ivory, 0.95);
       }
     });
+  }
+
+  // ---------------------------------------------------------------- live 60fps rig animation
   p.tick((t, env) => {
     const pulse = env.poked(role);
     const phase = t * 1.7 + x;
     const carve = Math.sin(phase * 2.2);
     rig.set(torso, { rot: 0.021 * Math.sin(phase), sy: 1 + 0.012 * Math.cos(phase) });
     rig.set(head, {
-      rot: side * (0.046 * Math.sin(phase - 0.5) + (child ? -0.08 : standing ? 0 : 0.33) - pulse * 0.38),
+      rot: side * (0.045 * Math.sin(phase - 0.5) + (isChild ? -0.06 : standing ? 0 : 0.24) - pulse * 0.36),
     });
     rig.set(eyes, { sy: 1 - 0.93 * Math.pow(Math.max(0, Math.sin(phase * 0.94)), 170) });
-    rig.set(arm, { rot: standing ? 0 : (child ? -0.14 : 0.09) * carve - pulse * 0.38 });
+    rig.set(arm, { rot: standing ? 0 : (isChild ? -0.13 : 0.09) * carve - pulse * 0.36 });
     rig.set(wind, { rot: 0.14 * Math.sin(phase * 1.6) });
   });
 }

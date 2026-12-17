@@ -1,6 +1,6 @@
 import { workshop } from '../kit/scenery';
 import { draw_actor } from '../kit/actors';
-import { Pt, arc, circle, ellipse, rect, spline } from '../engine/geom';
+import { Pt, arc, circle, ellipse, rect, smooth, spline } from '../engine/geom';
 import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
@@ -200,16 +200,66 @@ function draw(p: Painter): void {
     for (let y = -580; y < -370; y += 6) p.pen([[440, y], [600, y]], { ink: 'light', w: 1, p: 0.3, dots: false, wobble: 0 });
   });
   // woven in greys: Jacquard in three-quarter view, dark coat, white cravat, cap
-  p.fill([[462, -370], [474, -446], [566, -446], [578, -370]], C.charcoal, { w: 5, p: 1, passes: 1 });
-  p.fill([[506, -446], [534, -446], [528, -410], [512, -410]], C.paper, { w: 3, p: 1, passes: 1 });
-  const jh = ellipse(522, -492, 30, 38, 20);
-  p.fill(jh, C.mist, { w: 4, p: 1, passes: 1 });
-  p.fill(ellipse(514, -528, 36, 16, 16), C.slate, { w: 3, p: 1, passes: 1 });
-  p.dot(512, -494, 2.2, 'dark', 0.9);
-  p.dot(532, -494, 2.2, 'dark', 0.9);
-  p.pen([[524, -490], [530, -478], [524, -476]], { ink: 'dark', w: 1, p: 0.7, dots: false });
-  p.pen([[514, -466], [530, -466]], { ink: 'dark', w: 1, p: 0.6, dots: false });
-  p.outline(jh, { ink: 'dark', w: 1, p: 0.6 });
+  const jCoat = smooth(
+    [
+      [456, -370],
+      [468, -438],
+      [496, -454],
+      [548, -454],
+      [574, -436],
+      [584, -370],
+    ],
+    false,
+    1
+  );
+  p.fill(jCoat, C.charcoal, { w: 4.5, p: 0.94, passes: 1, lit: 0 });
+  // high 1830s notched lapels & folded white silk cravat
+  p.fill([[502, -456], [538, -456], [530, -404], [512, -404]], C.paper, { w: 3, p: 0.96, passes: 1, lit: 0 });
+  p.pen([[496, -452], [511, -406], [521, -424], [531, -406], [546, -452]], {
+    ink: 'dark',
+    w: 1.2,
+    p: 0.72,
+    dots: false,
+  });
+  const jh = smooth(
+    [
+      [494, -514],
+      [512, -532],
+      [538, -526],
+      [549, -504],
+      [547, -482],
+      [536, -460],
+      [516, -456],
+      [498, -470],
+      [491, -492],
+    ],
+    true,
+    2
+  );
+  p.fill(jh, mix(C.ivory, C.mist, 0.45), { w: 3.5, p: 0.94, passes: 1, lit: 0 });
+  p.scribble(ellipse(503, -486, 9, 20, 12), { color: C.ash, w: 2.5, p: 0.48, alpha: 0.5, maxRows: 6 });
+  // silver-grey temple curls & weaver's cap
+  p.fill(smooth([[488, -496], [486, -518], [500, -526], [498, -482]], true, 1), C.slate, {
+    w: 2.8,
+    p: 0.92,
+    passes: 1,
+    lit: 0,
+  });
+  const jCap = smooth([[487, -518], [504, -542], [538, -540], [552, -520], [520, -523]], true, 1);
+  p.fill(jCap, C.charcoal, { w: 3, p: 0.94, passes: 1, lit: 0 });
+  p.outline(jCap, { ink: 'dark', w: 1.1, p: 0.7 });
+  // expressive grisaille portrait eyes, brows, nose, and gentle mouth
+  for (const [ex, ey] of [
+    [514, -495],
+    [535, -494],
+  ] as const) {
+    p.pen([[ex - 4.5, ey - 5.5], [ex, ey - 7], [ex + 4, ey - 5.5]], { ink: 'dark', w: 1.1, p: 0.72, dots: false });
+    p.dot(ex, ey, 2.3, 'dark', 0.92);
+    p.dot(ex - 0.7, ey - 0.8, 0.75, C.ivory, 0.9);
+  }
+  p.pen([[526, -494], [531, -480], [525, -477]], { ink: 'dark', w: 1.15, p: 0.75, dots: false });
+  p.pen([[516, -469], [525, -467], [534, -469]], { ink: 'dark', w: 1.15, p: 0.7, dots: false });
+  p.outline(jh, { ink: 'dark', w: 1.1, p: 0.68 });
   // the weave runs over everything
   p.clip(rect(440, -580, 160, 210), () => {
     for (let y = -580; y < -370; y += 5) p.pen([[440, y], [600, y]], { ink: C.paper, w: 0.8, p: 0.25, dots: false, wobble: 0 });

@@ -270,9 +270,59 @@ function draw(p: Painter): void {
       p.wax([[bx, DOOR.y1], [bx, DOOR.y0 - 10 - band * 16]], [C.sand, C.clay, C.wheat][band], { w: 15, p: 1, hand: 0.2 });
       for (let y = DOOR.y0 + 10; y < DOOR.y1; y += 34) p.dot(bx, y + band * 11, 3, 'sepia', 0.7);
     }
-    // a river goddess at the foot of each jamb, as on early shrine doors
-    p.fill(ellipse(x + sx * 24, DOOR.y1 - 50, 18, 40, 14), C.ochre, { w: 4, p: 1, passes: 1 });
-    p.fill(circle(x + sx * 24, DOOR.y1 - 100, 12, 12), C.ochre, { w: 3, p: 1, passes: 1 });
+    // a carved Gupta sandstone river goddess (Ganga / Yamuna) in tribhanga S-curve at the foot of each jamb
+    const gx = x + sx * 24;
+    const gy = DOOR.y1;
+    // recessed arched shrine niche behind the relief figure
+    const niche: Pt[] = smooth(
+      [
+        [gx - 18, gy - 6],
+        [gx - 18, gy - 96],
+        [gx, gy - 122],
+        [gx + 18, gy - 96],
+        [gx + 18, gy - 6],
+      ],
+      false,
+      1
+    );
+    p.scribble(niche, { color: shade(C.clay, -0.28), w: 4.5, p: 0.72, alpha: 0.65, maxRows: 10 });
+    p.pen(niche, { ink: 'sepia', w: 1.3, p: 0.72, dots: false });
+    // tribhanga S-sway carved sandstone silhouette: lotus pedestal, swayed hips, narrow waist, shoulders
+    const sway = -sx * 3.5;
+    const statue: Pt[] = smooth(
+      [
+        [gx - 11, gy - 12],
+        [gx - 13 - sway, gy - 46],
+        [gx - 6 + sway * 0.5, gy - 66],
+        [gx - 12, gy - 84],
+        [gx + 12, gy - 84],
+        [gx + 6 + sway * 0.5, gy - 66],
+        [gx + 13 - sway, gy - 46],
+        [gx + 11, gy - 12],
+      ],
+      true,
+      2
+    );
+    p.scribble(statue, { color: C.ochre, w: 3.6, p: 0.94, angle: 68, maxRows: 10 });
+    p.outline(statue, { ink: 'sepia', w: 1.25, p: 0.8, dots: false });
+    // carved head, tiered mukuta crown, necklace, and sacred kalasha water pot
+    const gHead = circle(gx + sway * 0.4, gy - 96, 9.5, 14);
+    p.scribble(gHead, { color: C.ochre, w: 3, p: 0.94, maxRows: 6 });
+    p.outline(gHead, { ink: 'sepia', w: 1.15, p: 0.8, dots: false });
+    const crown: Pt[] = [
+      [gx - 7 + sway * 0.4, gy - 103],
+      [gx + sway * 0.4, gy - 116],
+      [gx + 7 + sway * 0.4, gy - 103],
+    ];
+    p.scribble(crown, { color: C.wheat, w: 2.5, p: 0.92, maxRows: 4 });
+    p.outline(crown, { ink: 'sepia', w: 1.0, p: 0.75, dots: false });
+    p.pen([[gx - 8, gy - 80], [gx, gy - 73], [gx + 8, gy - 80]], { ink: 'sepia', w: 1.05, p: 0.72, dots: false });
+    p.pen([[gx - 11 - sway, gy - 50], [gx + 11 - sway, gy - 48]], { ink: 'sepia', w: 1.1, p: 0.72, dots: false });
+    // lotus pedestal & held water vessel
+    p.wax([[gx - 14, gy - 9], [gx + 14, gy - 9]], C.wheat, { w: 4.2, p: 0.92, hand: 0.12 });
+    const pot = circle(gx - sx * 11, gy - 68, 5.2, 10);
+    p.scribble(pot, { color: C.wheat, w: 2.2, p: 0.94, maxRows: 4 });
+    p.outline(pot, { ink: 'sepia', w: 1.0, p: 0.78, dots: false });
   }
   for (let band = 0; band < 3; band++) {
     const y = DOOR.y0 - 6 - band * 16;

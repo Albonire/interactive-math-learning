@@ -1,9 +1,10 @@
 import { workshop } from '../kit/scenery';
 import { draw_actor } from '../kit/actors';
-import { Pt, arc, circle, ellipse, rect } from '../engine/geom';
+import { Pt, arc, circle, ellipse, rect, smooth } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { rng } from '../engine/rng';
+import { crayonCloth, crayonHair, crayonSkin, hairInkOf, skinInkOf } from '../kit/craft';
 import { floor, groundShadow, house, woodGrain } from '../kit/build';
 import { cloud, sky, tree } from '../kit/nature';
 import { book } from '../kit/props';
@@ -171,42 +172,99 @@ function draw(p: Painter): void {
     [660, C.plum, C.umber, 'short', C.skin1],
   ];
   for (const [x, coat, hair, style, skin] of students) {
-    // a jacket over the shoulders with its centre seam, a collar, the ears
-    const back = ellipse(x, 620, 110, 120, 24).filter(([, y]) => y <= 620);
-    p.fill(back, coat, { w: 8, p: 1, angle: 80 });
-    p.clip(back, () => {
-      p.glaze(rect(x - 110, 500, 60, 130), shade(coat, 0.3), 0.3);
-      p.glaze(rect(x + 50, 500, 60, 130), C.night, 0.2);
-      p.pen([[x, 530], [x + 2, 620]], { ink: shade(coat, -0.4), w: 1.4, p: 0.6, dots: false });
+    // subtle inward lean toward Noether's blackboard
+    const lean = x < -100 ? 6 : x > 250 ? -6 : 2;
+    const back = smooth(
+      [
+        [x - 108, 620],
+        [x - 96, 542],
+        [x - 44 + lean * 0.4, 514],
+        [x + 44 + lean * 0.4, 514],
+        [x + 96, 542],
+        [x + 108, 620],
+      ],
+      false,
+      2
+    );
+    crayonCloth(p, back, coat, 1.25, { edge: 1.75, angle: 78, maxRows: 14, seed: `stbk${x}` });
+    p.pen([[x + lean * 0.3, 528], [x + 1, 620]], { ink: shade(coat, -0.45), w: 1.4, p: 0.65, dots: false });
+
+    const collar: Pt[] = smooth(
+      [
+        [x - 38 + lean * 0.5, 518],
+        [x + lean * 0.5, 532],
+        [x + 38 + lean * 0.5, 518],
+        [x + 32 + lean * 0.6, 503],
+        [x - 32 + lean * 0.6, 503],
+      ],
+      true,
+      1
+    );
+    crayonCloth(p, collar, style === 'bun' || style === 'bob' ? C.ivory : shade(coat, -0.16), 1.0, {
+      edge: 1.4,
+      maxRows: 6,
+      hatch: false,
+      seed: `stcl${x}`,
     });
-    p.outline(back, { w: 1.8, p: 0.8 });
-    const collar: Pt[] = [[x - 40, 520], [x, 534], [x + 40, 520], [x + 36, 506], [x - 36, 506]];
-    p.fill(collar, style === 'bun' ? C.ivory : shade(coat, -0.15), { w: 3, p: 1, passes: 1 });
-    p.outline(collar, { w: 1.3, p: 0.7 });
-    const head = ellipse(x, 470, 56, 62, 24);
-    p.fill(head, skin, { w: 5, p: 1, passes: 1 });
-    const hairShape = ellipse(x, 452, 60, 50, 24);
-    p.fill(hairShape, hair, { w: 6, p: 1, passes: 1 });
-    p.clip(hairShape, () => {
-      // strands combed down the back of the head, and the light on the crown
-      for (let k = -4; k <= 4; k++) p.pen([[x + k * 12, 404], [x + k * 13, 500]], { ink: shade(hair, -0.35), w: 1.2, p: 0.5, dots: false, smooth: 1 });
-      p.glaze(ellipse(x - 16, 424, 24, 12, 12), shade(hair, 0.4), 0.35);
-    });
-    if (style === 'bun') {
-      p.fill(circle(x, 410, 24, 14), hair, { w: 4, p: 1, passes: 1 });
-      p.pen(arc(x, 410, 16, 16, 0.3, 2.6, 8), { ink: shade(hair, -0.35), w: 1.2, p: 0.6, dots: false });
-      p.outline(circle(x, 410, 24, 14), { w: 1.3, p: 0.7 });
-    }
-    if (style === 'bob') p.fill(ellipse(x, 486, 64, 34, 20).filter(([, y]) => y > 480), hair, { w: 4, p: 1, passes: 1 });
+
+    const hx = x + lean;
     if (style !== 'bob') {
-      // the ears stand out from under the hair
       for (const s of [-1, 1]) {
-        const ear = ellipse(x + s * 58, 488, 8, 14, 10);
-        p.fill(ear, shade(skin, -0.06), { w: 2, p: 1, passes: 1 });
-        p.outline(ear, { w: 1.1, p: 0.7 });
+        const ear = ellipse(hx + s * 56, 480, 9, 14, 12);
+        crayonSkin(p, ear, shade(skin, -0.06), 0.95, { edge: 1.4, maxRows: 6, shadow: false, seed: `ster${x}${s}` });
+        p.pen([[hx + s * 55, 475], [hx + s * 58, 480], [hx + s * 55, 486]], {
+          ink: skinInkOf(skin),
+          w: 1.0,
+          p: 0.55,
+          dots: false,
+        });
       }
     }
-    p.outline(head, { w: 1.8, p: 0.8 });
+
+    // nape & lower head
+    const head = ellipse(hx, 464, 55, 60, 24);
+    crayonSkin(p, head, skin, 1.1, { edge: 1.65, maxRows: 11, seed: `sthd${x}` });
+
+    // sculpted back-of-head hair crown with combed directional strands
+    const hairShape =
+      style === 'bob'
+        ? smooth(
+            [
+              [hx - 61, 502],
+              [hx - 62, 444],
+              [hx - 36, 402],
+              [hx + 36, 402],
+              [hx + 62, 444],
+              [hx + 61, 502],
+              [hx + 24, 508],
+              [hx - 24, 508],
+            ],
+            true,
+            2
+          )
+        : smooth(
+            [
+              [hx - 56, 476],
+              [hx - 59, 440],
+              [hx - 34, 401],
+              [hx + 34, 401],
+              [hx + 59, 440],
+              [hx + 56, 476],
+              [hx + 28, 494],
+              [hx, 498],
+              [hx - 28, 494],
+            ],
+            true,
+            2
+          );
+    crayonHair(p, hairShape, hair, 1.15, { edge: 1.75, angle: 86, maxRows: 14, seed: `sthr${x}` });
+
+    if (style === 'bun') {
+      const bun = circle(hx, 406, 24, 16);
+      crayonHair(p, bun, hair, 1.0, { edge: 1.6, maxRows: 9, seed: `stbn${x}` });
+      p.wax([[hx - 29, 412], [hx + 29, 402]], C.brass, { w: 3.2, p: 0.92, hand: 0.1 });
+      p.pen(arc(hx, 406, 15, 15, 0.3, 2.7, 8), { ink: hairInkOf(hair), w: 1.2, p: 0.65, dots: false });
+    }
     // the notebook, written in, a pen across it, and an inkwell
     const nb: Pt[] = [[x + 10, 652], [x + 130, 648], [x + 134, 718], [x + 12, 722]];
     p.fill(nb, C.ivory, { w: 4, p: 1, passes: 1 });

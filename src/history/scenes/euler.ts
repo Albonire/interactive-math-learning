@@ -127,14 +127,42 @@ function bridge(p: Painter, br: Bridge): void {
   }
 }
 
-/** A tiny townsperson seen from above and in front. */
+/** A tiny 18th-century Konigsberg townsperson in frock coat and tricorne pacing a bridge. */
 function walker(p: Painter, x: number, y: number, coat: string, hat: string): void {
-  p.wax([[x - 5, y + 8], [x - 6, y + 20]], C.charcoal, { w: 4, p: 1, hand: 0 });
-  p.wax([[x + 5, y + 8], [x + 6, y + 20]], C.charcoal, { w: 4, p: 1, hand: 0 });
-  p.fill([[x - 10, y + 10], [x - 8, y - 8], [x + 8, y - 8], [x + 10, y + 10]], coat, { w: 4, p: 1, passes: 1 });
-  p.spot(x, y - 15, 8, C.skin1);
-  p.wax([[x - 9, y - 21], [x + 9, y - 21]], hat, { w: 5, p: 1, hand: 0 });
-  p.wax([[x - 5, y - 27], [x + 5, y - 27]], hat, { w: 8, p: 1, hand: 0 });
+  p.scribble(ellipse(x, y + 21, 9, 2.8, 10), { color: C.indigo, w: 2.2, p: 0.4, alpha: 0.32, maxRows: 3 });
+  // breeches, stockings, and shoes
+  p.wax([[x - 4.5, y + 8], [x - 5.5, y + 19]], C.charcoal, { w: 3.4, p: 0.94, hand: 0.12 });
+  p.wax([[x + 4.5, y + 8], [x + 5.5, y + 19]], C.charcoal, { w: 3.4, p: 0.94, hand: 0.12 });
+  p.dot(x - 5.8, y + 20, 1.8, '#201c28', 0.95);
+  p.dot(x + 5.8, y + 20, 1.8, '#201c28', 0.95);
+  // flared 18th-century frock coat + swinging arms + white cravat
+  const coatPoly: Pt[] = [
+    [x - 10.5, y + 10],
+    [x - 7.5, y - 8],
+    [x + 7.5, y - 8],
+    [x + 10.5, y + 10],
+  ];
+  p.scribble(coatPoly, { color: coat, w: 3.6, p: 0.92, angle: 72, gap: 0.46, maxRows: 6 });
+  p.wax([[x - 8, y - 6], [x - 11.5, y + 4]], shade(coat, -0.14), { w: 2.8, p: 0.9, hand: 0.15 });
+  p.wax([[x + 8, y - 6], [x + 11.5, y + 4]], shade(coat, 0.08), { w: 2.8, p: 0.9, hand: 0.15 });
+  p.outline(coatPoly, { ink: shade(coat, -0.52), w: 1.15, p: 0.82, dots: false });
+  p.dot(x, y - 5.5, 2.1, C.ivory, 0.95);
+  p.dot(x, y + 0.5, 1.1, C.brass, 0.9);
+  // warm head, tiny eyes, and cocked tricorne hat with gold braid glint
+  const hd = circle(x, y - 15, 6.2, 12);
+  p.scribble(hd, { color: C.skin1, w: 2.8, p: 0.95, gap: 0.42, maxRows: 5 });
+  p.outline(hd, { ink: shade(C.skin1, -0.5), w: 0.95, p: 0.75, dots: false });
+  p.dot(x - 2.1, y - 15, 0.9, '#231b24', 0.92);
+  p.dot(x + 2.1, y - 15, 0.9, '#231b24', 0.92);
+  const tricorne: Pt[] = [
+    [x - 11, y - 20],
+    [x, y - 28.5],
+    [x + 11, y - 20],
+    [x + 6, y - 18.5],
+    [x - 6, y - 18.5],
+  ];
+  p.scribble(tricorne, { color: hat, w: 2.8, p: 0.96, maxRows: 4 });
+  p.pencil([[x - 9, y - 20.5], [x, y - 27], [x + 9, y - 20.5]], C.brass, { w: 1.0, p: 0.75, hand: 0.1 });
 }
 
 /** A row of gabled houses along a street, front on. */

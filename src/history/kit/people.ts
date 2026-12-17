@@ -8,6 +8,7 @@ import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { lerp, rng } from '../engine/rng';
 import { castShadow } from './paint';
+import { clothInkOf, crayonCloth, crayonHair, crayonSkin, drawCraftedEye, skinInkOf } from './craft';
 
 export type Outfit = 'robe' | 'tunic' | 'dress' | 'coat' | 'suit' | 'wrap' | 'shirt' | 'toga' | 'skirt';
 export type Hair = 'short' | 'long' | 'bun' | 'bald' | 'curly' | 'wig' | 'bob' | 'braid' | 'none' | 'crop';
@@ -72,9 +73,10 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
   const child = !!o.child;
   const x = o.x;
   const y = o.y;
-  const ink = { w: Math.max(1.5, u * 0.082), p: 0.82 };
-  const skinInk = { ink: shade(skin, -0.52), w: Math.max(1.35, u * 0.072), p: 0.78 };
-  const clothInk = { ink: shade(color, -0.52), w: ink.w * 0.92, p: 0.78 };
+  const ink = { w: Math.max(1.4, u * 0.08), p: 0.84 };
+  const sCraft = Math.max(0.45, u / 16);
+  const skinInk = { ink: skinInkOf(skin), w: Math.max(1.3, u * 0.072), p: 0.8 };
+  const clothInk = { ink: clothInkOf(color), w: ink.w * 0.92, p: 0.8 };
 
   // ---- skeleton
   let hipY: number;
@@ -143,35 +145,29 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
     if (o.sleeves === 'short') {
       const top = smooth([root, elbow], false, 1);
       const sleeve = thicken(top, top.map((_, i) => wTop * lerp(1.06, 0.96, i / Math.max(1, top.length - 1))));
-      p.fill(shape, skin, { w: 5, p: 0.95, angle: 60 });
-      p.clip(shape, () => {
-        p.fill(thicken(upper, widths.map((ww) => ww * 0.48)).map(([a, b]) => [a - f * 0.08 * u, b + 0.12 * u] as Pt), shade(skin, -0.18), { w: 4, p: 0.62, passes: 1, under: 0.22 });
-        p.glaze(thicken(upper, widths.map((ww) => ww * 0.26)).map(([a, b]) => [a + f * 0.08 * u, b - 0.11 * u] as Pt), C.ivory, 0.22);
-      });
-      p.outline(shape, skinInk);
-      p.fill(sleeve, color, { w: 6, p: 0.95, angle: 50 });
-      p.clip(sleeve, () => {
-        p.fill(sleeve.map(([a, b]) => [a - f * 0.12 * u, b + 0.12 * u] as Pt), shade(color, -0.2), { w: 4, p: 0.65, passes: 1, under: 0.2 });
-      });
-      p.outline(sleeve, clothInk);
+      crayonSkin(p, shape, skin, sCraft, { edge: 1.8, maxRows: 11, seed: `psa${side}` });
+      crayonCloth(p, sleeve, color, sCraft, { edge: 1.9, maxRows: 9, seed: `pss${side}` });
     } else {
-      p.fill(shape, sleeveColor, { w: 6, p: 0.95, angle: 50, seed: side, lit: 0.4 });
-      p.clip(shape, () => {
-        // Cool shadow underside + warm sunlit rim along the upper edge (last-lantern cel-crayon modeling)
-        const shStrip = thicken(upper, widths.map((ww) => ww * 0.48)).map(([a, b]) => [a - f * 0.1 * u, b + 0.15 * u] as Pt);
-        p.fill(shStrip, shade(sleeveColor, -0.22), { w: 4, p: 0.72, passes: 1, under: 0.24 });
-        p.glaze(thicken(upper, widths.map((ww) => ww * 0.28)).map(([a, b]) => [a + f * 0.08 * u, b - 0.14 * u] as Pt), shade(sleeveColor, 0.28), 0.36);
-      });
+      if (sleeveColor === skin) {
+        crayonSkin(p, shape, skin, sCraft, {
+          edge: skip > 0 ? 0 : 1.8,
+          maxRows: 12,
+          seed: `pba${side}`,
+        });
+      } else {
+        crayonCloth(p, shape, sleeveColor, sCraft, {
+          edge: skip > 0 ? 0 : 1.9,
+          maxRows: 12,
+          seed: `pca${side}`,
+        });
+      }
       if (skip > 0) {
         p.pen(railA.slice(skip), { ...armInk, dots: false });
         p.pen(railB.slice(0, railB.length - skip), { ...armInk, dots: false });
         p.pen([railA[skip], [lerp(railA[skip][0], railB[railB.length - 1 - skip][0], 0.5) - side * 0.14 * u, lerp(railA[skip][1], railB[railB.length - 1 - skip][1], 0.5) + 0.1 * u]], { ...armInk, w: armInk.w * 0.58, p: 0.5, dots: false });
-      } else {
-        p.outline(shape, armInk);
       }
       // Sculpted elbow cloth compression folds
       p.pen([[elbow[0] - 0.18 * u, elbow[1] - 0.04 * u], [elbow[0] + 0.12 * u, elbow[1] + 0.12 * u]], { ...armInk, w: armInk.w * 0.56, p: 0.52, dots: false });
-      p.pen([[elbow[0] - 0.08 * u, elbow[1] + 0.12 * u], [elbow[0] + 0.15 * u, elbow[1] + 0.22 * u]], { ...armInk, w: armInk.w * 0.46, p: 0.42, dots: false });
       if (o.trim && sleeveColor !== skin) {
         const [ex, ey] = upper[upper.length - 2];
         p.wax([[ex, ey], hand], o.trim, { w: wEnd * 0.48, p: 0.92, hand: 0.1 });
@@ -213,7 +209,7 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
   const shoes = o.shoes ?? C.umber;
   const legC = outfit === 'coat' ? o.second ?? C.charcoal : outfit === 'suit' || outfit === 'shirt' ? second : skin;
   const legInk = legC === skin ? skinInk : { ink: shade(legC, -0.52), w: ink.w * 0.88, p: 0.78 };
-  const sandal = outfit === 'toga' || outfit === 'wrap' || (outfit === 'tunic' && !o.shoes);
+  const sandal = outfit === 'toga' || outfit === 'wrap' || outfit === 'skirt' || (outfit === 'tunic' && !o.shoes);
   let lap: Pt | undefined;
   const longHem = outfit === 'robe' || outfit === 'dress' || outfit === 'toga';
   if (pose === 'sit') {
@@ -298,9 +294,63 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
     true,
     2
   );
-  if (outfit === 'wrap' || outfit === 'toga') {
+  if (outfit === 'skirt' && o.sleeves === 'none') {
+    // bare-chested ancient Egyptian surveyor wearing a pleated shendyt kilt from the waist down
+    const chestPoly = smooth(
+      [
+        [hipX - sw * 0.95, shoulderY - 0.05 * u],
+        [hipX - sw * 1.0, shoulderY + 0.5 * u],
+        [hipX - waistW, waistY + 0.16 * u],
+        [hipX + waistW, waistY + 0.16 * u],
+        [hipX + sw * 1.0, shoulderY + 0.5 * u],
+        [hipX + sw * 0.95, shoulderY - 0.05 * u],
+        [hipX + 0.35 * u, shoulderY - 0.25 * u],
+        [hipX - 0.35 * u, shoulderY - 0.25 * u],
+      ],
+      true,
+      2
+    );
+    crayonSkin(p, chestPoly, skin, sCraft, { edge: 1.85, maxRows: 13, seed: `${o.seed ?? ''}chst` });
+    const kiltPoly = smooth(
+      [
+        [hipX - waistW * 1.02, waistY],
+        [hipX - flare, hemBottom],
+        [hipX + flare, hemBottom],
+        [hipX + waistW * 1.02, waistY],
+      ],
+      true,
+      1
+    );
+    crayonCloth(p, kiltPoly, color, sCraft, { edge: 1.95, maxRows: 14, seed: `${o.seed ?? ''}klt` });
+    for (let i = -2; i <= 2; i++) {
+      p.pen(
+        [
+          [hipX + i * waistW * 0.36, waistY + 0.2 * u],
+          [hipX + i * flare * 0.36, hemBottom - 0.12 * u],
+        ],
+        { ...clothInk, w: ink.w * 0.48, p: 0.48, dots: false }
+      );
+    }
+    if (o.belt) {
+      const beltPoly: Pt[] = [
+        [hipX - waistW * 1.05, waistY - 0.16 * u],
+        [hipX + waistW * 1.05, waistY - 0.16 * u],
+        [hipX + waistW * 1.06, waistY + 0.18 * u],
+        [hipX - waistW * 1.06, waistY + 0.18 * u],
+      ];
+      crayonCloth(p, beltPoly, o.belt, sCraft, { edge: 1.5, maxRows: 6, hatch: false, seed: `${o.seed ?? ''}blt` });
+      const kx = hipX + f * 0.22 * u;
+      for (const e of [-1, 1]) {
+        p.wax([[kx, waistY + 0.1 * u], [kx + e * 0.14 * u + f * 0.1 * u, waistY + 0.95 * u]], o.belt, {
+          w: 0.2 * u,
+          p: 0.95,
+          hand: 0.25,
+        });
+      }
+    }
+  } else if (outfit === 'wrap' || outfit === 'toga') {
     // bare torso under a draped garment slung over one shoulder with layered himation folds
-    p.fill(body, skin, { w: 6, p: 0.95, angle: 70 });
+    crayonSkin(p, body, skin, sCraft, { edge: 1.85, maxRows: 14, seed: `${o.seed ?? ''}wsk` });
     const s0 = f > 0 ? -1 : 1;
     const drape: Pt[] = smooth(
       [
@@ -314,26 +364,7 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
       true,
       2
     );
-    p.fill(drape, color, { w: 6, p: 0.95, angle: 35, cross: true, lit: 0.45 });
-    // Sculpted diagonal cloth shading and sunlit rib inside the toga
-    p.clip(drape, () => {
-      const shadowFold = drape.map(([dx, dy]) => [lerp(dx, hipX - f * flare * 1.05, 0.42), dy + 0.12 * u] as Pt);
-      p.fill(shadowFold, shade(color, -0.15), { w: 6, p: 0.65, passes: 1, under: 0.22 });
-      const sashFold: Pt[] = smooth(
-        [
-          [hipX + s0 * sw * 0.85, shoulderY - 0.05 * u],
-          [hipX + s0 * 0.1 * u, waistY - 0.1 * u],
-          [hipX - s0 * waistW * 0.95, waistY + 0.6 * u],
-          [hipX - s0 * flare * 0.85, waistY + 1.25 * u],
-          [hipX + s0 * 0.25 * u, waistY + 0.55 * u],
-          [hipX + s0 * sw * 0.95, shoulderY + 0.45 * u],
-        ],
-        true,
-        2
-      );
-      p.fill(sashFold, shade(color, 0.08), { w: 5, p: 0.8, passes: 1, under: 0.35 });
-      p.pen(sashFold.slice(0, 4), { ...clothInk, w: ink.w * 0.52, p: 0.45, dots: false });
-    });
+    crayonCloth(p, drape, color, sCraft, { edge: 1.95, maxRows: 15, seed: `${o.seed ?? ''}wdr` });
     if (o.trim) {
       const trimLine = smooth(
         [
@@ -347,9 +378,6 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
       p.wax(trimLine, o.trim, { w: u * 0.24, p: 0.95, hand: 0.2 });
     }
     garmentDetail(p, { outfit, body: drape, hipX, waistY, waistW, shoulderY, hemBottom, flare, sway, u, f, color, trim: o.trim, ink: clothInk, longHem, sit: pose === 'sit', R });
-    p.outline(body, skinInk);
-    p.outline(drape, clothInk);
-    // Graceful diagonal drapery pleats sweeping across the toga
     for (let i = 0; i < 4; i++) {
       const t = 0.2 + i * 0.18;
       const a0: Pt = [lerp(hipX + s0 * sw * 0.55, hipX - s0 * flare * 0.55, t), lerp(shoulderY + 0.2 * u, hemBottom - 0.6 * u, t)];
@@ -358,19 +386,7 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
       p.pen(smooth([a0, a1, a2], false, 2), { ...clothInk, w: ink.w * 0.52, p: 0.42, dots: false });
     }
   } else {
-    p.fill(body, color, { w: 7, p: 0.95, angle: 65, cross: true, lit: 0.45 });
-    // Rich 90s animated-feature lighting: cool indigo-tinted shadow side + warm sunlit rim + directional ink shadow hatching
-    p.clip(body, () => {
-      const side = body.map(([bx, by]) => [lerp(bx, hipX - f * flare * 1.08, 0.46), by] as Pt);
-      p.fill(side, shade(color, -0.22), { w: 6, p: 0.72, passes: 1, under: 0.3 });
-      p.glaze(side, C.indigo, 0.1);
-      // Dino-zoom directional pen shadow hatching nested cleanly inside the shaded side
-      p.hatch(side, { angle: f > 0 ? 52 : 128, gap: Math.max(4.8, 0.32 * u), ink: shade(color, -0.45), w: Math.max(0.85, ink.w * 0.42), p: 0.36 });
-      // Crisp warm sunlit rim along the key-light (+f) shoulder and chest
-      const lit = body.map(([bx, by]) => [lerp(bx, hipX + f * flare * 0.96, 0.76), lerp(by, shoulderY, 0.16)] as Pt);
-      p.glaze(lit, shade(color, 0.28), 0.34);
-      p.glaze(ellipse(hipX + f * sw * 0.52, shoulderY + 0.45 * u, sw * 0.55, 0.75 * u, 14), C.ivory, 0.18);
-    });
+    crayonCloth(p, body, color, sCraft, { edge: 0, maxRows: 16, seed: `${o.seed ?? ''}bdy` });
     garmentDetail(p, { outfit, body, hipX, waistY, waistW, shoulderY, hemBottom, flare, sway, u, f, color, trim: o.trim, ink: clothInk, longHem, sit: pose === 'sit', R });
     if (outfit === 'coat' || outfit === 'suit') {
       const front: Pt[] = [
@@ -529,28 +545,26 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
     true,
     2
   );
-  p.fill(head, skin, { w: 5, p: 1, angle: 40, under: 0.9, lit: 0.32 });
+  crayonSkin(p, head, skin, sCraft, { edge: 1.85, maxRows: 14, seed: `${o.seed ?? ''}hd` });
   p.clip(head, () => {
-    // flat crayon skin as in the drawn characters: a light shadow on the far
-    // side of the light and round rosy cheeks, no sculpting
-    const shadowSide: Pt[] = [
-      [hx - f * headR * 1.15, hy - headR * 1.15],
-      [hx - f * headR * 0.3, hy - headR * 1.15],
-      [hx - f * headR * 0.5, hy + headR * 0.15],
-      [hx - f * headR * 0.24, hy + headR * 0.88],
-      [hx + f * headR * 0.2, hy + headR * 1.18],
-      [hx - f * headR * 1.15, hy + headR * 1.18],
-    ];
-    p.glaze(shadowSide, shade(skin, -0.28), 0.22);
-    p.glaze(ellipse(hx + f * headR * 0.08, hy + headR * 0.38, headR * 0.19, headR * 0.15, 14), C.coral, 0.34);
-    p.spot(hx + f * headR * 0.08, hy + headR * 0.38, headR * 0.1, C.rose, 0.42);
-    p.glaze(ellipse(hx + f * headR * 0.74, hy + headR * 0.35, headR * 0.13, headR * 0.11, 12), C.coral, 0.26);
+    p.scribble(ellipse(hx + f * headR * 0.08, hy + headR * 0.38, headR * 0.19, headR * 0.14, 12), {
+      color: C.coral,
+      w: Math.max(1.4, headR * 0.1),
+      p: 0.45,
+      alpha: 0.42,
+      maxRows: 5,
+    });
+    p.scribble(ellipse(hx + f * headR * 0.74, hy + headR * 0.35, headR * 0.13, headR * 0.1, 10), {
+      color: C.coral,
+      w: Math.max(1.2, headR * 0.08),
+      p: 0.4,
+      alpha: 0.34,
+      maxRows: 4,
+    });
   });
-  p.outline(head, { ...skinInk, w: ink.w * 0.88, p: 0.8 });
   const covered = o.hat === 'headscarf' || o.hat === 'hood';
   if (!covered) {
-    p.fill(ear, shade(skin, -0.08), { w: 3, p: 1, passes: 1, under: 0.9 });
-    p.outline(ear, { ...skinInk, w: ink.w * 0.7, p: 0.76 });
+    crayonSkin(p, ear, shade(skin, -0.06), sCraft, { edge: 1.6, maxRows: 6, shadow: false, seed: `${o.seed ?? ''}ear` });
     p.pen(
       [
         [hx - f * headR * 0.8, hy - headR * 0.02],
@@ -561,22 +575,22 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
     );
   }
 
-  // ---- Storybook eyes, the same as the drawn characters: a dark oval with one
-  // catchlight, a single brow stroke and a nose of one bent line
+  // ---- Unified crafted eyes matching actors.ts and lakeside.ts
   const eyeY = hy + headR * 0.08;
   const e1: Pt = [hx + f * headR * 0.16, eyeY];
   const e2: Pt = [hx + f * headR * 0.6, eyeY - headR * 0.01];
-  const er = Math.max(1.6, headR * 0.12);
+  const er = Math.max(1.6, headR * 0.125);
   const eyeSpecs: Array<{ pt: Pt; sx: number }> = [
     { pt: e1, sx: 1.0 },
-    { pt: e2, sx: 0.82 },
+    { pt: e2, sx: 0.84 },
   ];
-  const eyeInk = '#2b1d17';
   const faceLayer = p.layerName;
   if (puppet) p.layer(`${tag}:eyes`, { rho: p.layerRho, anim: { ...headAnim, look: { at: [(e1[0] + e2[0]) / 2, eyeY], r: er * 0.22 } } });
   for (const { pt: e, sx } of eyeSpecs) {
-    p.glaze(ellipse(e[0], e[1], er * 0.72 * sx, er, 12), eyeInk, 0.96);
-    p.dot(e[0] + f * er * 0.24 * sx, e[1] - er * 0.4, Math.max(0.55, er * 0.24), 'white', 0.92);
+    drawCraftedEye(p, e[0], e[1], er * 0.8 * sx, er, f, sCraft, {
+      skin,
+      lashes: outfit === 'dress' || child,
+    });
   }
   p.layer(faceLayer);
 
@@ -840,34 +854,7 @@ function drawFrontHair(p: Painter, o: PersonOpts, c: Pt, r: number, f: number, w
     P(164 * deg, 0.96),
   ];
   const cap = smooth([...outer, ...inner], true, 2);
-  // Subtle forehead cast shadow right under the sweeping fringe
-  p.glaze(
-    smooth(
-      [
-        [c[0] + f * r * 0.6, c[1] - r * 0.46],
-        [c[0] + f * r * 0.05, c[1] - r * 0.42],
-        [c[0] - f * r * 0.54, c[1] - r * 0.3],
-        [c[0] - f * r * 0.54, c[1] - r * 0.52],
-        [c[0] + f * r * 0.6, c[1] - r * 0.66],
-      ],
-      true,
-      1
-    ),
-    C.indigo,
-    0.1
-  );
-  p.fill(cap, color, { w: 5, p: 1, angle: 20 + f * 30, under: 0.9 });
-  p.clip(cap, () => {
-    // Cool back-crown shadow + warm animated-feature specular sheen ribbon across the crown
-    p.glaze(ellipse(c[0] - f * r * 0.72, c[1] - r * 0.2, r * 0.65, r * 0.85, 14), shade(color, -0.35), 0.36);
-    p.glaze(ellipse(c[0] + f * r * 0.16, c[1] - r * 0.88, r * 0.68, r * 0.22, 14, -0.22 * f), shade(color, 0.3), 0.44);
-    for (let i = 0; i < 8; i++) {
-      const a = lerp(160, front - 10, i / 7) * deg;
-      const tone = shade(color, i % 2 ? 0.24 : -0.26);
-      p.wax([P(a - 5 * deg, lift - 0.04), P(a + 9 * deg, 0.74)], tone, { w: Math.max(1.4, r * 0.08), p: 0.76, hand: 0.35 });
-    }
-  });
-  p.outline(cap, { ink: shade(color, -0.45), w: w * 0.9, p: 0.82 });
+  crayonHair(p, cap, color, Math.max(0.45, r / 18), { edge: 1.85, maxRows: 12, seed: `pfh:${c[0]}` });
   // Sculpted S-curved foreground lock wisps & a lively stray crown tuft
   for (let i = 0; i < 3; i++) {
     const a = (196 + i * 38) * deg;

@@ -134,9 +134,46 @@ function draw(p: Painter): void {
   // a lamp post and a figure or two crossing it
   p.wax([[560, -62], [560, -150]], mix(C.charcoal, C.mist, 0.25), { w: 4, p: 1, hand: 0 });
   p.fill(smooth([[552, -150], [560, -164], [568, -150]], true, 1), mix(C.charcoal, C.mist, 0.25), { w: 2, p: 1, passes: 1 });
-  for (const [fx, fc] of [[330, C.brick], [372, C.indigo]] as const) {
-    p.fill(smooth([[fx - 6, -22], [fx - 4, -44], [fx + 4, -44], [fx + 6, -22]], true, 1), mix(fc, C.mist, 0.3), { w: 2, p: 1, passes: 1 });
-    p.dot(fx, -49, 4, mix(C.peach, C.mist, 0.2), 0.9);
+  for (const [fx, fc, skirt] of [
+    [330, C.brick, true],
+    [372, C.indigo, false],
+  ] as const) {
+    const coatTone = mix(fc, C.mist, 0.28);
+    const darkTone = mix(C.charcoal, C.mist, 0.3);
+    p.scribble(ellipse(fx, -16, 7, 2, 10), { color: darkTone, w: 1.8, p: 0.38, alpha: 0.32, maxRows: 3 });
+    if (!skirt) {
+      p.wax([[fx - 2.4, -24], [fx - 3.2, -16]], darkTone, { w: 2.2, p: 0.9, hand: 0.1 });
+      p.wax([[fx + 2.4, -24], [fx + 3.2, -16]], darkTone, { w: 2.2, p: 0.9, hand: 0.1 });
+    }
+    const body = smooth(
+      skirt
+        ? [
+            [fx - 7.5, -17],
+            [fx - 4.2, -33],
+            [fx - 4.8, -44],
+            [fx + 4.8, -44],
+            [fx + 4.2, -33],
+            [fx + 7.5, -17],
+          ]
+        : [
+            [fx - 5.8, -23],
+            [fx - 4.8, -44],
+            [fx + 4.8, -44],
+            [fx + 5.8, -23],
+          ],
+      true,
+      1
+    );
+    p.scribble(body, { color: coatTone, w: 2.6, p: 0.92, maxRows: 6 });
+    p.outline(body, { ink: shade(coatTone, -0.45), w: 0.95, p: 0.72, dots: false });
+    p.dot(fx, -49, 4.2, mix(C.peach, C.mist, 0.18), 0.95);
+    // 1870s bonnet or top-hat silhouette
+    if (skirt) {
+      p.wax([[fx - 4.5, -52], [fx + 3.5, -52]], mix(C.plum, C.mist, 0.28), { w: 3.4, p: 0.9, hand: 0.15 });
+    } else {
+      p.wax([[fx - 5.5, -53], [fx + 5.5, -53]], darkTone, { w: 2.2, p: 0.92, hand: 0.05 });
+      p.wax([[fx - 3.4, -57], [fx + 3.4, -57]], darkTone, { w: 4.5, p: 0.92, hand: 0.05 });
+    }
   }
 
   // ---------------------------------------------------------------- the study
