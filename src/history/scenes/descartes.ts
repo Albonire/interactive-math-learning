@@ -4,7 +4,7 @@ import { Pt, circle, ellipse, rect, smooth, spline } from '../engine/geom';
 import { liveFlame } from '../kit/paint';
 import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
-import { rng } from '../engine/rng';
+import { lerp, rng } from '../engine/rng';
 import { cloud, sky } from '../kit/nature';
 import { curtain, groundShadow, stool, table, woodGrain } from '../kit/build';
 import { book, candle, candleHalo, globeStand } from '../kit/props';
@@ -129,8 +129,23 @@ function draw(p: Painter): void {
   for (const w of [rect(-820, -820, 1640, WY0 + 820), rect(-820, WY0, WX0 + 820, 260 - WY0), rect(WX1, WY0, 820 - WX1, 260 - WY0), rect(WX0, WY1, WX1 - WX0, 260 - WY1)]) {
     p.fill(w, wallC, { w: 12, p: 0.95, angle: 80 });
   }
-  // daylight falling from the window across the wall
-  p.light(P.x + 200, P.y + 80, 700, C.ivory, 0.3);
+  // the lime plaster is uneven: broad cloudy patches, darker under the beams and
+  // into the corners, a little warmer where the window light reaches
+  const plaster = rng(ID, 'plaster');
+  for (let k = 0; k < 9; k++) {
+    const x = -800 + plaster() * 1500;
+    const y = -420 + plaster() * 520;
+    p.glaze(ellipse(x, y, 90 + plaster() * 120, 50 + plaster() * 70, 18, plaster() * 3), shade(wallC, plaster() < 0.5 ? -0.08 : 0.06), 0.3);
+  }
+  p.glaze(rect(-820, -440, 1640, 70), C.umber, 0.2);
+  p.glaze(rect(-820, -440, 1640, 26), C.night, 0.16);
+  p.glaze(rect(-820, -440, 120, 560), C.umber, 0.14);
+  p.glaze(ellipse(WX0 - 40, -150, 220, 260, 24), C.ivory, 0.26);
+  // a few cracks and old nail holes in the plaster
+  for (const [x, y, l, a] of [[-320, -380, 60, 1.2], [-120, 40, 44, 2.1], [700, -120, 52, 1.6]] as const) {
+    p.pen([[x, y], [x + Math.cos(a) * l * 0.5 + 6, y + Math.sin(a) * l * 0.5], [x + Math.cos(a) * l, y + Math.sin(a) * l]], { ink: shade(wallC, -0.4), w: 1.1, p: 0.5, dots: false });
+  }
+  for (const [x, y] of [[-200, -120], [-40, -300], [760, -360]] as const) p.spot(x, y, 2.2, shade(wallC, -0.5), 0.7);
   // the beamed ceiling
   const ceil = rect(-820, -820, 1640, 380);
   p.fill(ceil, shade(C.umber, -0.1), { w: 12, p: 1, angle: 2 });
@@ -165,6 +180,83 @@ function draw(p: Painter): void {
   p.outline(map, { ink: 'sepia', w: 1.6, p: 0.8 });
   for (const ry of [my0 - 6, my0 + mh + 6]) p.wax([[mx0 - 14, ry], [mx0 + mw + 14, ry]], C.cocoa, { w: 10, p: 1, hand: 0 });
   p.pen([[mx0 + 40, my0 - 6], [mx0 + mw / 2, my0 - 60], [mx0 + mw - 40, my0 - 6]], { ink: 'dark', w: 1.4, p: 0.8, dots: false });
+
+  // his print of the vortices: every star at the heart of a whirl of matter,
+  // the whirls packed together like cells
+  const vx = -228;
+  const vy = -300;
+  const vw = 150;
+  const vh = 124;
+  const print = rect(vx - vw / 2, vy - vh / 2, vw, vh);
+  drop(p, print, 8, 10);
+  p.fill(rect(vx - vw / 2 - 12, vy - vh / 2 - 12, vw + 24, vh + 24), C.cocoa, { w: 5, p: 1, passes: 1 });
+  p.fill(print, mix(C.cream, C.ivory, 0.5), { w: 5, p: 1, passes: 1, under: 0.9 });
+  p.clip(print, () => {
+    const cells: Array<[number, number, number]> = [[vx - 30, vy - 14, 40], [vx + 42, vy - 30, 34], [vx + 30, vy + 40, 30], [vx - 46, vy + 44, 28], [vx + 78, vy + 28, 24], [vx - 82, vy - 50, 26]];
+    for (const [cx, cy, r] of cells) {
+      for (let k = 1; k <= 3; k++) {
+        const rr = (r * k) / 3;
+        p.pen(ellipse(cx, cy, rr, rr * 0.86, 20, k * 0.4), { ink: 'sepia', w: 1, p: 0.6, dots: false, closed: true });
+      }
+      p.spot(cx, cy, 3, C.marigold, 1);
+      for (let k = 0; k < 3; k++) p.dot(cx + Math.cos(k * 2.1 + r) * r * 0.66, cy + Math.sin(k * 2.1 + r) * r * 0.56, 1.4, 'sepia', 0.8);
+    }
+  });
+  p.outline(print, { ink: 'sepia', w: 1.2, p: 0.8 });
+  p.outline(rect(vx - vw / 2 - 12, vy - vh / 2 - 12, vw + 24, vh + 24), { w: 1.6, p: 0.85 });
+  p.text('VORTICES', vx, vy + vh / 2 + 34, { size: 14, ink: 'sepia', font: 'gentium' });
+  p.pen([[vx, vy - vh / 2 - 12], [vx, vy - vh / 2 - 40]], { ink: 'dark', w: 1.2, p: 0.7, dots: false });
+  p.spot(vx, vy - vh / 2 - 42, 3, C.charcoal, 1);
+
+  // a wall shelf on two brackets: an hourglass, a ground lens on its stand, a
+  // jar of quills and two books leaning together
+  const sy = -96;
+  const shelfBoard = rect(-360, sy, 270, 16);
+  drop(p, shelfBoard, 4, 14);
+  for (const bxk of [-330, -126]) {
+    const br: Pt[] = [[bxk - 6, sy + 16], [bxk + 6, sy + 16], [bxk + 6, sy + 60], [bxk - 6, sy + 30]];
+    p.fill(br, C.bark, { w: 3, p: 1, passes: 1 });
+    p.outline(br, { w: 1.2, p: 0.8 });
+  }
+  p.fill(shelfBoard, shade(C.bark, 0.1), { w: 4, p: 1, passes: 1, angle: 2 });
+  p.pen([[-360, sy + 3], [-90, sy + 3]], { ink: shade(C.bark, 0.45), w: 1.4, p: 0.7, dots: false });
+  p.outline(shelfBoard, { w: 1.4, p: 0.85 });
+  // the hourglass
+  const hx = -320;
+  p.fill(rect(hx - 20, sy - 8, 40, 8), C.bark, { w: 2, p: 1, passes: 1 });
+  p.fill(rect(hx - 20, sy - 80, 40, 8), C.bark, { w: 2, p: 1, passes: 1 });
+  const glass: Pt[] = [[hx - 14, sy - 72], [hx + 14, sy - 72], [hx + 3, sy - 41], [hx + 14, sy - 8], [hx - 14, sy - 8], [hx - 3, sy - 41]];
+  p.fill(glass, mix(C.mist, C.ivory, 0.5), { w: 2, p: 0.7, passes: 1 });
+  p.fill([[hx - 10, sy - 64], [hx + 10, sy - 64], [hx + 2, sy - 44], [hx - 2, sy - 44]], C.wheat, { w: 2, p: 1, passes: 1 });
+  p.fill([[hx - 11, sy - 8], [hx + 11, sy - 8], [hx + 4, sy - 20], [hx - 4, sy - 20]], C.wheat, { w: 2, p: 1, passes: 1 });
+  p.pen([[hx, sy - 44], [hx, sy - 20]], { ink: C.ochre, w: 1, p: 0.8, dots: false });
+  p.outline(glass, { w: 1.1, p: 0.8 });
+  for (const d of [-1, 1]) p.pen([[hx + d * 18, sy - 72], [hx + d * 18, sy - 8]], { ink: C.bark, w: 2.4, p: 1, dots: false, wobble: 0 });
+  // the lens he ground for La Dioptrique, on a little brass stand
+  const lx = -250;
+  p.pen([[lx, sy], [lx, sy - 34]], { ink: C.brass, w: 3, p: 1, dots: false, wobble: 0 });
+  p.fill(ellipse(lx, sy - 2, 14, 4, 12), C.brass, { w: 2, p: 1, passes: 1 });
+  const lensShape = ellipse(lx, sy - 54, 9, 22, 16);
+  p.fill(lensShape, mix(C.mist, C.ivory, 0.3), { w: 2, p: 0.8, passes: 1 });
+  p.pen(ellipse(lx, sy - 54, 11, 24, 16), { ink: C.brass, w: 2.4, p: 1, dots: false, closed: true });
+  p.dot(lx - 3, sy - 62, 2, 'white', 0.9);
+  // a jar of quills
+  const jx = -196;
+  const jar = smooth([[jx - 14, sy], [jx - 16, sy - 30], [jx - 10, sy - 40], [jx + 10, sy - 40], [jx + 16, sy - 30], [jx + 14, sy]], false, 1);
+  for (const [a, c] of [[-0.35, C.ivory], [0.1, C.cream], [0.4, C.ivory]] as const) {
+    p.wax([[jx, sy - 34], [jx + Math.sin(a) * 60, sy - 34 - Math.cos(a) * 60]], c, { w: 5, p: 1, hand: 0.2 });
+    p.pen([[jx, sy - 34], [jx + Math.sin(a) * 62, sy - 34 - Math.cos(a) * 62]], { ink: 'sepia', w: 1, p: 0.7, dots: false });
+  }
+  p.fill([...jar, [jx - 14, sy]], C.blue, { w: 3, p: 1, passes: 1 });
+  p.pen([[jx - 14, sy - 22], [jx + 14, sy - 22]], { ink: C.ivory, w: 2, p: 0.8, dots: false });
+  p.outline([...jar, [jx - 14, sy]], { w: 1.2, p: 0.8 });
+  // two books, one leaning on the other
+  p.fill(rect(-160, sy - 70, 18, 70), C.forest, { w: 3, p: 1, passes: 1 });
+  p.pen([[-160, sy - 56], [-142, sy - 56]], { ink: C.brass, w: 1.6, p: 0.9, dots: false });
+  p.outline(rect(-160, sy - 70, 18, 70), { w: 1.2, p: 0.8 });
+  const lean: Pt[] = [[-140, sy], [-122, sy], [-102, sy - 62], [-120, sy - 66]];
+  p.fill(lean, C.rust, { w: 3, p: 1, passes: 1 });
+  p.outline(lean, { w: 1.2, p: 0.8 });
 
   // the window: frame, mullion, transom, the lights glazed with leaded quarries
   quarries(p, { x0: P.x + HALF + 20, y0: P.y - HALF, x1: WX1 - 20, y1: P.y + HALF });
@@ -228,6 +320,12 @@ function draw(p: Painter): void {
     }
   }
   p.glaze(rect(-820, fy, 1640, 40), C.night, 0.12);
+  // the window's light lying across the tiles, with the shadow of its cross
+  const patch: Pt[] = [[WX0 - 40, fy + 30], [WX1 - 60, fy + 30], [WX1 - 200, 640], [WX0 - 260, 640]];
+  p.glaze(patch, C.butter, 0.28);
+  p.glaze(patch, C.ivory, 0.18);
+  const midT = (P.x + HALF + 10 - WX0) / (WX1 - WX0);
+  p.glaze([[lerp(WX0 - 40, WX1 - 60, midT) - 8, fy + 30], [lerp(WX0 - 40, WX1 - 60, midT) + 8, fy + 30], [lerp(WX0 - 260, WX1 - 200, midT) + 14, 640], [lerp(WX0 - 260, WX1 - 200, midT) - 14, 640]], C.night, 0.14);
 
   // 12fps live ceiling fly with real-time Cartesian (x, y) coordinate projections + candle flame
   p.live('cartesian-fly', { rho: 1 }, (lp, t) => {
@@ -339,6 +437,11 @@ function draw(p: Painter): void {
   p.fill(rect(-800, 540, 150, 120), C.rust, { w: 6, p: 1, passes: 1, cross: true });
   for (let k = 0; k < 5; k++) p.spot(-790 + k * 34, 530, 7, C.brass, 1);
   p.outline(chair, { w: 2, p: 0.85 });
+}
+
+/** The shadow a thing hung on the wall throws on it, pushed down and away from the window. */
+function drop(p: Painter, shape: Pt[], dx: number, dy: number): void {
+  p.glaze(shape.map(([x, y]) => [x - dx, y + dy] as Pt), C.umber, 0.26);
 }
 
 export const descartes: SceneDef = {

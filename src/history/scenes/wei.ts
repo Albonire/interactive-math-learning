@@ -4,9 +4,9 @@ import { Pt, circle, ellipse, rect, smooth, spline } from '../engine/geom';
 import { liveWaterRipples } from '../kit/paint';
 import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
-import { TAU, rng } from '../engine/rng';
+import { TAU, lerp, rng } from '../engine/rng';
 import { birds, ridge, sky } from '../kit/nature';
-import { groundShadow, woodGrain } from '../kit/build';
+import { floor, groundShadow, woodGrain } from '../kit/build';
 import { butterfly, steam } from '../kit/life';
 import { snail, tally } from '../kit/motif';
 import { SceneDef, portalOf } from './types';
@@ -195,13 +195,50 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- the pavilion
   p.layer('main');
   // the floor of boards
-  const floorShape: Pt[] = [[-820, 40], [820, 40], [820, 820], [-820, 820]];
-  p.bands(floorShape, [{ t: 0, color: shade(C.umber, 0.25) }, { t: 1, color: C.umber }], { axis: 90, w: 18, p: 1, angle: 1, len: 200 });
-  for (let k = 0; k < 9; k++) {
-    const yy = 40 + Math.pow(k / 8, 1.6) * 780;
-    p.pen([[-820, yy], [820, yy]], { ink: shade(C.umber, -0.45), w: 1.4, p: 0.6, dots: false });
+  floor(p, 40, 820, shade(C.umber, 0.12), { kind: 'planks', vx: 0, ink: shade(C.umber, -0.45) });
+  // a great rush mat laid across the boards for the scholars to sit on: woven in
+  // blocks that turn their weave from one to the next, bound in black and red
+  const matY0 = 120;
+  const matY1 = 830;
+  const mx = (u: number, y: number) => u * lerp(520, 900, (y - matY0) / (matY1 - matY0));
+  const matShape: Pt[] = [[mx(-1, matY0), matY0], [mx(1, matY0), matY0], [mx(1, matY1), matY1], [mx(-1, matY1), matY1]];
+  p.fill(matShape, MAT, { w: 12, p: 1, angle: 2, under: 0.7 });
+  p.clip(matShape, () => {
+    const rowsY: number[] = [matY0];
+    while (rowsY[rowsY.length - 1] < matY1) rowsY.push(rowsY[rowsY.length - 1] + 26 + (rowsY[rowsY.length - 1] - matY0) * 0.09);
+    for (let r = 0; r < rowsY.length - 1; r++) {
+      const y0 = rowsY[r];
+      const y1 = rowsY[r + 1];
+      const cols = 14;
+      for (let c = 0; c < cols; c++) {
+        const u0 = -1 + (2 * c) / cols;
+        const u1 = -1 + (2 * (c + 1)) / cols;
+        const cell: Pt[] = [[mx(u0, y0), y0], [mx(u1, y0), y0], [mx(u1, y1), y1], [mx(u0, y1), y1]];
+        if ((r + c) % 2) {
+          // the weave runs across: short strokes along the row
+          for (let k = 1; k < 4; k++) {
+            const y = lerp(y0, y1, k / 4);
+            p.pen([[mx(u0, y) + 2, y], [mx(u1, y) - 2, y]], { ink: shade(MAT, -0.4), w: 1.5, p: 0.72, dots: false, wobble: 0.2 });
+          }
+        } else {
+          for (let k = 1; k < 4; k++) {
+            const u = lerp(u0, u1, k / 4);
+            p.pen([[mx(u, y0), y0 + 2], [mx(u, y1), y1 - 2]], { ink: shade(MAT, -0.4), w: 1.5, p: 0.72, dots: false, wobble: 0.2 });
+          }
+          p.glaze(cell, shade(MAT, 0.12), 0.22);
+        }
+      }
+      p.pen([[mx(-1, y1), y1], [mx(1, y1), y1]], { ink: shade(MAT, -0.42), w: 1.2, p: 0.55, dots: false });
+    }
+  });
+  // the binding: a black band with a red thread down its middle
+  for (const d of [-1, 1]) {
+    p.wax([[mx(d * 0.975, matY0), matY0], [mx(d * 0.975, matY1), matY1]], C.charcoal, { w: 22, p: 1, hand: 0 });
+    p.pen([[mx(d * 0.975, matY0), matY0], [mx(d * 0.975, matY1), matY1]], { ink: C.vermilion, w: 2.4, p: 0.95, dots: false });
   }
-  woodGrain(p, floorShape, C.umber, { n: 24, seed: 'wei-floor' });
+  p.wax([[mx(-1, matY0 + 8), matY0 + 8], [mx(1, matY0 + 8), matY0 + 8]], C.charcoal, { w: 16, p: 1, hand: 0 });
+  p.pen([[mx(-1, matY0 + 8), matY0 + 8], [mx(1, matY0 + 8), matY0 + 8]], { ink: C.vermilion, w: 2.2, p: 0.9, dots: false });
+  p.outline(matShape, { w: 1.6, p: 0.8 });
   // the railing along the edge of the platform, a step lattice between its posts
   const railTop = -40;
   p.wax([[-820, railTop], [820, railTop]], C.vermilion, { w: 14, p: 1, hand: 0 });
@@ -422,6 +459,8 @@ function draw(p: Painter): void {
     }
   });
 }
+
+const MAT = '#bfae78';
 
 export const wei: SceneDef = {
   id: ID,

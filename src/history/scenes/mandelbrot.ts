@@ -22,6 +22,7 @@ const INSET = { x0: -810, x1: -610, y0: -470, y1: -270 };
 const MINI = { re: -1.7549, im: 0, w: 0.06 };
 const FLOOR = 360;
 const SET_INK = '#2a2558';
+const GREENBAR = '#cfe4c8';
 
 /**
  * The main cardioid, c = e^{it}/2 - e^{2it}/4. Its largest inscribed circle has
@@ -58,7 +59,8 @@ function print(p: Painter, box: Box, toC: (x: number, y: number) => [number, num
       const i = escape(cr, ci, maxIt);
       let color: string;
       if (i >= maxIt) color = SET_INK;
-      else if (i < 3) continue;
+      // the first ring outside the set is left blank, so the listing paper shows
+      else if (i < 4) continue;
       else color = RAMP[Math.min(RAMP.length - 1, Math.max(0, Math.floor(Math.log2(i - 1) * 1.9) - 1))];
       let list = buckets.get(color);
       if (!list) buckets.set(color, (list = []));
@@ -134,11 +136,24 @@ function draw(p: Painter): void {
   // the continuous-feed printout, pinned up
   const sheet = rect(SHEET.x0, SHEET.y0, SHEET.x1 - SHEET.x0, SHEET.y1 - SHEET.y0);
   p.fill(sheet, C.ivory, { w: 18, angle: 5, p: 1, under: 0.95 });
-  for (let y = SHEET.y0 + 120; y < SHEET.y1; y += 120) p.pen([[SHEET.x0, y], [SHEET.x1, y]], { ink: 'light', w: 1, p: 0.4, dots: false });
+  // green-bar listing paper: pale green bands between the tractor holes, and the
+  // fanfold, each panel tilted a little toward or away from the light
+  p.clip(sheet, () => {
+    for (let y = SHEET.y0 + 54; y < SHEET.y1; y += 72) p.glaze(rect(SHEET.x0 + 30, y, SHEET.x1 - SHEET.x0 - 60, 36), GREENBAR, 0.5);
+    for (let y = SHEET.y0, k = 0; y < SHEET.y1; y += 120, k++) {
+      if (k % 2) p.glaze(rect(SHEET.x0, y, SHEET.x1 - SHEET.x0, 120), C.slate, 0.1);
+      else p.glaze(rect(SHEET.x0, y, SHEET.x1 - SHEET.x0, 26), C.white, 0.3);
+    }
+    for (const x of [SHEET.x0 + 30, SHEET.x1 - 30]) {
+      for (let y = SHEET.y0 + 4; y < SHEET.y1; y += 10) p.pen([[x, y], [x, y + 4]], { ink: C.ash, w: 1, p: 0.6, dots: false, wobble: 0 });
+    }
+  });
+  for (let y = SHEET.y0 + 120; y < SHEET.y1; y += 120) {
+    for (let x = SHEET.x0; x < SHEET.x1; x += 12) p.pen([[x, y], [x + 6, y]], { ink: C.ash, w: 1.1, p: 0.6, dots: false, wobble: 0 });
+  }
   const art: Box = { x0: SHEET.x0 + 40, x1: SHEET.x1 - 30, y0: SHEET.y0 + 70, y1: SHEET.y1 - 30 };
   print(p, art, (x, y) => [C0 + (x - P.x) / S, (y - P.y) / S], 6, 72);
   for (const x of [SHEET.x0 + 16, SHEET.x1 - 16]) for (let y = SHEET.y0 + 14; y < SHEET.y1; y += 28) p.outline(circle(x, y, 5, 10), { w: 1.2, p: 0.6 });
-  p.fill(sheet, C.ivory, { w: 14, p: 0.12, passes: 1, under: 0, angle: 20 });
   p.outline(sheet, { w: 2.2, p: 0.85 });
   p.text('z → z² + c', SHEET.x0 + 60, SHEET.y0 + 40, { size: 40, ink: 'dark', align: 'left' });
   p.text('IBM · Yorktown Heights · 1980', SHEET.x1 - 40, SHEET.y0 + 40, { size: 20, ink: 'sepia', align: 'right' });
