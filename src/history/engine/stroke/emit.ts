@@ -720,6 +720,23 @@ export class StrokePainter implements Painter {
     const passes = o.passes ?? (span > 45 ? 2 : 1);
     const vary = o.vary ?? 0.07;
 
+    // An asked-for under-colour: a first, wider coat across the main strokes, so that
+    // a sheet of paper or a board laid over something else covers it rather than
+    // letting it show through the gaps between the rows.
+    if (o.under !== undefined && o.under >= 0.5) {
+      this.scribble(shape, {
+        color: shade(color, 0.03),
+        w: w * 1.3,
+        p: p * clamp(o.under, 0.5, 1) * 0.8,
+        angle: angle + 78,
+        gap: 0.5,
+        register: clamp(w * 0.2, 1, 4),
+        maxRows: span > 900 ? 30 : 20,
+        patch: o.len ? o.len * 1.6 : undefined,
+        seed: `${o.seed ?? ''}under`,
+      });
+    }
+
     if (passes >= 2 || o.cross) {
       const c2 = vary > 0 ? shade(color, (R() < 0.5 ? 1 : -1) * vary) : color;
       this.lay(shape, o.cross ? [color, c2, shade(color, -0.14)] : [color, c2], {
@@ -974,40 +991,31 @@ export class StrokePainter implements Painter {
     });
   }
 
-  /** Physical halo of broken pencil & wax arcs + radial pencil rays (zero digital airbrush). */
+  /**
+   * A glow burnished in with the side of a pale crayon: a dense small core, then wider,
+   * fainter coats, each laid at its own angle so no row lines up. No rays and no
+   * broken rings, which read as scratches over whatever the light falls on.
+   */
   light(cx: number, cy: number, r: number, color: string, alpha: number): void {
     const R = this.next('light');
     if (this.runtimeOnly || r < 2 || alpha <= 0.01) return;
-    const rings = Math.max(2, Math.min(5, Math.round(r / 28)));
-    for (let i = 0; i < rings; i++) {
-      const t = (i + 0.5) / rings;
-      const rr = r * t;
-      const pieces = 3 + Math.floor(R() * 3);
-      for (let k = 0; k < pieces; k++) {
-        const a0 = (k / pieces) * TAU + R() * 0.6;
-        const a1 = a0 + (TAU / pieces) * (0.45 + R() * 0.4);
-        const pts = arc(cx, cy, rr, rr, a0, a1, 10);
-        this.pencil(pts, color, {
-          w: clamp(r * 0.09 * (1.1 - t * 0.4), 2.2, 12),
-          p: clamp(alpha * (1 - t * 0.55), 0.18, 0.75),
-          alpha: clamp(alpha * (1 - t * 0.5), 0.15, 0.85),
-          hand: 0.7,
-        });
-      }
-    }
-    const rays = Math.min(10, Math.max(4, Math.round(r / 18)));
-    for (let i = 0; i < rays; i++) {
-      const a = (i / rays) * TAU + (R() - 0.5) * 0.35;
-      const r0 = r * (0.18 + R() * 0.18);
-      const r1 = r * (0.72 + R() * 0.32);
-      this.pencil(
-        [
-          [cx + Math.cos(a) * r0, cy + Math.sin(a) * r0],
-          [cx + Math.cos(a) * r1, cy + Math.sin(a) * r1],
-        ],
+    const coats: Array<[number, number]> = r > 60 ? [[0.34, 1], [0.66, 0.52], [1, 0.24]] : [[0.45, 1], [1, 0.42]];
+    for (const [k, strength] of coats) {
+      const rr = r * k;
+      const a = alpha * strength;
+      if (a < 0.02 || rr < 1.5) continue;
+      const n = Math.max(12, Math.min(40, Math.round(rr / 6)));
+      const disc = arc(cx, cy, rr * (0.96 + R() * 0.08), rr * (0.92 + R() * 0.08), 0, TAU, n).slice(0, n);
+      this.scribble(disc, {
         color,
-        { w: clamp(r * 0.035, 1.4, 4.2), p: clamp(alpha * 0.75, 0.2, 0.7), alpha: clamp(alpha * 0.8, 0.2, 0.8), hand: 0.45 }
-      );
+        w: clamp(rr * 0.22, 3, 30),
+        p: clamp(a * 1.1, 0.12, 0.7),
+        alpha: clamp(a * 1.05, 0.05, 0.85),
+        angle: 20 + R() * 140,
+        gap: 0.7,
+        maxRows: 14,
+        register: clamp(rr * 0.04, 1, 4),
+      });
     }
   }
 

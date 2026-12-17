@@ -822,7 +822,10 @@ export function draw_actor(
           [-58, -60],
           [49, -62],
           [61, 52],
-          [3, 65],
+          // tucked up behind the chin, so a bob never reads as a beard
+          [38, 40],
+          [3, 24],
+          [-40, 42],
         ],
         hair
       );

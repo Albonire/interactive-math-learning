@@ -383,13 +383,19 @@ void main() {
     col = mix(col, uHaze.rgb, uHaze.a);
   }
   if (uVeil.w > 0.5 && uReveal < 0.999) {
+    // The veil is lifted stroke by stroke rather than rubbed into a pale smudge:
+    // every stroke leaves at its own moment as the opening widens, so the edge
+    // stays crisp and reads as crayon taken off the paper.
     vec2 local = (v_p - uVeil.xy) / max(1.0, uVeil.z);
-    float radius = mix(-0.075, 1.02, smoothstep(0.0, 1.0, 1.0 - uReveal));
+    float radius = mix(-0.17, 1.12, smoothstep(0.0, 1.0, 1.0 - uReveal));
     float stroke = dot(v_p, vec2(0.087, 0.211));
-    float streak = 0.014 * sin(stroke) + 0.01 * sin(stroke * 2.36);
-    float edge = length(local) - radius + streak + (tooth.g - 0.5) * 0.064;
-    revealFade = smoothstep(-0.028, 0.047, edge);
-    col = mix(uVeilTo, col, smoothstep(-0.021, 0.068, edge));
+    float streak = 0.008 * sin(stroke) + 0.006 * sin(stroke * 2.36);
+    float early = (h1(seed * 3.7 + 1.3) - 0.5) * 0.13;
+    float edge = length(local) - radius + early + streak + (tooth.g - 0.5) * 0.045;
+    revealFade = smoothstep(-0.006, 0.016, edge);
+    float rim = 1.0 - smoothstep(0.0, 0.045, edge);
+    col = mix(col * 0.86, col, 1.0 - rim * 0.8);
+    col = mix(uVeilTo, col, 0.9 + 0.1 * smoothstep(0.0, 0.03, edge));
   }
 
   float finalA = clamp(alpha * cov * capMask * thin * revealFade * uFade, 0.0, 1.0);

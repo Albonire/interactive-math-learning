@@ -1,7 +1,7 @@
 import { arc, ellipse, rect, spline, type Pt } from '../engine/geom';
 import type { Painter } from '../engine/painter';
 import { shade, mix } from '../engine/palette';
-import { rng, TAU } from '../engine/rng';
+import { lerp, rng, TAU } from '../engine/rng';
 import { birds, fern, flowers, glitter, grassTufts, reeds } from './nature';
 import { fairyLights, gear, ship } from './props';
 
@@ -444,27 +444,30 @@ function orrery(p: Painter, x: number, y: number, r: number) {
 function sunlight(p: Painter, x: number, y: number, width: number, slant: number) {
   const random = rng('sunlight', x);
   p.layer('sunlight', { rho: 1.05, exit: [0.12, 0.5], anim: { pivot: [x, y], pulse: [8, 0.3, 0.68] } });
-  for (let i = 0; i < 9; i++) {
-    const a = x + random() * width,
-      b = a + slant;
-    stroke(
-      p,
-      [
-        [a, y],
-        [b, y + 560],
-      ],
-      '#ffe5a6',
-      4
-    );
+  // broad shafts laid with the side of a pale crayon, soft along their length,
+  // rather than hard lines that read as scratches across whatever they cross
+  for (let i = 0; i < 6; i++) {
+    const a = x + (i / 6 + random() * 0.1) * width;
+    const b = a + slant;
+    const wTop = 18 + random() * 34;
     p.glaze(
       [
         [a, y],
-        [a + 22, y],
-        [b + 72, y + 560],
+        [a + wTop, y],
+        [b + wTop * 2.2, y + 560],
         [b, y + 560],
       ],
       cream,
-      0.16
+      0.12
+    );
+    p.wax(
+      [
+        [a + wTop * 0.5, y],
+        [lerp(a + wTop * 0.5, b + wTop * 1.1, 0.5), y + 280],
+        [b + wTop * 1.1, y + 520],
+      ],
+      '#fff1cc',
+      { w: wTop * 0.9, p: 0.24, alpha: 0.2, hand: 0.1 }
     );
   }
   const motes = Array.from({ length: 38 }, () => [random(), random(), random() * 6]);

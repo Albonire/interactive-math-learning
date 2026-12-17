@@ -1,6 +1,6 @@
 import { courtyard } from '../kit/scenery';
 import { draw_actor } from '../kit/actors';
-import { Pt, ellipse, rect, smooth, spline } from '../engine/geom';
+import { Pt, arc, ellipse, rect, smooth, spline } from '../engine/geom';
 import { birdRig } from '../kit/life';
 import { liveWaterRipples } from '../kit/paint';
 import { C, shade } from '../engine/palette';
@@ -130,6 +130,40 @@ function draw(p: Painter): void {
   const ground: Pt[] = [[-820, 40], [820, 40], [820, 820], [-820, 820]];
   p.bands(ground, [{ t: 0, color: C.wheat }, { t: 0.4, color: C.sand }, { t: 1, color: C.ochre }], { axis: 90, w: 20, angle: 4, len: 160, p: 0.95 });
   pebbles(p, { x0: -800, x1: 800, y0: 120, y1: 800 }, 50, [C.stone, C.clay, C.wheat], 'sira-peb');
+  // wind ripples in the sand: short curved marks, each with its lit lip
+  for (let k = 0; k < 46; k++) {
+    const x = -800 + R() * 1600;
+    const y = 80 + Math.pow(R(), 0.8) * 700;
+    const l = 14 + (y - 40) * 0.05 + R() * 16;
+    const pts: Pt[] = [[x - l, y], [x, y - l * 0.18], [x + l, y]];
+    p.pen(pts, { ink: shade(C.sand, -0.32), w: 1.8, p: 0.6, dots: false, smooth: 1 });
+    p.pen(pts.map(([a, b]) => [a + 1, b + 2.6] as Pt), { ink: shade(C.sand, 0.36), w: 1.6, p: 0.6, dots: false, smooth: 1 });
+  }
+  // more figures he has scratched in the sand with his stick: the sphere in its
+  // cylinder (the result he wanted on his tomb) and a spiral of his own
+  const sx = -96;
+  const sy = 372;
+  const sr = 44;
+  groove(p, [[sx - sr, sy - sr], [sx - sr, sy + sr]]);
+  groove(p, [[sx + sr, sy - sr], [sx + sr, sy + sr]]);
+  groove(p, ellipse(sx, sy - sr, sr, sr * 0.24, 24), true);
+  groove(p, arc(sx, sy + sr, sr, sr * 0.24, 0, Math.PI, 14));
+  groove(p, ellipse(sx, sy, sr * 0.98, sr * 0.98, 28), true);
+  groove(p, arc(sx, sy, sr * 0.98, sr * 0.26, 0, Math.PI, 14));
+  const spiral: Pt[] = [];
+  for (let i = 0; i <= 60; i++) {
+    const a = (i / 60) * TAU * 2.6;
+    const r = 3 + (i / 60) * 46;
+    spiral.push([196 + Math.cos(a) * r, 372 + Math.sin(a) * r * 0.42]);
+  }
+  groove(p, spiral);
+  // the dragged end of his stick, and the marks of his sandals where he paced
+  for (let k = 0; k < 6; k++) {
+    const fx = 40 + k * 46;
+    const fy = 300 + (k % 2) * 22 + k * 6;
+    p.glaze(ellipse(fx, fy, 12, 6, 10, 0.2), shade(C.sand, -0.3), 0.5);
+    p.pen(arc(fx, fy, 11, 5, Math.PI * 1.1, Math.PI * 1.9, 6), { ink: shade(C.sand, -0.36), w: 1.2, p: 0.5, dots: false });
+  }
   // a low wall along the quay, a column of an old portico at the end of it
   const wall = rect(-820, 4, 1640, 40);
   p.fill(wall, C.cream, { w: 8, p: 1, angle: 2 });
@@ -228,6 +262,14 @@ function draw(p: Painter): void {
       p.wax([[ax - 40 * s, ay - 70 * s], [ax + 40 * s, ay - 70 * s]], C.charcoal, { w: 5 * s, p: 0.8, hand: 0.2 });
     });
     p.outline(amph, { w: 1.7, p: 0.8 });
+    // the mouth, and the two handles from the shoulder up to the neck
+    const lip = ellipse(ax, ay - 113 * s, 15 * s, 4.5 * s, 14);
+    p.fill(lip, shade(C.terracotta, -0.25), { w: 2, p: 1, passes: 1 });
+    p.outline(lip, { w: 1.3, p: 0.8 });
+    for (const d of [-1, 1]) {
+      p.wax([[ax + d * 24 * s, ay - 90 * s], [ax + d * 34 * s, ay - 104 * s], [ax + d * 12 * s, ay - 108 * s]], shade(C.terracotta, -0.15), { w: 5 * s, p: 1, hand: 0.1 });
+      p.pen([[ax + d * 24 * s, ay - 90 * s], [ax + d * 36 * s, ay - 105 * s], [ax + d * 12 * s, ay - 110 * s]], { w: 1.2, p: 0.75, dots: false, smooth: 1 });
+    }
   }
   snail(p, -330, 4, 16, { f: 1 });
   p.glaze(ellipse(420, 413, 94, 16, 22), C.indigo, 0.16);
@@ -250,6 +292,13 @@ function draw(p: Painter): void {
       p.wax(spline([[x, 820], [x - 20 + k * 8, 640], [x - 50 + k * 18, 520]], 6), shade(C.leaf, k % 2 ? -0.1 : 0.1), { w: 22, p: 1, hand: 0.4 });
     }
   });
+}
+
+/** A line scratched into the sand: the dark furrow and the lit edge thrown up beside it. */
+function groove(p: Painter, pts: Pt[], closed = false): void {
+  const ring = closed ? [...pts, pts[0]] : pts;
+  p.pen(ring, { ink: shade(C.ochre, -0.42), w: 3.4, p: 0.92, dots: false });
+  p.pen(ring.map(([x, y]) => [x + 2, y + 3.4] as Pt), { ink: shade(C.sand, 0.4), w: 2.2, p: 0.75, dots: false });
 }
 
 export const siracusa: SceneDef = {

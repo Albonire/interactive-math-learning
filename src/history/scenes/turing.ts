@@ -1,6 +1,6 @@
 import { workshop } from '../kit/scenery';
 import { draw_actor } from '../kit/actors';
-import { Pt, circle, ellipse, rect, smooth } from '../engine/geom';
+import { Pt, arc, circle, ellipse, rect, smooth } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
@@ -139,7 +139,35 @@ function draw(p: Painter): void {
   p.outline(poster, { w: 1.8, p: 0.8 });
   // the endless tape, pinned across the hut from wall to wall
   const tape: Pt[] = [[-830, TAPE.y1], [-830, TAPE.y0], [830, TAPE.y0], [830, TAPE.y1]];
+  // its shadow on the boards, a little lower where the light comes from above
+  p.glaze(rect(-830, TAPE.y1 - 6, 1660, 34), C.umber, 0.26);
+  p.glaze(rect(-830, TAPE.y1 + 4, 1660, 14), C.night, 0.14);
   p.fill(tape, PAPER, { w: 18, angle: 4, p: 1, under: 0.95 });
+  p.clip(tape, () => {
+    // the paper curls a little: lit along the top, rounding into shade at the foot
+    p.glaze(rect(-830, TAPE.y0, 1660, 40), C.ivory, 0.5);
+    p.glaze(rect(-830, TAPE.y1 - 52, 1660, 52), shade(PAPER, -0.22), 0.4);
+    p.glaze(rect(-830, TAPE.y1 - 18, 1660, 18), C.umber, 0.16);
+  });
+  // a row of sprocket holes punched along each edge, as on teleprinter tape
+  for (let x = -810; x < 830; x += 36) {
+    if (Math.abs(x - P.x) < CW + 10) continue;
+    for (const yy of [TAPE.y0 + 26, TAPE.y1 - 26]) {
+      p.fill(circle(x, yy, 6, 10), shade(C.cream, -0.5), { w: 2, p: 1, passes: 1 });
+      p.pen(arc(x, yy, 6, 6, Math.PI * 0.1, Math.PI * 0.9, 6), { ink: C.ivory, w: 1.2, p: 0.6, dots: false });
+    }
+  }
+  // the work done in each cell: an old symbol rubbed out under the new one, the
+  // state the machine was in when it passed, a cell number in the corner
+  const notes: Array<[number, string, string, string]> = [[-632, '0', 'q₁', '−2'], [-316, '1', 'q₂', '−1'], [316, '0', 'q₄', '+1'], [632, '1', 'q₃', '+2']];
+  for (const [x, old, q, n] of notes) {
+    p.text(old, x + 46, P.y - 6, { size: 170, ink: shade(PAPER, -0.12), rot: 0.06 });
+    p.glaze(ellipse(x + 46, P.y - 10, 70, 90, 20, 0.3), PAPER, 0.55);
+    p.text(q, x + 110, TAPE.y1 - 64, { size: 30, ink: 'blue', rot: -0.05 });
+    p.text(n, x - 126, TAPE.y0 + 58, { size: 22, ink: 'sepia' });
+    p.pen([[x - 120, TAPE.y1 - 58], [x - 72, TAPE.y1 - 62]], { ink: 'blue', w: 1.6, p: 0.7, dots: false });
+    p.pen([[x - 84, TAPE.y1 - 70], [x - 70, TAPE.y1 - 62], [x - 86, TAPE.y1 - 54]], { ink: 'blue', w: 1.6, p: 0.7, dots: false });
+  }
   for (const yy of [TAPE.y0 + 4, TAPE.y1 - 4]) p.pen([[-830, yy], [830, yy]], { ink: 'sepia', w: 2.2, p: 0.8, dots: false });
   for (const x of [-790, -474, 474, 790]) p.pen([[x, TAPE.y0], [x, TAPE.y1]], { ink: 'sepia', w: 2.4, p: 0.8, dots: false });
   const symbols: Array<[number, string]> = [[-632, '1'], [-316, '0'], [316, '1'], [632, '0']];
