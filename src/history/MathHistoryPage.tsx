@@ -41,7 +41,7 @@ function read_options(era: number) {
   };
   return {
     era,
-    paused: !['0', 'false'].includes(query.get('paused') ?? '') || on('freeze'),
+    paused: on('paused') || on('freeze'),
     freeze: on('freeze') ? { z: num('z', era), t: num('t', 0) } : null,
     stats: on('stats'),
     engine: query.get('engine') === 'raster' ? ('raster' as const) : ('stroke' as const),
@@ -69,7 +69,7 @@ export default function MathHistoryPage({
   const [reduced, set_reduced] = useState(motion.matches);
   const [loading, set_loading] = useState(true);
   const [paused, set_paused] = useState(initial.paused || motion.matches);
-  const [immersive, set_immersive] = useState(!initial.paused && !motion.matches);
+  const [immersive, set_immersive] = useState(!initial.paused);
   const [reaction, set_reaction] = useState<{ x: number; y: number; id: number } | null>(null);
   const [folded, set_folded] = useState(false);
   const [panel, set_panel] = useState<'story' | 'index' | null>(null);
