@@ -1,49 +1,174 @@
 /** Objects of the history of mathematics: tablets, scrolls, books, instruments, machines. */
-import { Pt, arc, circle, ellipse, rect, rotate, smooth } from '../engine/geom';
-import { C, shade } from '../engine/palette';
+import { Pt, arc, bbox, circle, ellipse, rect, rotate, smooth, spans } from '../engine/geom';
+import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
-import { TAU, lerp, rng } from '../engine/rng';
+import { TAU, clamp, lerp, rng } from '../engine/rng';
 import { groundShadow } from './build';
 import { castShadow, halo } from './paint';
 
-/** Open scroll or papyrus with lines of writing (or custom text). */
+/**
+ * Fills a straight-edged panel, frame rail, book board, or screen bezel with
+ * axis-aligned wax crayon strokes inset by their own half-width so zero ragged
+ * zig-zag turnarounds protrude past the polygon boundary.
+ */
+export function waxPanel(
+  p: Painter,
+  shape: Pt[],
+  color: string,
+  o: { maxBands?: number; p?: number; hand?: number; vertical?: boolean } = {}
+): void {
+  const b = bbox(shape);
+  const wSpan = b.x1 - b.x0;
+  const hSpan = b.y1 - b.y0;
+  if (wSpan < 1 || hSpan < 1) return;
+  const vert = o.vertical ?? hSpan > wSpan * 1.5;
+  const workShape: Pt[] = vert ? shape.map(([px, py]) => [py, px] as Pt) : shape;
+  const crossSpan = vert ? wSpan : hSpan;
+  const bands = clamp(Math.round(crossSpan / 8.5), 2, o.maxBands ?? 20);
+  const step = crossSpan / bands;
+  const strokeW = step * 1.42;
+  const pad = strokeW * 0.47;
+  const c0 = vert ? b.x0 : b.y0;
+  const c1 = vert ? b.x1 : b.y1;
+  const yPad = Math.min(pad, crossSpan * 0.44);
+
+  p.clip(shape, () => {
+    for (let i = 0; i < bands; i++) {
+      const c = lerp(c0 + yPad, c1 - yPad, bands === 1 ? 0.5 : i / (bands - 1));
+      for (const [s0, s1] of spans(workShape, c)) {
+        const len = s1 - s0;
+        if (len <= 0.6) continue;
+        const ePad = Math.min(pad, len * 0.44);
+        const a0 = s0 + ePad;
+        const a1 = s1 - ePad;
+        const pts: Pt[] = vert
+          ? [
+              [c, a0],
+              [c, a1],
+            ]
+          : [
+              [a0, c],
+              [a1, c],
+            ];
+        p.wax(pts, color, {
+          w: strokeW,
+          p: o.p ?? 1.02,
+          hand: o.hand ?? 0.04,
+        });
+      }
+    }
+  });
+}
+
+/** Open scroll or papyrus with woven fiber texture, rolled cylinder ends, and turned wooden finials. */
 export function scroll(p: Painter, x: number, y: number, w: number, h: number, o: { color?: string; lines?: string[]; ink?: string; size?: number; rot?: number } = {}): void {
   const color = o.color ?? C.cream;
-  const sheet = rotate(rect(x - w / 2, y - h / 2, w, h), x, y, o.rot ?? 0);
-  p.fill(sheet, color, { w: 6, p: 1, angle: 5, lit: 0.38 });
-  p.outline(sheet, { ink: 'sepia', w: 1.8, p: 0.8 });
+  const rot = o.rot ?? 0;
+  const T = (dx: number, dy: number): Pt => rotate([[x + dx, y + dy]], x, y, rot)[0];
+
+  // soft cast shadow beneath the unrolled papyrus & scroll rods
+  p.glaze(
+    [T(-w * 0.56, -h * 0.48 + 7), T(w * 0.56, -h * 0.48 + 7), T(w * 0.56, h * 0.58 + 8), T(-w * 0.56, h * 0.58 + 8)],
+    C.night,
+    0.16
+  );
+
+  const sheet = [T(-w / 2, -h / 2), T(w / 2, -h / 2), T(w / 2, h / 2), T(-w / 2, h / 2)];
+  p.clip(sheet, () => {
+    p.fill(sheet, color, { w: 5.5, p: 1, angle: (rot * 180) / Math.PI + 4, lit: 0.36 });
+    // subtle cylindrical shading where the papyrus curls into the left and right rolls
+    for (const s of [-1, 1]) {
+      const curlShade = [
+        T(s * (w * 0.39), -h * 0.52),
+        T(s * (w * 0.51), -h * 0.52),
+        T(s * (w * 0.51), h * 0.52),
+        T(s * (w * 0.39), h * 0.52),
+      ];
+      p.glaze(curlShade, C.umber, 0.16);
+    }
+    // delicate crossed papyrus pith fibers
+    for (let i = -3; i <= 3; i++) {
+      p.pencil([T(-w * 0.45, i * h * 0.13), T(w * 0.45, i * h * 0.13)], shade(color, -0.22), {
+        w: 0.9,
+        p: 0.35,
+        hand: 0.15,
+      });
+    }
+  });
+  p.outline(sheet, { ink: 'sepia', w: 1.7, p: 0.82 });
+
+  // rolled papyrus cylinders + turned wooden rod finials at top and bottom
+  const rw = Math.max(10, w * 0.095);
   for (const s of [-1, 1]) {
-    const [cx, cy] = rotate([[x + (s * w) / 2, y]], x, y, o.rot ?? 0)[0];
-    const roll = rotate(rect(cx - w * 0.05, cy - h * 0.56, w * 0.1, h * 1.12), cx, cy, o.rot ?? 0);
-    p.fill(roll, shade(color, -0.12), { w: 4, p: 1, passes: 1, angle: 88 });
-    p.outline(roll, { ink: 'sepia', w: 1.6, p: 0.8 });
+    const cx = (s * w) / 2;
+    // wooden scroll rod finials protruding above and below the roll
+    for (const ky of [-1, 1]) {
+      const fin = [
+        T(cx - rw * 0.24, ky * h * 0.55),
+        T(cx + rw * 0.24, ky * h * 0.55),
+        T(cx + rw * 0.32, ky * h * 0.67),
+        T(cx - rw * 0.32, ky * h * 0.67),
+      ];
+      p.scribble(fin, { color: C.bark, w: 2.2, p: 0.95, maxRows: 4 });
+      p.outline(fin, { ink: 'sepia', w: 1.2, p: 0.82 });
+    }
+    const roll = [
+      T(cx - rw * 0.5, -h * 0.56),
+      T(cx + rw * 0.5, -h * 0.56),
+      T(cx + rw * 0.5, h * 0.56),
+      T(cx - rw * 0.5, h * 0.56),
+    ];
+    p.clip(roll, () => {
+      p.fill(roll, shade(color, -0.08), { w: 3.5, p: 1, passes: 1, angle: (rot * 180) / Math.PI + 88 });
+      p.glaze(
+        [T(cx + s * rw * 0.08, -h * 0.56), T(cx + s * rw * 0.5, -h * 0.56), T(cx + s * rw * 0.5, h * 0.56), T(cx + s * rw * 0.08, h * 0.56)],
+        C.umber,
+        0.22
+      );
+      p.pencil([T(cx - s * rw * 0.22, -h * 0.52), T(cx - s * rw * 0.22, h * 0.52)], C.ivory, { w: 1.6, p: 0.7, hand: 0.06 });
+    });
+    p.outline(roll, { ink: 'sepia', w: 1.55, p: 0.84 });
+    // spiral papyrus coil at the top & bottom cut ends of the roll
+    const topEnd = ellipse(...T(cx, -h * 0.56), rw * 0.5, Math.max(2.6, rw * 0.22), 12, rot);
+    p.scribble(topEnd, { color: shade(color, -0.18), w: 1.8, p: 0.92, maxRows: 4 });
+    p.outline(topEnd, { ink: 'sepia', w: 1.15, p: 0.8 });
+    p.dot(...T(cx, -h * 0.56), Math.max(1.1, rw * 0.14), C.bark, 0.9);
   }
+
   if (o.lines) {
     const size = o.size ?? h / (o.lines.length + 1.5);
     o.lines.forEach((ln, i) => {
-      const yy = y - h / 2 + size * (i + 1.1);
-      p.text(ln, x, yy, { size, ink: o.ink ?? 'sepia', rot: o.rot });
+      const yy = -h / 2 + size * (i + 1.1);
+      p.text(ln, ...T(0, yy), { size, ink: o.ink ?? 'sepia', rot });
     });
   } else {
     const R = rng('scroll', x, y);
     for (let i = 0; i < 6; i++) {
-      const yy = y - h * 0.35 + i * h * 0.13;
-      let xx = x - w * 0.38;
-      while (xx < x + w * 0.36) {
+      const yy = -h * 0.35 + i * h * 0.13;
+      let xx = -w * 0.38;
+      while (xx < w * 0.36) {
         const l = 6 + R() * 18;
-        p.pen([[xx, yy], [xx + l, yy]], { ink: o.ink ?? 'sepia', w: 1.4, p: 0.7, dots: false, wobble: 0.3 });
+        p.pen([T(xx, yy), T(xx + l, yy)], { ink: o.ink ?? 'sepia', w: 1.4, p: 0.72, dots: false, wobble: 0.26 });
         xx += l + 5;
       }
     }
   }
 }
 
-/** Clay tablet with rows of cuneiform wedges. */
+/** Pillowed Mesopotamian clay tablet with bevelled 3D rim and rows of cuneiform wedges. */
 export function clayTablet(p: Painter, x: number, y: number, w: number, h: number, rot = 0, color: string = C.clay): Pt[] {
   const sh = rotate(smooth(rect(x - w / 2, y - h / 2, w, h), true, 2), x, y, rot);
-  p.fill(sh, color, { w: 6, p: 1, angle: 20, lit: 0.5 });
-  p.fill(rotate(smooth(rect(x - w / 2 + w * 0.5, y - h / 2, w * 0.5, h), true, 2), x, y, rot), shade(color, -0.12), { w: 5, p: 0.6, passes: 1, under: 0 });
-  p.outline(sh, { ink: 'sepia', w: 1.8, p: 0.85 });
+  const shadowPoly = sh.map(([px, py]) => [px + 4, py + 5] as Pt);
+  p.glaze(shadowPoly, C.night, 0.18);
+  p.clip(sh, () => {
+    p.fill(sh, color, { w: 5.5, p: 1, angle: 20, lit: 0.45 });
+    // bevelled lower-right pillow shadow & upper-left sunlit clay rim
+    p.glaze(rotate(rect(x - w * 0.05, y - h / 2, w * 0.6, h * 1.05), x, y, rot), shade(color, -0.26), 0.22);
+    p.glaze(rotate(rect(x - w / 2, y + h * 0.32, w * 1.05, h * 0.24), x, y, rot), shade(color, -0.32), 0.24);
+    const hiA = rotate([[x - w * 0.44, y + h * 0.38], [x - w * 0.44, y - h * 0.42], [x + w * 0.38, y - h * 0.42]], x, y, rot);
+    p.pencil(hiA, mix(color, C.ivory, 0.38), { w: 2.2, p: 0.7, hand: 0.12 });
+  });
+  p.outline(sh, { ink: 'sepia', w: 1.8, p: 0.86 });
   const R = rng('cuneiform', x, y);
   const rows = Math.max(2, Math.floor(h / 22));
   for (let r = 0; r < rows; r++) {
@@ -79,51 +204,145 @@ export function ybc7289(p: Painter, x: number, y: number, r: number): Pt[] {
   return disc;
 }
 
-/** Open book with lines or formulas on both pages. */
+/** Bound open book with clipped leather boards, gold corner tooling, 3D fanned page block, arched gutter pages & forked ribbon. */
 export function book(p: Painter, x: number, y: number, w: number, h: number, o: { color?: string; cover?: string; left?: string[]; right?: string[]; size?: number } = {}): void {
   const cover = o.cover ?? C.brick;
   const pageC = o.color ?? C.ivory;
-  const back: Pt[] = [[x - w / 2 - 6, y - h / 2 + 8], [x + w / 2 + 6, y - h / 2 + 8], [x + w / 2 + 8, y + h / 2 + 8], [x - w / 2 - 8, y + h / 2 + 8]];
-  p.fill(back, cover, { w: 5, p: 1, passes: 1 });
-  p.glaze([[x - w / 2 - 8, y + h / 2], [x + w / 2 + 8, y + h / 2], [x + w / 2 + 8, y + h / 2 + 8], [x - w / 2 - 8, y + h / 2 + 8]], C.night, 0.22);
-  p.outline(back, { w: 1.8, p: 0.8 });
-  // the edges of the pages under each side, fanned toward the spine
-  for (const s of [-1, 1]) {
-    for (let k = 1; k <= 3; k++) {
-      p.pen([[x + s * 6, y + h / 2 + 4 + k * 1.6], [x + (s * w) / 4, y + h / 2 - 4 + k * 1.9], [x + (s * w) / 2 + s * 2, y + h / 2 + k * 1.9]], { ink: 'sepia', w: 1, p: 0.45, dots: false, smooth: 2 });
-    }
+  const rimPad = Math.max(5, Math.min(9, w * 0.036));
+  const stackH = Math.max(6, Math.min(11, h * 0.095));
+
+  // 1. soft tabletop drop shadow beneath the open boards
+  p.glaze(
+    [
+      [x - w / 2 - rimPad - 2, y - h / 2 + 12],
+      [x + w / 2 + rimPad + 5, y - h / 2 + 12],
+      [x + w / 2 + rimPad + 8, y + h / 2 + stackH + 8],
+      [x - w / 2 - rimPad - 4, y + h / 2 + stackH + 8],
+    ],
+    C.night,
+    0.2
+  );
+
+  // 2. hard leather/cloth outer boards (filled with waxPanel so zero ragged scribble triangles spill outside!)
+  const back: Pt[] = [
+    [x - w / 2 - rimPad, y - h / 2 + 5],
+    [x + w / 2 + rimPad, y - h / 2 + 5],
+    [x + w / 2 + rimPad + 3, y + h / 2 + stackH + 3],
+    [x - w / 2 - rimPad - 3, y + h / 2 + stackH + 3],
+  ];
+  waxPanel(p, back, cover, { maxBands: 16 });
+  p.clip(back, () => {
+    p.glaze(rect(x - w / 2 - rimPad - 4, y + h / 2, w + rimPad * 2 + 8, stackH + 6), C.night, 0.24);
+    p.wax([[x, y - h / 2 + 8], [x, y + h / 2 + stackH]], shade(cover, -0.32), {
+      w: rimPad * 1.6,
+      p: 0.96,
+      hand: 0.04,
+    });
+  });
+  for (const sx of [-1, 1]) {
+    const cx0 = x + sx * (w / 2 + rimPad + 1);
+    const cy1 = y + h / 2 + stackH + 2;
+    p.pen([[cx0, cy1 - rimPad * 0.9], [cx0 - sx * rimPad * 0.9, cy1]], { ink: C.gold, w: 1.3, p: 0.8, dots: false });
   }
-  // a ribbon marker hanging from the spine
-  const rib: Pt[] = [[x + 2, y + h / 2 + 2], [x + 6, y + h / 2 + h * 0.18], [x + 3, y + h / 2 + h * 0.3]];
-  p.wax(rib, C.red, { w: Math.max(4, w * 0.025), p: 1, hand: 0.3 });
+  p.outline(back, { ink: shade(cover, -0.55), w: 1.8, p: 0.86 });
+
+  // 3. forked silk bookmark ribbon emerging from the tailband before the bottom page fan overlaps its root
+  const ribW = Math.max(4.5, Math.min(8.5, w * 0.032));
+  const rTop: Pt = [x + 2, y + h / 2 + 2];
+  const rMid: Pt = [x + 7, y + h / 2 + stackH + h * 0.14];
+  const rEnd: Pt = [x + 4, y + h / 2 + stackH + h * 0.28];
+  const ribPoly: Pt[] = [
+    [rTop[0] - ribW * 0.45, rTop[1]],
+    [rMid[0] - ribW * 0.48, rMid[1]],
+    [rEnd[0] - ribW * 0.52, rEnd[1] + ribW * 0.45],
+    [rEnd[0], rEnd[1] - ribW * 0.18],
+    [rEnd[0] + ribW * 0.52, rEnd[1] + ribW * 0.45],
+    [rMid[0] + ribW * 0.48, rMid[1]],
+    [rTop[0] + ribW * 0.45, rTop[1]],
+  ];
+  p.scribble(ribPoly, { color: C.red, w: 2.2, p: 0.96, maxRows: 6 });
+  p.outline(ribPoly, { ink: shade(C.red, -0.48), w: 1.05, p: 0.82 });
+
+  // 4. 3D fanned page-block thickness along left/right fore-edges and arched bottom tail-edge
   for (const s of [-1, 1]) {
+    const foreW = Math.max(3.5, rimPad * 0.58);
+    const block: Pt[] = smooth(
+      [
+        [x, y + h / 2 + 3],
+        [x + (s * w) / 4, y + h / 2 - 4],
+        [x + (s * w) / 2, y + h / 2],
+        [x + (s * w) / 2 + s * foreW, y - h / 2 + 6],
+        [x + (s * w) / 2 + s * (foreW + 1.5), y + h / 2 + stackH - 1],
+        [x + (s * w) / 4, y + h / 2 - 4 + stackH],
+        [x, y + h / 2 + 2 + stackH * 0.82],
+      ],
+      false,
+      1
+    );
+    waxPanel(p, block, mix(pageC, C.wheat, 0.48), { maxBands: 10 });
+    for (let k = 1; k <= 3; k++) {
+      const dy = (stackH * k) / 3.6;
+      p.pen(
+        smooth(
+          [
+            [x + s * 3, y + h / 2 + 2 + dy * 0.82],
+            [x + (s * w) / 4, y + h / 2 - 4 + dy],
+            [x + (s * w) / 2 + s * (foreW * 0.8), y + h / 2 + dy - 0.5],
+          ],
+          false,
+          1
+        ),
+        { ink: 'sepia', w: 0.95, p: 0.55, dots: false }
+      );
+    }
+    p.outline(block, { ink: 'sepia', w: 1.2, p: 0.76 });
+  }
+  // stitched head & tailband ticks at spine
+  p.wax([[x - 3.5, y - h / 2 + 8], [x + 3.5, y - h / 2 + 8]], C.gold, { w: 2.6, p: 0.95, hand: 0.05 });
+  p.wax([[x - 3.5, y + h / 2 + 4], [x + 3.5, y + h / 2 + 4]], C.gold, { w: 2.6, p: 0.95, hand: 0.05 });
+
+  // 5. double-arched top pages dipping smoothly into the shaded central spine gutter
+  const R = rng('book-lines', x, y);
+  for (const s of [-1, 1]) {
+    const archDip = Math.max(4, Math.min(8, h * 0.065));
     const pg: Pt[] = smooth(
       [
-        [x, y - h / 2 + 10],
+        [x, y - h / 2 + archDip + 3],
         [x + (s * w) / 4, y - h / 2],
-        [x + (s * w) / 2, y - h / 2 + 4],
+        [x + (s * w) / 2, y - h / 2 + 3.5],
         [x + (s * w) / 2, y + h / 2],
         [x + (s * w) / 4, y + h / 2 - 4],
-        [x, y + h / 2 + 4],
+        [x, y + h / 2 + 3],
       ],
       true,
       1
     );
-    p.fill(pg, pageC, { w: 5, p: 1, passes: 1, angle: 0, lit: 0.34 });
-    // the page curves down into the gutter: a shadow along the spine
-    p.clip(pg, () => p.glaze(rect(s < 0 ? x - w * 0.09 : x, y - h / 2, w * 0.09, h + 8), C.umber, 0.2));
-    p.outline(pg, { w: 1.6, p: 0.75 });
+    p.clip(pg, () => {
+      p.fill(pg, pageC, { w: 4.5, p: 1, passes: 1, angle: 0, lit: 0.28 });
+      // soft 3D gutter shadow + warm arched crown highlight
+      p.glaze(rect(s < 0 ? x - w * 0.11 : x, y - h / 2, w * 0.11, h + 10), C.umber, 0.22);
+      p.glaze(rect(s < 0 ? x - w * 0.045 : x, y - h / 2, w * 0.045, h + 10), C.umber, 0.16);
+      p.glaze(ellipse(x + (s * w) * 0.24, y, w * 0.12, h * 0.44, 14), C.white, 0.16);
+    });
+    p.outline(pg, { ink: 'sepia', w: 1.5, p: 0.8 });
+
     const lines = s < 0 ? o.left : o.right;
     const size = o.size ?? h / 9;
     if (lines) {
-      lines.forEach((ln, i) => p.text(ln, x + (s * w) / 4, y - h / 2 + size * (i + 1.3), { size, ink: 'dark' }));
+      lines.forEach((ln, i) => p.text(ln, x + (s * w) * 0.255, y - h / 2 + size * (i + 1.32), { size, ink: 'dark' }));
     } else {
-      for (let i = 0; i < 7; i++) {
-        const yy = y - h / 2 + 18 + i * (h - 30) / 7;
-        p.pen([[x + s * 12, yy], [x + (s * w) / 2 - s * 10, yy]], { ink: 'dark', w: 1.2, p: 0.45, dots: false });
+      const rowCount = Math.max(4, Math.min(7, Math.floor((h - 24) / 11)));
+      for (let i = 0; i < rowCount; i++) {
+        const yy = y - h / 2 + 15 + (i * (h - 28)) / Math.max(1, rowCount - 1);
+        const xStart = x + s * (w * 0.09);
+        const xMid = x + s * (w * (0.24 + (i % 2) * 0.05));
+        const xEnd = x + s * (w * (0.41 - (i === rowCount - 1 ? 0.1 : R() * 0.04)));
+        p.pen([[xStart, yy], [xMid, yy - 0.8]], { ink: 'sepia', w: 1.15, p: 0.55, dots: false, wobble: 0.18 });
+        p.pen([[xMid + s * 4, yy - 0.8], [xEnd, yy]], { ink: 'sepia', w: 1.15, p: 0.52, dots: false, wobble: 0.18 });
       }
     }
   }
+  p.pen([[x, y - h / 2 + 9], [x, y + h / 2 + 4]], { ink: 'sepia', w: 1.6, p: 0.82, dots: false });
 }
 
 /** Drawing compass (dividers) standing with legs apart: a handle, a hinge with its screw, steel points. */
@@ -239,25 +458,127 @@ export function gear(p: Painter, x: number, y: number, r: number, teeth: number,
 }
 
 /** Blackboard with chalk lines of text. */
-export function blackboard(p: Painter, x: number, y: number, w: number, h: number, lines: string[], o: { color?: string; size?: number; frame?: string; align?: CanvasTextAlign } = {}): Pt[] {
-  const frame = rect(x - w / 2 - 12, y - h / 2 - 12, w + 24, h + 24);
-  p.fill(frame, o.frame ?? C.umber, { w: 6, p: 1, angle: 0 });
-  p.outline(frame, { w: 2, p: 0.8 });
-  const board = rect(x - w / 2, y - h / 2, w, h);
-  p.fill(board, o.color ?? '#2f4a3e', { w: 16, p: 1, angle: 20, cross: true, under: 0.9 });
-  const R = rng('chalk', x, y);
-  for (let i = 0; i < (o.color ? 0 : 10); i++) {
-    const cx = x + (R() - 0.5) * w * 0.9;
-    const cy = y + (R() - 0.5) * h * 0.9;
-    p.wax([[cx - 40, cy], [cx + 40, cy + (R() - 0.5) * 10]], '#6d8a7c', { w: 16, p: 0.4, alpha: 0.5 });
+/** Mitered 4-rail wooden or metal frame around an inner box [x0, y0, w, h] with zero scribble fur overhang. */
+export function miteredFrame(
+  p: Painter,
+  x0: number,
+  y0: number,
+  w: number,
+  h: number,
+  rail: number,
+  color: string,
+  o: { metal?: boolean; brassCorners?: boolean } = {}
+): void {
+  const x1 = x0 + w;
+  const y1 = y0 + h;
+  const ox0 = x0 - rail;
+  const oy0 = y0 - rail;
+  const ox1 = x1 + rail;
+  const oy1 = y1 + rail;
+
+  // soft wall/ground drop shadow behind the outer frame
+  p.glaze([[ox0 + 4, oy0 + 5], [ox1 + 6, oy0 + 5], [ox1 + 6, oy1 + 7], [ox0 + 4, oy1 + 7]], C.night, 0.18);
+
+  const rails: Array<{ poly: Pt[]; tone: number; vert: boolean }> = [
+    { poly: [[ox0, oy0], [ox1, oy0], [x1, y0], [x0, y0]], tone: 0.1, vert: false },
+    { poly: [[ox0, oy0], [x0, y0], [x0, y1], [ox0, oy1]], tone: 0.06, vert: true },
+    { poly: [[x1, y0], [ox1, oy0], [ox1, oy1], [x1, y1]], tone: -0.1, vert: true },
+    { poly: [[x0, y1], [x1, y1], [ox1, oy1], [ox0, oy1]], tone: -0.16, vert: false },
+  ];
+  const frameInk = shade(color, -0.55);
+  for (const r of rails) {
+    waxPanel(p, r.poly, shade(color, r.tone), { maxBands: 5, vertical: r.vert });
   }
+  // crisp outer highlight bevel & miter joint seams at all four corners
+  p.pencil([[ox0 + 1.5, oy1 - 1.5], [ox0 + 1.5, oy0 + 1.5], [ox1 - 1.5, oy0 + 1.5]], mix(color, C.ivory, o.metal ? 0.48 : 0.28), {
+    w: 1.6,
+    p: 0.72,
+    hand: 0.06,
+  });
+  for (const [ax, ay, bx, by] of [
+    [ox0, oy0, x0, y0],
+    [ox1, oy0, x1, y0],
+    [ox1, oy1, x1, y1],
+    [ox0, oy1, x0, y1],
+  ] as const) {
+    p.pen([[ax, ay], [bx, by]], { ink: frameInk, w: 1.25, p: 0.78, dots: false });
+  }
+  if (o.metal) {
+    // molded dark slate corner caps on modern aluminum dry-erase whiteboards
+    const cLen = Math.min(rail * 1.45, 18);
+    for (const [cx, cy, sx, sy] of [
+      [ox0, oy0, 1, 1],
+      [ox1, oy0, -1, 1],
+      [ox1, oy1, -1, -1],
+      [ox0, oy1, 1, -1],
+    ] as const) {
+      const cap: Pt[] = [
+        [cx, cy],
+        [cx + sx * cLen, cy],
+        [cx + sx * cLen, cy + sy * rail],
+        [cx + sx * rail, cy + sy * rail],
+        [cx + sx * rail, cy + sy * cLen],
+        [cx, cy + sy * cLen],
+      ];
+      p.clip(cap, () => p.fill(cap, shade(color, -0.34), { w: 2.5, p: 1, passes: 1 }));
+      p.outline(cap, { ink: C.night, w: 1.1, p: 0.82 });
+    }
+  } else if (o.brassCorners) {
+    const cLen = Math.min(rail * 1.35, 18);
+    for (const [cx, cy, sx, sy] of [
+      [ox0, oy0, 1, 1],
+      [ox1, oy0, -1, 1],
+      [ox1, oy1, -1, -1],
+      [ox0, oy1, 1, -1],
+    ] as const) {
+      const brk: Pt[] = [
+        [cx, cy],
+        [cx + sx * cLen, cy],
+        [cx + sx * rail * 0.7, cy + sy * rail * 0.7],
+        [cx, cy + sy * cLen],
+      ];
+      p.clip(brk, () => p.fill(brk, C.brass, { w: 2.2, p: 1, passes: 1 }));
+      p.outline(brk, { ink: C.umber, w: 1.05, p: 0.84 });
+    }
+  }
+  p.outline(rect(ox0, oy0, w + rail * 2, h + rail * 2), { ink: frameInk, w: 1.9, p: 0.88 });
+  p.outline(rect(x0, y0, w, h), { ink: frameInk, w: 1.5, p: 0.82 });
+}
+
+/** Blackboard or dry-erase whiteboard with mitered frame, clipped writing surface, and chalk/marker lines. */
+export function blackboard(p: Painter, x: number, y: number, w: number, h: number, lines: string[], o: { color?: string; size?: number; frame?: string; align?: CanvasTextAlign } = {}): Pt[] {
+  const x0 = x - w / 2;
+  const y0 = y - h / 2;
+  const isWhiteboard = o.color === C.ivory || o.color === C.white;
+  const board = rect(x0, y0, w, h);
+
+  p.clip(board, () => {
+    p.fill(board, o.color ?? '#284237', { w: 14, p: 1, angle: 18, cross: true, under: 0.94 });
+    if (isWhiteboard) {
+      // subtle porcelain-enamel moonlit diagonal sheen & inner frame shadow
+      p.glaze([[x0 + w * 0.08, y0], [x0 + w * 0.34, y0], [x0 + w * 0.14, y0 + h], [x0 - w * 0.06, y0 + h]], C.white, 0.22);
+      p.glaze(rect(x0, y0, w, 7), C.slate, 0.16);
+      p.glaze(rect(x0, y0, 7, h), C.slate, 0.14);
+    } else {
+      const R = rng('chalk', x, y);
+      for (let i = 0; i < 10; i++) {
+        const cx = x + (R() - 0.5) * w * 0.84;
+        const cy = y + (R() - 0.5) * h * 0.84;
+        p.wax([[cx - 38, cy], [cx + 38, cy + (R() - 0.5) * 10]], '#688678', { w: 15, p: 0.36, alpha: 0.42 });
+      }
+      p.glaze(rect(x0, y0, w, 9), C.night, 0.24);
+      p.glaze(rect(x0, y0, 9, h), C.night, 0.2);
+    }
+  });
+
+  miteredFrame(p, x0, y0, w, h, 12, o.frame ?? C.umber, { metal: isWhiteboard });
+
   const size = o.size ?? Math.min(h / (lines.length + 1), 40);
   const align = o.align ?? 'left';
   lines.forEach((ln, i) => {
-    const tx = align === 'left' ? x - w / 2 + 24 : x;
-    p.text(ln, tx, y - h / 2 + size * (i + 1), { size, ink: '#f4f1e6', align, alpha: 0.95 });
+    const tx = align === 'left' ? x0 + 24 : x;
+    p.text(ln, tx, y0 + size * (i + 1), { size, ink: isWhiteboard ? C.cobalt : '#f4f1e6', align, alpha: 0.95 });
   });
-  p.outline(board, { w: 1.6, p: 0.6 });
   return board;
 }
 
@@ -341,41 +662,169 @@ export function globeStand(p: Painter, x: number, y: number, r: number): void {
   p.pen(mer, { w: 1.6, p: 0.8, dots: false });
 }
 
-/** Laptop, three-quarter view. */
+/** Laptop, three-quarter view with clipped aluminum lid, thin dark bezel, editor chrome, perspective keycap deck & trackpad. */
 export function laptop(p: Painter, x: number, y: number, w: number, lines: string[]): void {
   const h = w * 0.62;
-  const screen: Pt[] = [[x - w / 2, y - h], [x + w / 2, y - h * 1.02], [x + w / 2 - 6, y], [x - w / 2 + 6, y]];
-  p.fill(screen, C.charcoal, { w: 6, p: 1, passes: 1 });
-  const glass = screen.map(([a, b]) => [lerp(a, x, 0.07), lerp(b, y - h / 2, 0.1)] as Pt);
-  p.fill(glass, '#1d2a44', { w: 6, p: 1, passes: 1, under: 0.95 });
-  p.light(x, y - h / 2, w * 0.7, C.sky, 0.18);
+  const lidRim: Pt[] = [
+    [x - w / 2 - 2.5, y - h - 2.5],
+    [x + w / 2 + 2.5, y - h * 1.02 - 2.5],
+    [x + w / 2 - 4, y + 1],
+    [x - w / 2 + 4, y + 1],
+  ];
+  const screen: Pt[] = [
+    [x - w / 2, y - h],
+    [x + w / 2, y - h * 1.02],
+    [x + w / 2 - 6, y],
+    [x - w / 2 + 6, y],
+  ];
+
+  // 1. soft desk shadow + aluminum outer lid rim & crisp matte-charcoal bezel (zero fur spill!)
+  p.glaze(ellipse(x, y + w * 0.23, w * 0.62, w * 0.065, 20), C.indigo, 0.22);
+  waxPanel(p, lidRim, '#aeb8c4', { maxBands: 18 });
+  p.outline(lidRim, { ink: '#323846', w: 1.6, p: 0.86 });
+
+  waxPanel(p, screen, '#222631', { maxBands: 18 });
+  p.outline(screen, { ink: '#141720', w: 1.5, p: 0.88 });
+  // tiny webcam lens & active indicator dot on top bezel
+  p.dot(x, y - h * 0.985, 1.8, '#0e1118', 0.95);
+  p.dot(x + 6, y - h * 0.986, 1.1, C.lime, 0.9);
+
+  // 2. active code editor display with window header dots, line gutter, Lean 4 proof & diagonal glass reflection
+  const glass: Pt[] = [
+    [lerp(screen[0][0], x, 0.055), lerp(screen[0][1], y - h / 2, 0.095)],
+    [lerp(screen[1][0], x, 0.055), lerp(screen[1][1], y - h / 2, 0.095)],
+    [lerp(screen[2][0], x, 0.055), lerp(screen[2][1], y - h / 2, 0.075)],
+    [lerp(screen[3][0], x, 0.055), lerp(screen[3][1], y - h / 2, 0.075)],
+  ];
+  p.light(x, y - h / 2, w * 0.68, C.sky, 0.18);
   const longest = Math.max(...lines.map((l) => l.length));
-  const size = Math.min((h * 0.8) / (lines.length + 1), (w * 0.8) / (longest * 0.56));
-  // the lines spread down the screen as an editor shows them, each with its number in the gutter
-  const gap = Math.min(size * 2.1, (h * 0.74) / Math.max(1, lines.length));
+  const size = Math.min((h * 0.72) / (lines.length + 1.2), (w * 0.8) / (longest * 0.56));
+  const gap = Math.min(size * 1.95, (h * 0.64) / Math.max(1, lines.length));
   const gx = glass[0][0];
+  const gy0 = glass[0][1];
+  const gx1 = glass[1][0];
+  const gy1 = glass[2][1];
+
+  waxPanel(p, glass, '#182338', { maxBands: 18 });
   p.clip(glass, () => {
-    p.glaze([[gx, y - h], [gx + size * 1.6, y - h], [gx + size * 1.6, y], [gx, y]], C.night, 0.4);
+    // editor title/tab bar
+    waxPanel(p, rect(gx - 2, gy0 - 2, gx1 - gx + 4, size * 1.12), '#101726', { maxBands: 4 });
+    const dotCols = [C.coral, C.marigold, C.lime];
+    for (let d = 0; d < 3; d++) {
+      p.dot(gx + 9 + d * 8, gy0 + size * 0.5, 2.1, dotCols[d], 0.92);
+    }
+    // line-number gutter
+    p.glaze(rect(gx, gy0 + size * 1.1, size * 1.65, gy1 - gy0), C.night, 0.42);
     lines.forEach((ln, i) => {
-      const ly = y - h + h * 0.16 + gap * (i + 0.6);
-      const color = ln.startsWith('--') ? C.olive : ln.startsWith('theorem') || ln.startsWith('lemma') ? C.lilac : i === lines.length - 1 ? C.lime : '#e8f0ff';
-      p.text(String(i + 1), gx + size * 0.8, ly, { size: size * 0.8, ink: C.slate, align: 'center', font: "'Patrick Hand', monospace", weight: 400 });
-      p.text(ln, gx + size * 2, ly, { size, ink: color, align: 'left', font: "'Patrick Hand', monospace", weight: 400 });
+      const ly = gy0 + size * 1.35 + gap * (i + 0.62);
+      const color = ln.startsWith('--')
+        ? '#7bc47f'
+        : ln.startsWith('theorem') || ln.startsWith('lemma')
+          ? '#d6a8ff'
+          : i === lines.length - 1
+            ? C.lime
+            : '#e8f0ff';
+      p.text(String(i + 1), gx + size * 0.82, ly, {
+        size: size * 0.78,
+        ink: '#6e7f9e',
+        align: 'center',
+        font: "'Patrick Hand', monospace",
+        weight: 400,
+      });
+      p.text(ln, gx + size * 2.0, ly, {
+        size,
+        ink: color,
+        align: 'left',
+        font: "'Patrick Hand', monospace",
+        weight: 400,
+      });
     });
-    // the cursor, at the end of the last line
-    const cy = y - h + h * 0.16 + gap * (lines.length + 0.6);
-    p.wax([[gx + size * 2.2, cy - size * 0.55], [gx + size * 2.2, cy + size * 0.35]], C.lime, { w: size * 0.55, p: 1, hand: 0 });
-    // and a status bar along the foot of the window
-    p.wax([[gx + 4, y - h * 0.1], [screen[1][0] - w * 0.1, y - h * 0.1]], shade('#1d2a44', 0.22), { w: size * 1.1, p: 1, hand: 0 });
-    p.spot(gx + size * 1.2, y - h * 0.1, size * 0.28, C.lime, 1);
+    // glowing block cursor & bottom verification status bar
+    const cy = gy0 + size * 1.35 + gap * (lines.length - 0.38);
+    const lastLen = lines[lines.length - 1]?.length ?? 8;
+    const cxCur = Math.min(gx1 - size * 1.2, gx + size * (2.2 + lastLen * 0.52));
+    p.wax([[cxCur, cy - size * 0.45], [cxCur, cy + size * 0.38]], C.lime, { w: size * 0.48, p: 1, hand: 0 });
+
+    waxPanel(p, rect(gx - 1, gy1 - size * 1.05, gx1 - gx + 2, size * 1.06), '#223352', { maxBands: 3 });
+    p.spot(gx + size * 0.9, gy1 - size * 0.5, size * 0.25, C.lime, 1);
+    // subtle diagonal glass reflection sheen
+    p.glaze(
+      [
+        [gx + (gx1 - gx) * 0.58, gy0],
+        [gx + (gx1 - gx) * 0.78, gy0],
+        [gx + (gx1 - gx) * 0.48, gy1],
+        [gx + (gx1 - gx) * 0.3, gy1],
+      ],
+      C.white,
+      0.07
+    );
   });
-  p.outline(screen, { w: 2, p: 0.85 });
-  const kb: Pt[] = [[x - w / 2 + 6, y], [x + w / 2 - 6, y], [x + w / 2 + w * 0.1, y + w * 0.22], [x - w / 2 - w * 0.1, y + w * 0.22]];
-  p.glaze(ellipse(x, y + w * 0.23, w * 0.6, w * 0.06, 18), C.indigo, 0.18);
-  p.fill(kb, C.ash, { w: 5, p: 1, passes: 1 });
-  p.glaze(kb, C.sky, 0.14);
-  p.hatch(kb.map(([a, b]) => [lerp(a, x, 0.12), lerp(b, y + w * 0.1, 0.3)] as Pt), { angle: 0, gap: 5, ink: 'dark', p: 0.35 });
-  p.outline(kb, { w: 2, p: 0.85 });
+  p.outline(glass, { ink: '#0d121c', w: 1.2, p: 0.86 });
+
+  // 3. cylindrical dark hinge bar + perspective aluminum keyboard deck, recessed keycap rows, trackpad & front lip
+  p.wax([[x - w * 0.36, y + 0.5], [x + w * 0.36, y + 0.5]], '#181c26', { w: 4.5, p: 1, hand: 0 });
+
+  const deckY1 = y + w * 0.21;
+  const kb: Pt[] = [
+    [x - w / 2 + 5, y + 1],
+    [x + w / 2 - 5, y + 1],
+    [x + w / 2 + w * 0.1, deckY1],
+    [x - w / 2 - w * 0.1, deckY1],
+  ];
+  const frontLip: Pt[] = [
+    kb[3],
+    kb[2],
+    [kb[2][0] - 2, deckY1 + 6.5],
+    [kb[3][0] + 2, deckY1 + 6.5],
+  ];
+  waxPanel(p, frontLip, '#8d97a5', { maxBands: 3 });
+  p.outline(frontLip, { ink: '#323846', w: 1.4, p: 0.84 });
+  // thumb-notch indent at center of front lip
+  p.wax([[x - w * 0.08, deckY1 + 1.8], [x + w * 0.08, deckY1 + 1.8]], '#5b6472', { w: 2.6, p: 0.95, hand: 0 });
+
+  waxPanel(p, kb, '#cfd6df', { maxBands: 10 });
+  p.clip(kb, () => {
+    p.glaze(kb, C.sky, 0.1);
+    // recessed dark keywell
+    const well: Pt[] = [
+      [x - w * 0.43, y + w * 0.024],
+      [x + w * 0.43, y + w * 0.024],
+      [x + w * 0.49, y + w * 0.128],
+      [x - w * 0.49, y + w * 0.128],
+    ];
+    waxPanel(p, well, '#2a303c', { maxBands: 6 });
+    const rows = 4;
+    for (let r = 0; r < rows; r++) {
+      const t0 = (r + 0.14) / rows;
+      const t1 = (r + 0.84) / rows;
+      const ry0 = lerp(y + w * 0.027, y + w * 0.125, t0);
+      const ry1 = lerp(y + w * 0.027, y + w * 0.125, t1);
+      const halfSpan = lerp(w * 0.415, w * 0.475, (t0 + t1) * 0.5);
+      const cols = 11;
+      for (let c = 0; c < cols; c++) {
+        // merge middle keys on bottom row into a clean spacebar
+        if (r === rows - 1 && c > 3 && c < 7) continue;
+        const cEnd = r === rows - 1 && c === 3 ? 7 : c + 1;
+        const kx0 = lerp(x - halfSpan, x + halfSpan, c / cols) + 1.1;
+        const kx1 = lerp(x - halfSpan, x + halfSpan, cEnd / cols) - 1.1;
+        p.wax([[kx0, (ry0 + ry1) * 0.5], [kx1, (ry0 + ry1) * 0.5]], '#171b24', {
+          w: Math.max(2.2, ry1 - ry0),
+          p: 0.96,
+          hand: 0,
+        });
+      }
+    }
+    // centered rectangular glass trackpad below the spacebar
+    const tp: Pt[] = [
+      [x - w * 0.13, y + w * 0.142],
+      [x + w * 0.13, y + w * 0.142],
+      [x + w * 0.145, y + w * 0.196],
+      [x - w * 0.145, y + w * 0.196],
+    ];
+    p.glaze(tp, '#9aa5b4', 0.35);
+    p.outline(tp, { ink: '#6e7785', w: 1.0, p: 0.78 });
+  });
+  p.outline(kb, { ink: '#323846', w: 1.7, p: 0.86 });
 }
 
 /** A string of fairy lights along a curve. */

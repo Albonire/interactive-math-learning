@@ -1934,13 +1934,11 @@ export function draw_actor(
   const holdsTabletOrCodex =
     name === 'fibonacci' ||
     action === 'card' ||
-    (writing && !seat && name !== 'teacher') ||
-    name === 'student' ||
-    name === 'astronomer';
+    (writing && !seat && name !== 'teacher');
 
   p.bind(rig.rigid(torso), () => {
     const [u, v]: Pt = holdsTabletOrCodex
-      ? [16, 140]
+      ? [-8, 148]
       : action === 'read'
         ? [28, 128]
         : action === 'scope'
@@ -1950,14 +1948,17 @@ export function draw_actor(
             : action === 'type'
               ? [94, 134]
               : seat
-                ? [36, 158]
-                : [8, 174];
+                ? [34, 158]
+                : [-22, 178];
 
+    const elbowPt: Pt = !holdsTabletOrCodex && !seat && action !== 'read' && action !== 'scope' && action !== 'mug' && action !== 'type'
+      ? [-46, 150]
+      : [-48, 150];
     const nearArmCurve = smooth(
       map([
-        [-40, 80],
-        [-64, 128],
-        [-48, 150],
+        [-40, 79],
+        [-60, 126],
+        elbowPt,
         [u, v],
       ]),
       false,
@@ -1970,7 +1971,7 @@ export function draw_actor(
     } else {
       crayonCloth(p, nearPoly, shade(sleeve, -0.04), s, { edge: 2.0, maxRows: 13, seed: `${name}:narm` });
       // cuff at wrist of clothed supporting arm
-      const cu0 = lerpPt([-48, 150], [u, v], 0.76);
+      const cu0 = lerpPt(elbowPt, [u, v], 0.74);
       const cuffCol =
         collar === 'cavalier' || collar === 'cravat' || collar === 'bertha' || collar === 'edwardian' || formal
           ? linen
@@ -1982,6 +1983,11 @@ export function draw_actor(
     }
 
     if (holdsTabletOrCodex) {
+      let edgeX = 50;
+      let edgeY0 = 128;
+      let edgeStep = 8.2;
+      let thumbY = 142;
+
       if (action === 'card') {
         // Ada's ivory Analytical Engine punched card with chamfered corner & clean punch matrix
         const cardPoly = map([
@@ -1997,17 +2003,24 @@ export function draw_actor(
             if ((r * 3 + c) % 2 === 0) dab(-8 + c * 10.5 + r * 1.2, 114 + r * 12 + c * 1.5, 2.0, '#2a2433');
           }
         }
+        edgeX = 51;
+        edgeY0 = 130;
       } else if (name === 'student') {
         // Indian palm-leaf ola manuscript bundle tied with red cord
         const ola = map([
-          [-24, 122],
-          [52, 114],
+          [-24, 120],
+          [52, 112],
           [55, 138],
           [-21, 146],
         ]);
         crayonCloth(p, ola, '#e5c98f', s, { edge: 1.6, maxRows: 7, hatch: false, ink: '#6c4928', seed: 'ola' });
-        penLine([[-14, 130], [44, 124]], '#7a5230', 1.1);
-        penLine([[14, 118], [16, 142]], wine, 1.8);
+        penLine([[-14, 128], [44, 122]], '#7a5230', 1.1);
+        penLine([[-13, 136], [40, 130]], '#7a5230', 1.0);
+        penLine([[14, 116], [16, 142]], wine, 1.8);
+        edgeX = 53;
+        edgeY0 = 117;
+        edgeStep = 5.8;
+        thumbY = 136;
       } else if (name === 'astronomer') {
         // Abbasid brass astrolabe held by astronomer
         const astroDisc = ellipse(...at(20, 128), 24 * s, 24 * s, 20);
@@ -2015,13 +2028,29 @@ export function draw_actor(
         p.compass(...at(20, 128), 17 * s, { ink: '#6e471f', w: clamp(1.3 * s, 0.8, 2.0), tool: 'liner' });
         penLine([[4, 136], [36, 120]], '#5c3818', 1.6);
         p.compass(...at(20, 100), 4.5 * s, { ink: '#6e471f', w: clamp(1.4 * s, 0.8, 2.0), tool: 'pen' });
+        edgeX = 43;
+        edgeY0 = 120;
+        edgeStep = 6.2;
+        thumbY = 136;
       } else if (name === 'girl') {
         // Babylonian cushioned clay tablet
         const tab = smooth(map([[-18, 108], [38, 114], [42, 162], [-14, 156]]), true, 1);
         crayonCloth(p, tab, '#d59d6a', s, { edge: 1.7, maxRows: 9, hatch: false, ink: '#6e4427', seed: 'babtab' });
         for (let r = 0; r < 3; r++) penLine([[-6, 122 + r * 11], [30, 126 + r * 11]], '#6e4427', 1.2);
+        edgeX = 40;
+        edgeY0 = 124;
+        edgeStep = 7.4;
       } else {
-        // Fibonacci's Liber Abaci codex or Turing's clipboard notebook
+        // Fibonacci's Liber Abaci codex or Turing's clipboard notebook with visible page block
+        const pageEdge = map([
+          [-18, 96],
+          [49, 106],
+          [57, 170],
+          [53, 174],
+          [45, 110],
+          [-22, 100],
+        ]);
+        crayonCloth(p, pageEdge, C.ivory, s, { edge: 1.35, maxRows: 5, hatch: false, ink: '#78624a', seed: `${name}:pg` });
         const codex = map([
           [-22, 100],
           [46, 110],
@@ -2031,25 +2060,59 @@ export function draw_actor(
         const coverCol = name === 'turing' ? '#8c6947' : chestnut;
         crayonCloth(p, codex, coverCol, s, { edge: 1.8, maxRows: 10, hatch: false, seed: `${name}:bk` });
         waxLine([[-19, 102], [-12, 162]], shade(coverCol, -0.35), 4.5, 0.1);
-        for (let i = 0; i < 3; i++) {
-          waxLine([[-6, 116 + i * 14], [36, 122 + i * 14]], i === 0 && name === 'fibonacci' ? brass : linen, i === 0 ? 3.2 : 1.8, 0.12);
+        if (name === 'turing') {
+          // metal spring clip at top of Turing's clipboard + pinned white note sheet
+          const sheet = map([[-11, 109], [40, 117], [47, 165], [-5, 157]]);
+          crayonCloth(p, sheet, C.ivory, s, { edge: 1.25, maxRows: 7, hatch: false, ink: '#6d6255', seed: 'turpad' });
+          waxLine([[6, 106], [24, 109]], '#8e98a4', 4.4, 0.06);
+          for (let i = 0; i < 3; i++) penLine([[-2, 122 + i * 12], [35, 128 + i * 12]], navy, 1.3);
+        } else {
+          for (let i = 0; i < 3; i++) {
+            waxLine([[-6, 116 + i * 14], [36, 122 + i * 14]], i === 0 && name === 'fibonacci' ? brass : linen, i === 0 ? 3.2 : 1.8, 0.12);
+          }
         }
+        edgeX = 52;
+        edgeY0 = 128;
       }
-    }
 
-    const nearDir = Math.atan2(v - 150, (u + 48) * side);
-    drawCraftedHand(p, at(u, v), nearDir, (child ? 13 : 14) * s, skin, holdsTabletOrCodex ? 'grip' : 'rest', side, s);
+      // opposable thumb hooking over the inner spine/margin + four sculpted curved fingers wrapping the outer fore-edge
+      const thumbPoly = smooth(
+        thicken(map([[-21, thumbY + 6], [-14, thumbY - 3], [-5, thumbY - 1]]), [11 * s, 9.5 * s, 7.6 * s]),
+        true,
+        1
+      );
+      crayonSkin(p, thumbPoly, skin, s, { edge: 1.5, maxRows: 6, shadow: false, seed: `${name}:nthm` });
+      for (let i = 0; i < 4; i++) {
+        const fy = edgeY0 + i * edgeStep;
+        const fx = edgeX + i * 0.8;
+        const tipPoly = smooth(
+          thicken(map([[fx + 4.2, fy + 1.5], [fx - 4.8, fy - 0.5]]), [(8.2 - i * 0.45) * s, (7.4 - i * 0.4) * s]),
+          true,
+          1
+        );
+        crayonSkin(p, tipPoly, i >= 2 ? shade(skin, -0.06) : skin, s, {
+          edge: 1.45,
+          maxRows: 5,
+          shadow: false,
+          seed: `${name}:nfg:${i}`,
+        });
+      }
+    } else {
+      const nearDir = Math.atan2(v - elbowPt[1], (u - elbowPt[0]) * side);
+      const nearPose: HandPose = action === 'type' ? 'open' : action === 'read' || action === 'scope' || action === 'mug' ? 'grip' : 'rest';
+      drawCraftedHand(p, at(u, v), nearDir, (child ? 13.8 : 15.2) * s, skin, nearPose, side, s);
+    }
   });
 
   // ---------------------------------------------------------------- active hand & historically authentic mathematical instruments
   p.bind(rig.rigid(wrist), () => {
-    const handDir = Math.atan2((hy - ey) * 1, (hx - ex) * side);
+    const handDir = Math.atan2(hy - ey, (hx - ex) * side);
     const handPose: HandPose =
       writing || action === 'chalk'
         ? 'pinch'
         : action === 'point'
           ? 'point'
-          : action === 'listen' || action === 'type'
+          : action === 'listen' || action === 'type' || action === 'prism'
             ? 'open'
             : 'grip';
 
@@ -2114,43 +2177,43 @@ export function draw_actor(
         p.dot(...toolAt(87, -120), Math.max(1.2, 2.5 * s), C.ivory, 0.95);
       } else if (action === 'read') {
         if (name === 'st1') {
-          // Ancient Alexandrian rolled papyrus scroll gripped cleanly along its margin
-          const sheet = smooth(toolMap([[-52, -58], [8, -66], [12, 16], [-48, 24]]), true, 1);
+          // Ancient Alexandrian rolled papyrus scroll gripped cleanly along its inner margin
+          const sheet = smooth(toolMap([[2, -58], [62, -66], [66, 16], [6, 24]]), true, 1);
           crayonCloth(p, sheet, '#f6e7c1', s, { edge: 1.55, maxRows: 10, hatch: false, ink: '#7a5937', seed: 'papyrus' });
           for (let j = 0; j < 5; j++) {
-            p.pen(toolMap([[-40, -44 + j * 11], [-2 - (j % 2) * 7, -49 + j * 11]]), {
+            p.pen(toolMap([[17, -44 + j * 11], [52 - (j % 2) * 7, -49 + j * 11]]), {
               ink: '#634329',
               w: clamp(1.3 * s, 0.8, 1.9),
               p: 0.72,
               dots: false,
             });
           }
-          p.wax(toolMap([[-56, -58], [13, -67]]), '#b57b3d', { w: 6.2 * s, p: 0.94, hand: 0.12 });
-          p.wax(toolMap([[-52, 24], [16, 16]]), '#b57b3d', { w: 5.5 * s, p: 0.94, hand: 0.12 });
+          p.wax(toolMap([[-2, -58], [67, -67]]), '#b57b3d', { w: 6.2 * s, p: 0.94, hand: 0.12 });
+          p.wax(toolMap([[2, 24], [70, 16]]), '#b57b3d', { w: 5.5 * s, p: 0.94, hand: 0.12 });
         } else {
-          // 18th-c. Königsberg folded map sheet for citizen1
-          const mapSheet = toolMap([[-50, -58], [10, -66], [14, 14], [-46, 22]]);
+          // 18th-c. Königsberg folded map sheet for citizen1 gripped along its inner margin
+          const mapSheet = toolMap([[2, -58], [62, -66], [66, 14], [6, 22]]);
           crayonCloth(p, mapSheet, C.ivory, s, { edge: 1.5, maxRows: 9, hatch: false, ink: '#6e5740', seed: 'kmap' });
-          p.pen(toolMap([[-38, -24], [-16, -28], [2, -20]]), { ink: azure, w: clamp(2.2 * s, 1.2, 3.2), p: 0.8, dots: false });
+          p.pen(toolMap([[16, -24], [36, -28], [54, -20]]), { ink: azure, w: clamp(2.2 * s, 1.2, 3.2), p: 0.8, dots: false });
           for (let j = 0; j < 3; j++) {
-            p.pen(toolMap([[-30 + j * 12, -34], [-28 + j * 12, -10]]), { ink: wine, w: clamp(1.4 * s, 0.8, 2.0), p: 0.8, dots: false });
+            p.pen(toolMap([[22 + j * 12, -34], [24 + j * 12, -10]]), { ink: wine, w: clamp(1.4 * s, 0.8, 2.0), p: 0.8, dots: false });
           }
         }
       } else if (action === 'watch' && name === 'wren') {
-        // Bletchley WRNS Bombe rotor menu sheet & pencil
-        const clipBoard = toolMap([[-26, -48], [26, -54], [30, 16], [-22, 22]]);
+        // Bletchley WRNS Bombe rotor menu sheet gripped cleanly along its inner margin
+        const clipBoard = toolMap([[2, -48], [56, -54], [60, 16], [6, 22]]);
         crayonCloth(p, clipBoard, '#e9dfc7', s, { edge: 1.5, maxRows: 8, hatch: false, ink: '#4c463d', seed: 'wrenmenu' });
         for (let j = 0; j < 4; j++) {
-          p.pen(toolMap([[-16, -34 + j * 11], [18, -38 + j * 11]]), { ink: navy, w: clamp(1.2 * s, 0.75, 1.8), p: 0.72, dots: false });
+          p.pen(toolMap([[16, -34 + j * 11], [48, -38 + j * 11]]), { ink: navy, w: clamp(1.2 * s, 0.75, 1.8), p: 0.72, dots: false });
         }
       } else if (action === 'compass') {
-        // Euclid's brass & boxwood divider compass
+        // Euclid's brass & boxwood divider compass held by its upper hinge
         for (const k of [-1, 1]) {
-          p.wax(toolMap([[0, -18], [k * 48, 96]]), brass, { w: 4.8 * s, p: 0.95, hand: 0.08 });
-          p.liner(toolMap([[0, -18], [k * 48, 96]]), '#61411c', { w: clamp(1.5 * s, 0.85, 2.3), p: 0.88 });
+          p.wax(toolMap([[8, -14], [8 + k * 46, 96]]), brass, { w: 4.8 * s, p: 0.95, hand: 0.08 });
+          p.liner(toolMap([[8, -14], [8 + k * 46, 96]]), '#61411c', { w: clamp(1.5 * s, 0.85, 2.3), p: 0.88 });
         }
-        p.wax(toolMap([[-24, 38], [25, 38]]), '#61411c', { w: 2.8 * s, p: 0.9, hand: 0.08 });
-        const hinge = ellipse(...toolAt(0, -18), 6.5 * s, 6.5 * s, 12);
+        p.wax(toolMap([[-15, 38], [32, 38]]), '#61411c', { w: 2.8 * s, p: 0.9, hand: 0.08 });
+        const hinge = ellipse(...toolAt(8, -14), 6.5 * s, 6.5 * s, 12);
         p.scribble(hinge, { color: brass, w: Math.max(1.4, 2.2 * s), p: 0.96, maxRows: 4 });
         p.outline(hinge, { ink: '#4d3214', w: clamp(1.4 * s, 0.8, 2.1), p: 0.88 });
       } else if (action === 'cane') {
@@ -2208,7 +2271,7 @@ export function draw_actor(
       }
     };
 
-    drawCraftedHand(p, at(hx, hy), handDir, (child ? 13 : 14.5) * s, skin, handPose, side, s, drawHeldInstrument);
+    drawCraftedHand(p, at(hx, hy), handDir, (child ? 14.2 : 15.8) * s, skin, handPose, side, s, drawHeldInstrument);
   });
 
   // ---------------------------------------------------------------- live 60fps rig animation (breathing, gaze, blink, IK crank)

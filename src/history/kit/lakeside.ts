@@ -177,7 +177,7 @@ export function lakeside_figure(
         1
       );
       crayonSkin(p, farArm, shade(skin, -0.08), scale, { edge: 1.85, maxRows: 12, seed: 'fshfarm' });
-      drawCraftedHand(p, at(102, -167), -Math.PI * 0.5, 13 * scale, skin, 'grip', side, scale);
+      drawCraftedHand(p, at(102, -167), -Math.PI * 0.5, 14.2 * scale, skin, 'grip', side, scale);
     } else {
       // seated far arm supporting the Ishango bone or resting near knee
       const farTarget: Pt = role === 'carver' ? [86, -88] : [76, -96];
@@ -326,9 +326,9 @@ export function lakeside_figure(
           p: 0.92,
         });
       }
-      drawCraftedHand(p, at(88, -88), -0.3, 13 * scale, skin, 'grip', side, scale);
+      drawCraftedHand(p, at(88, -88), Math.atan2(-0.3, side), 14.2 * scale, skin, 'grip', side, scale);
     } else if (isChild) {
-      drawCraftedHand(p, at(76, -96), -0.2, 12.5 * scale, skin, 'rest', side, scale);
+      drawCraftedHand(p, at(76, -96), Math.atan2(0.28, side), 13.8 * scale, skin, 'rest', side, scale);
     }
   });
 
@@ -520,52 +520,27 @@ export function lakeside_figure(
 
     if (role === 'carver') {
       // pinched sharp translucent quartz burin flake carving into the Ishango bone
-      const drawQuartz = () => {
-        const qz = map([
-          [4, -18],
-          [20, -10],
-          [34, 24],
-          [16, 14],
-        ]);
-        p.lay(qz, [C.ivory, '#bcd3dc'], { w: Math.max(1.5, 2.8 * scale), p: 0.9, angle: 52, maxRows: 6 });
-        p.gel(map([[10, -12], [28, 18]]), C.white, { w: clamp(1.6 * scale, 0.9, 2.4), p: 0.95, hand: 0.08 });
-        p.outline(qz, { ink: '#465464', w: clamp(1.5 * scale, 0.85, 2.2), p: 0.86 });
-      };
-      drawCraftedHand(
-        p,
-        at(...wristLocal),
-        dir,
-        14 * scale,
-        skin,
-        'pinch',
-        side,
-        scale,
-        () => p.at({ x: at(...wristLocal)[0] - at(0, 0)[0], y: at(...wristLocal)[1] - at(0, 0)[1] }, () => {})
-      );
-      // place quartz burin cleanly at carver's pinch tip
       const [wx, wy] = wristLocal;
-      const qPoly = map([
-        [wx + 2, wy - 16],
-        [wx + 17, wy - 9],
-        [wx + 28, wy + 24],
-        [wx + 11, wy + 13],
-      ]);
-      p.lay(qPoly, [C.ivory, '#b9d2dc'], { w: Math.max(1.5, 2.8 * scale), p: 0.92, angle: 52, maxRows: 6 });
-      p.gel(map([[wx + 9, wy - 10], [wx + 24, wy + 18]]), C.white, {
-        w: clamp(1.5 * scale, 0.85, 2.2),
-        p: 0.94,
-        hand: 0.08,
+      drawCraftedHand(p, at(...wristLocal), dir, 15.2 * scale, skin, 'pinch', side, scale, () => {
+        const qPoly = map([
+          [wx + 4, wy - 15],
+          [wx + 19, wy - 8],
+          [wx + 30, wy + 25],
+          [wx + 12, wy + 13],
+        ]);
+        p.lay(qPoly, [C.ivory, '#b9d2dc'], { w: Math.max(1.5, 2.8 * scale), p: 0.92, angle: 52, maxRows: 6 });
+        p.gel(map([[wx + 10, wy - 9], [wx + 25, wy + 19]]), C.white, {
+          w: clamp(1.5 * scale, 0.85, 2.2),
+          p: 0.94,
+          hand: 0.08,
+        });
+        p.outline(qPoly, { ink: '#465464', w: clamp(1.45 * scale, 0.85, 2.1), p: 0.86 });
       });
-      p.outline(qPoly, { ink: '#465464', w: clamp(1.45 * scale, 0.85, 2.1), p: 0.86 });
-      // thumb tip overlapping quartz grip
-      const thumbOver = ellipse(...at(wx + 7, wy - 2), 6.5 * scale, 4.5 * scale, 12);
-      crayonSkin(p, thumbOver, skin, scale, { edge: 1.4, maxRows: 5, shadow: false, seed: 'cvth' });
-      void drawQuartz;
     } else if (isChild) {
-      // child's raised finger-counting hand with distinct open digits!
-      drawCraftedHand(p, at(...wristLocal), -Math.PI * 0.42, 13.5 * scale, skin, 'count', side, scale);
+      // child's raised finger-counting hand with distinct open digits oriented naturally toward fire!
+      drawCraftedHand(p, at(...wristLocal), Math.atan2(-1, 0.28 * side), 14.8 * scale, skin, 'count', side, scale);
     } else {
-      drawCraftedHand(p, at(...wristLocal), -Math.PI * 0.52, 13.5 * scale, skin, 'grip', side, scale);
+      drawCraftedHand(p, at(...wristLocal), Math.atan2(-1, 0.08 * side), 14.8 * scale, skin, 'grip', side, scale);
     }
   });
 

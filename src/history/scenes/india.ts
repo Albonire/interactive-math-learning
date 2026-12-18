@@ -1,12 +1,13 @@
 import { courtyard } from '../kit/scenery';
 import { draw_actor } from '../kit/actors';
-import { Pt, blob, circle, ellipse, rect, smooth, spline } from '../engine/geom';
+import { Pt, arc, blob, circle, ellipse, rect, smooth, spline } from '../engine/geom';
 import { liveFlame } from '../kit/paint';
-import { C, shade } from '../engine/palette';
+import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { TAU, lerp, rng } from '../engine/rng';
 import { bricks, floor } from '../kit/build';
 import { birds, cloud, flowers, sky, tree } from '../kit/nature';
+import { miteredFrame } from '../kit/props';
 import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
@@ -20,70 +21,219 @@ const DOOR = { x0: P.x - 174, x1: P.x + 174, y0: P.y - 166, y1: 120 };
 const DOORWAY: Pt[] = [[DOOR.x0, DOOR.y1], [DOOR.x0, DOOR.y0], [DOOR.x1, DOOR.y0], [DOOR.x1, DOOR.y1]];
 
 function peacock(p: Painter, x: number, y: number, s: number): void {
-  const R = rng('peacock', x);
-  const base: Pt = [x - s * 0.12, y - s * 0.42];
-  // the raised train: a green ground, then feather after feather, each with its eye
-  const n = 23;
-  const fan: Pt[] = [base];
-  for (let i = 0; i <= 24; i++) {
-    const a = Math.PI + 0.18 + (i / 24) * (Math.PI - 0.36);
-    fan.push([base[0] + Math.cos(a) * s * 1.25, base[1] + Math.sin(a) * s * 1.12]);
+  const base: Pt = [x - s * 0.1, y - s * 0.42];
+  // soft cast courtyard shadow beneath the bird & its fanned train
+  p.glaze(ellipse(x - s * 0.06, y + s * 0.015, s * 0.44, s * 0.075, 18), C.indigo, 0.2);
+
+  // 1. scalloped emerald train with radial bronze feather rachises and jewel-like teardrop ocelli
+  const outerCount = 17;
+  const fanPts: Pt[] = [[base[0] - s * 0.95, base[1] + s * 0.16]];
+  for (let i = 0; i <= outerCount * 2; i++) {
+    const t = i / (outerCount * 2);
+    const a = Math.PI + 0.16 + t * (Math.PI - 0.32);
+    const scallop = i % 2 === 0 ? 1.26 : 1.21;
+    fanPts.push([base[0] + Math.cos(a) * s * scallop, base[1] + Math.sin(a) * s * (scallop * 0.9)]);
   }
-  p.fill(smooth(fan, true, 2), C.forest, { w: 6, p: 1, angle: 70 });
-  for (const ring of [1.0, 0.72]) {
-    for (let i = 0; i < n; i++) {
-      const a = Math.PI + 0.22 + ((i + (ring < 1 ? 0.5 : 0)) / (n - 1)) * (Math.PI - 0.44);
-      const tip: Pt = [base[0] + Math.cos(a) * s * 1.15 * ring, base[1] + Math.sin(a) * s * 1.04 * ring];
-      p.pen([base, tip], { ink: C.olive, w: 1, p: 0.6, dots: false });
-      const vane = smooth([[lerp(base[0], tip[0], 0.55), lerp(base[1], tip[1], 0.55)], [tip[0] + Math.cos(a + 1.5) * s * 0.06, tip[1] + Math.sin(a + 1.5) * s * 0.06], [tip[0] + Math.cos(a) * s * 0.07, tip[1] + Math.sin(a) * s * 0.07], [tip[0] + Math.cos(a - 1.5) * s * 0.06, tip[1] + Math.sin(a - 1.5) * s * 0.06]], true, 2);
-      p.fill(vane, i % 2 ? C.teal : C.leaf, { w: 2, p: 0.9, passes: 1 });
-      // the eye: bronze ring, green, then a dark blue heart
-      p.spot(tip[0], tip[1], s * 0.065, C.ochre, 1);
-      p.spot(tip[0], tip[1], s * 0.048, C.grass, 1);
-      p.spot(tip[0] - Math.cos(a) * s * 0.01, tip[1] - Math.sin(a) * s * 0.01, s * 0.03, C.lapis, 1);
-      void R;
+  fanPts.push([base[0] + s * 0.95, base[1] + s * 0.16]);
+  const fan = smooth(fanPts, true, 1);
+  p.fill(fan, C.forest, { w: 6, p: 1, angle: 72, under: 0.92 });
+  p.clip(fan, () => {
+    p.fill(ellipse(base[0], base[1] - s * 0.34, s * 0.86, s * 0.62, 20), C.teal, {
+      w: 5,
+      p: 0.55,
+      passes: 1,
+      angle: 20,
+    });
+    p.fill(ellipse(base[0], base[1] - s * 0.12, s * 0.48, s * 0.34, 16), shade(C.forest, -0.25), {
+      w: 4,
+      p: 0.65,
+      passes: 1,
+    });
+  });
+  p.outline(fan, { ink: shade(C.forest, -0.5), w: 1.5, p: 0.78 });
+
+  const rings: Array<[number, number]> = [
+    [1.06, 15],
+    [0.72, 10],
+  ];
+  for (const [ring, cnt] of rings) {
+    for (let i = 0; i < cnt; i++) {
+      const a = Math.PI + 0.22 + ((i + (ring < 1 ? 0.5 : 0)) / Math.max(1, cnt - (ring < 1 ? 0 : 1))) * (Math.PI - 0.44);
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const tip: Pt = [base[0] + ca * s * 1.12 * ring, base[1] + sa * s * 1.0 * ring];
+      // golden-olive feather quill & delicate V-barbs along upper shaft
+      p.pen([base, tip], { ink: mix(C.olive, C.gold, 0.38), w: 1.1, p: 0.68, dots: false });
+      for (const frac of [0.58, 0.76]) {
+        const qx = lerp(base[0], tip[0], frac);
+        const qy = lerp(base[1], tip[1], frac);
+        p.pen(
+          [
+            [qx + Math.cos(a - 0.85) * s * 0.055, qy + Math.sin(a - 0.85) * s * 0.055],
+            [qx, qy],
+            [qx + Math.cos(a + 0.85) * s * 0.055, qy + Math.sin(a + 0.85) * s * 0.055],
+          ],
+          { ink: C.leaf, w: 0.95, p: 0.62, dots: false }
+        );
+      }
+      // multi-ringed teardrop ocellus: golden-bronze aura, vivid turquoise-emerald ring, notched royal-lapis heart & glint
+      const rot = a + Math.PI * 0.5;
+      const sc = ring < 1 ? 0.86 : 1;
+      p.fill(ellipse(tip[0], tip[1], s * 0.056 * sc, s * 0.072 * sc, 12, rot), C.marigold, { w: 2, p: 0.96, passes: 1 });
+      p.fill(ellipse(tip[0], tip[1], s * 0.04 * sc, s * 0.053 * sc, 10, rot), '#18a382', { w: 1.8, p: 0.98, passes: 1 });
+      p.fill(
+        ellipse(tip[0] - ca * s * 0.008, tip[1] - sa * s * 0.008, s * 0.025 * sc, s * 0.032 * sc, 10, rot),
+        C.lapis,
+        { w: 1.5, p: 1, passes: 1 }
+      );
+      p.dot(tip[0] + ca * s * 0.012, tip[1] + sa * s * 0.012, Math.max(0.8, s * 0.009 * sc), C.sky, 0.9);
     }
   }
-  // chestnut wing feathers peeking out at the side, barred in dark brown
-  const wing = smooth([[x - s * 0.22, y - s * 0.5], [x - s * 0.36, y - s * 0.32], [x - s * 0.3, y - s * 0.14], [x - s * 0.12, y - s * 0.22]], true, 2);
-  p.fill(wing, C.rust, { w: 3, p: 1, passes: 1 });
-  for (let k = 0; k < 3; k++) p.pen([[x - s * (0.32 - k * 0.04), y - s * (0.36 - k * 0.07)], [x - s * (0.18 - k * 0.02), y - s * (0.42 - k * 0.07)]], { ink: C.cocoa, w: 1.2, p: 0.8, dots: false });
-  p.outline(wing, { w: 1.3, p: 0.75 });
-  // one shape for the body and the long curved neck
+
+  // 2. jointed avian legs & spread talons grounded cleanly under the body
+  for (const k of [-1, 1]) {
+    const hipX = x + k * s * 0.045 - s * 0.02;
+    const ankleX = hipX - s * 0.02;
+    const ankleY = y - s * 0.1;
+    const footX = hipX + s * (k === 1 ? 0.02 : -0.01);
+    const legCol = k === -1 ? shade(C.umber, -0.1) : '#7c5d41';
+    // feathered cobalt-teal drumstick cuff
+    p.fill(ellipse(hipX, y - s * 0.18, s * 0.036, s * 0.055, 10), shade(C.cobalt, -0.15), { w: 2, p: 0.95, passes: 1 });
+    p.pen([[hipX, y - s * 0.15], [ankleX, ankleY], [footX, y]], {
+      ink: legCol,
+      w: Math.max(2, s * 0.018),
+      p: 0.92,
+      dots: false,
+      wobble: 0.03,
+    });
+    p.dot(ankleX, ankleY, Math.max(1.3, s * 0.011), legCol, 0.95);
+    p.pen([[footX - s * 0.045, y + s * 0.003], [footX, y], [footX + s * 0.075, y + s * 0.004]], {
+      ink: legCol,
+      w: Math.max(1.4, s * 0.012),
+      p: 0.88,
+      dots: false,
+      wobble: 0,
+    });
+    p.pen([[footX, y], [footX + s * 0.06, y - s * 0.014]], {
+      ink: legCol,
+      w: Math.max(1.2, s * 0.01),
+      p: 0.82,
+      dots: false,
+      wobble: 0,
+    });
+  }
+
+  // 3. sculpted iridescent royal-cobalt body, proud breast, and graceful S-curved neck
   const body = smooth(
     [
-      [x - s * 0.22, y - s * 0.16],
-      [x - s * 0.18, y - s * 0.5],
-      [x - s * 0.02, y - s * 0.72],
+      [x - s * 0.25, y - s * 0.2],
+      [x - s * 0.19, y - s * 0.5],
+      [x - s * 0.02, y - s * 0.71],
       [x + s * 0.02, y - s * 0.95],
-      [x + s * 0.12, y - s * 1.05],
-      [x + s * 0.2, y - s * 0.98],
-      [x + s * 0.12, y - s * 0.78],
-      [x + s * 0.18, y - s * 0.52],
-      [x + s * 0.14, y - s * 0.22],
-      [x - s * 0.02, y - s * 0.08],
+      [x + s * 0.11, y - s * 1.06],
+      [x + s * 0.2, y - s * 1.0],
+      [x + s * 0.18, y - s * 0.92],
+      [x + s * 0.11, y - s * 0.78],
+      [x + s * 0.2, y - s * 0.5],
+      [x + s * 0.15, y - s * 0.22],
+      [x - s * 0.03, y - s * 0.12],
     ],
     true,
     2
   );
-  p.fill(body, C.cobalt, { w: 4, p: 1, angle: 80 });
+  p.fill(body, C.cobalt, { w: 4.2, p: 1, angle: 78, under: 0.94 });
   p.clip(body, () => {
-    p.fill(ellipse(x + s * 0.1, y - s * 0.7, s * 0.08, s * 0.3, 14), C.cerulean, { w: 3, p: 0.6, passes: 1 });
-    p.fill(ellipse(x - s * 0.06, y - s * 0.22, s * 0.2, s * 0.14, 14), C.teal, { w: 3, p: 0.5, passes: 1 });
+    p.fill(ellipse(x + s * 0.11, y - s * 0.68, s * 0.085, s * 0.28, 14), C.cerulean, { w: 3, p: 0.72, passes: 1 });
+    p.fill(ellipse(x + s * 0.14, y - s * 0.44, s * 0.075, s * 0.16, 12), '#1ba698', { w: 2.5, p: 0.6, passes: 1 });
+    p.fill(ellipse(x - s * 0.08, y - s * 0.18, s * 0.22, s * 0.1, 14), shade(C.lapis, -0.22), { w: 3, p: 0.75, passes: 1 });
+    // subtle iridescent breast feather scale arcs
+    for (let k = 0; k < 3; k++) {
+      p.pen(arc(x + s * 0.09, y - s * (0.58 - k * 0.09), s * 0.055, s * 0.03, 0.2, Math.PI - 0.2, 8), {
+        ink: C.sky,
+        w: 0.95,
+        p: 0.55,
+        dots: false,
+      });
+    }
   });
-  p.outline(body, { w: 1.6, p: 0.8 });
-  // the face: white stripes round the eye, a pale beak, a fanned crest
-  p.wax([[x + s * 0.09, y - s * 0.99], [x + s * 0.18, y - s * 0.98]], C.ivory, { w: s * 0.025, p: 1, hand: 0 });
-  p.dot(x + s * 0.14, y - s * 0.985, Math.max(1.4, s * 0.018), 'dark');
-  p.fill([[x + s * 0.19, y - s * 1.0], [x + s * 0.28, y - s * 0.97], [x + s * 0.19, y - s * 0.95]], C.sand, { w: 2, p: 1, passes: 1 });
-  for (let k = 0; k < 5; k++) {
-    const tip: Pt = [x + s * (0.04 + k * 0.035), y - s * (1.2 - Math.abs(k - 2) * 0.02)];
-    p.pen([[x + s * 0.12, y - s * 1.04], tip], { ink: C.night, w: 1, p: 0.8, dots: false, wobble: 0 });
-    p.spot(tip[0], tip[1], s * 0.018, C.cobalt, 1);
-  }
-  for (const k of [-1, 1]) {
-    p.pen([[x + k * s * 0.05, y - s * 0.12], [x + k * s * 0.06, y]], { ink: 'sepia', w: 1.8, p: 0.8, dots: false, wobble: 0 });
-    p.pen([[x + k * s * 0.06 - s * 0.04, y], [x + k * s * 0.06 + s * 0.05, y]], { ink: 'sepia', w: 1.4, p: 0.8, dots: false, wobble: 0 });
+  p.outline(body, { ink: C.midnight, w: 1.65, p: 0.85 });
+
+  // 4. folded barred buff-and-cocoa secondary wing shield with cinnamon-rust primaries peeking out behind
+  const primaries = smooth(
+    [
+      [x - s * 0.2, y - s * 0.3],
+      [x - s * 0.38, y - s * 0.16],
+      [x - s * 0.28, y - s * 0.13],
+      [x - s * 0.12, y - s * 0.2],
+    ],
+    true,
+    1
+  );
+  p.fill(primaries, C.rust, { w: 2.5, p: 0.96, passes: 1 });
+  p.outline(primaries, { ink: C.cocoa, w: 1.2, p: 0.78 });
+
+  const wing = smooth(
+    [
+      [x - s * 0.17, y - s * 0.48],
+      [x - s * 0.32, y - s * 0.34],
+      [x - s * 0.26, y - s * 0.18],
+      [x - s * 0.04, y - s * 0.22],
+      [x - s * 0.03, y - s * 0.38],
+    ],
+    true,
+    2
+  );
+  p.fill(wing, '#e0c08d', { w: 3, p: 0.96, passes: 1, angle: 25 });
+  p.clip(wing, () => {
+    for (let k = 0; k < 5; k++) {
+      const wy = y - s * (0.43 - k * 0.055);
+      p.pen(
+        smooth(
+          [
+            [x - s * 0.33, wy + s * 0.03],
+            [x - s * 0.18, wy - s * 0.015],
+            [x - s * 0.03, wy + s * 0.02],
+          ],
+          false,
+          1
+        ),
+        { ink: C.cocoa, w: 1.35, p: 0.84, dots: false }
+      );
+    }
+  });
+  p.outline(wing, { ink: shade(C.cocoa, -0.3), w: 1.35, p: 0.82 });
+
+  // 5. authentic white facial patches around dark eye, hooked horn beak, and 6-plume royal aigrette crest
+  p.fill(ellipse(x + s * 0.145, y - s * 0.975, s * 0.042, s * 0.024, 10, -0.15), C.ivory, { w: 1.6, p: 0.98, passes: 1 });
+  p.pen([[x + s * 0.11, y - s * 1.008], [x + s * 0.17, y - s * 1.006]], { ink: C.ivory, w: 1.5, p: 0.92, dots: false });
+  p.dot(x + s * 0.148, y - s * 0.986, Math.max(1.6, s * 0.018), C.night, 0.98);
+  p.dot(x + s * 0.153, y - s * 0.992, Math.max(0.7, s * 0.007), C.ivory, 0.95);
+
+  const beakPoly = smooth(
+    [
+      [x + s * 0.195, y - s * 1.005],
+      [x + s * 0.275, y - s * 0.982],
+      [x + s * 0.295, y - s * 0.962],
+      [x + s * 0.255, y - s * 0.958],
+      [x + s * 0.192, y - s * 0.958],
+    ],
+    true,
+    1
+  );
+  p.fill(beakPoly, '#d8c39e', { w: 2, p: 0.96, passes: 1 });
+  p.outline(beakPoly, { ink: '#5a4a38', w: 1.1, p: 0.85 });
+  p.pen([[x + s * 0.196, y - s * 0.978], [x + s * 0.275, y - s * 0.968]], { ink: '#5a4a38', w: 0.9, p: 0.78, dots: false });
+
+  for (let k = 0; k < 6; k++) {
+    const u = k / 5;
+    const tip: Pt = [x + s * lerp(0.02, 0.18, u), y - s * (1.21 - Math.pow(u - 0.45, 2) * 0.12)];
+    const root: Pt = [x + s * lerp(0.09, 0.13, u), y - s * 1.05];
+    p.pen([root, tip], { ink: C.midnight, w: 1.05, p: 0.82, dots: false, wobble: 0.04 });
+    p.fill(ellipse(tip[0], tip[1], s * 0.014, s * 0.02, 8, (u - 0.45) * 0.6), k % 2 ? C.teal : C.cobalt, {
+      w: 1.4,
+      p: 0.98,
+      passes: 1,
+    });
   }
 }
 
@@ -338,15 +488,25 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- Brahmagupta and his students
   courtyard(p, ID);
   p.layer('near', { rho: 1.2 });
+  // Brahmagupta's carved teakwood dust-slate (dhuli-karma patti) with mitered rails, brass corners & saffron sand bed
   const board = rect(-250, 204, 340, 160);
-  const boardFrame = rect(-265, 189, 370, 190);
-  p.fill(boardFrame, C.umber, { w: 6, p: 1, passes: 1 });
-  p.fill(board, C.wheat, { w: 10, p: 0.9, angle: 20, cross: true });
+  p.clip(board, () => {
+    p.fill(board, C.wheat, { w: 10, p: 0.94, angle: 20, cross: true });
+    p.glaze(rect(-250, 204, 340, 10), C.umber, 0.22);
+    p.glaze(rect(-250, 204, 10, 160), C.umber, 0.18);
+    // subtle finger-smoothed reckoning-sand ripples
+    for (let k = 0; k < 4; k++) {
+      p.pencil([[-236, 224 + k * 38], [76, 222 + k * 38]], shade(C.wheat, -0.18), { w: 1.2, p: 0.35, hand: 0.2 });
+    }
+  });
+  miteredFrame(p, -250, 204, 340, 160, 15, C.umber, { brassCorners: true });
   p.text('a + 0 = a', -80, 227, { size: 32, ink: 'sepia' });
   p.text('a − 0 = a', -80, 265, { size: 32, ink: 'sepia' });
   p.text('a · 0 = 0', -80, 303, { size: 32, ink: 'sepia' });
   p.text('0 ÷ 0 = ?', -80, 341, { size: 30, ink: 'red' });
-  p.outline(boardFrame, { w: 2, p: 0.85 });
+  // wooden dust-board stylus resting along the lower teak frame
+  p.wax([[18, 371], [86, 368]], C.bark, { w: 4.4, p: 0.96, hand: 0.05 });
+  p.liner([[18, 371], [86, 368]], 'sepia', { w: 1.1, p: 0.8 });
   const rug: Pt[] = [[-470, 430], [-230, 425], [-210, 505], [-500, 510]];
   p.fill(rug, C.vermilion, { w: 8, p: 1 });
   p.outline(rug, { w: 2, p: 0.8 });
@@ -356,9 +516,24 @@ function draw(p: Painter): void {
   // student with a palm-leaf manuscript: debts and fortunes
   draw_actor(p, 'student', 370, 500, 400);
   p.layer('manuscript', { rho: 1.2 });
-  const leaf: Pt[] = [[160, 255], [350, 245], [355, 275], [162, 288]];
-  p.fill(leaf, C.wheat, { w: 5, p: 1, passes: 1 });
-  p.outline(leaf, { ink: 'sepia', w: 1.6, p: 0.8 });
+  const leaf: Pt[] = [[158, 254], [352, 244], [356, 276], [160, 289]];
+  p.glaze([[161, 258], [355, 248], [359, 280], [163, 293]], C.cocoa, 0.2);
+  p.clip(leaf, () => {
+    p.fill(leaf, '#ead099', { w: 4.5, p: 1, passes: 1, angle: -3 });
+    p.glaze([[158, 280], [356, 268], [357, 278], [160, 290]], C.umber, 0.18);
+    for (const dy of [8, 23]) {
+      p.pencil([[164, 254 + dy], [348, 244 + dy]], '#b89458', { w: 0.9, p: 0.45, hand: 0.1 });
+    }
+  });
+  p.outline(leaf, { ink: 'sepia', w: 1.6, p: 0.85 });
+  // traditional pierced palm-leaf cord eyelets on left and right margins
+  for (const [hx, hy] of [
+    [174, 271],
+    [340, 260],
+  ] as const) {
+    p.outline(circle(hx, hy, 3.6, 10), { ink: C.vermilion, w: 1.15, p: 0.85 });
+    p.dot(hx, hy, 1.8, C.cocoa, 0.9);
+  }
   p.text('−3 + 5 = 2', 256, 266, { size: 24, ink: 'sepia', rot: -0.04 });
   draw_actor(p, 'learner', 600, 510, 300);
   p.layer('near');

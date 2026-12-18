@@ -1,13 +1,13 @@
 import { workshop } from '../kit/scenery';
 import { draw_actor } from '../kit/actors';
 import { Pt, arc, circle, ellipse, rect, smooth } from '../engine/geom';
-import { C, shade } from '../engine/palette';
+import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { rng } from '../engine/rng';
 import { crayonCloth, crayonHair, crayonSkin, hairInkOf, skinInkOf } from '../kit/craft';
 import { floor, groundShadow, house, woodGrain } from '../kit/build';
 import { cloud, sky, tree } from '../kit/nature';
-import { book } from '../kit/props';
+import { book, miteredFrame } from '../kit/props';
 import { motes } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
@@ -73,26 +73,32 @@ function draw(p: Painter): void {
   p.layer('main');
   for (const piece of [rect(-820, -820, 1640, WIN.y0 + 820), rect(-820, WIN.y1, 1640, 180 - WIN.y1), rect(-820, WIN.y0, WIN.x0 + 820, WIN.y1 - WIN.y0)]) p.fill(piece, C.cream, { w: 22, angle: 80, p: 0.95, len: 260 });
   const dado = rect(-820, 60, 1640, 120);
-  p.fill(dado, C.forest, { w: 12, angle: 88, p: 1 });
+  p.clip(dado, () => p.fill(dado, C.forest, { w: 12, angle: 88, p: 1 }));
   p.outline(dado, { w: 2, p: 0.8 });
   floor(p, 180, 820, C.ochre, { kind: 'planks', vx: 0 });
   for (const fr of [rect(WIN.x0 - 22, WIN.y0 - 22, WIN.x1 - WIN.x0 + 60, 22), rect(WIN.x0 - 22, WIN.y0, 22, WIN.y1 - WIN.y0), rect(WIN.x0 - 40, WIN.y1, 300, 26)]) {
-    p.fill(fr, C.ivory, { w: 6, p: 1, passes: 1 });
+    p.clip(fr, () => p.fill(fr, C.ivory, { w: 6, p: 1, passes: 1 }));
     p.outline(fr, { w: 1.8, p: 0.8 });
   }
   for (const yy of [WIN.y0 + 180, WIN.y0 + 370]) p.wax([[WIN.x0, yy], [820, yy]], C.ivory, { w: 10, p: 1, hand: 0 });
-  // the great blackboard
-  const frame = rect(BOARD.x0 - 16, BOARD.y0 - 16, BOARD.x1 - BOARD.x0 + 32, BOARD.y1 - BOARD.y0 + 32);
-  p.fill(frame, C.umber, { w: 6, p: 1, angle: 0 });
-  p.outline(frame, { w: 2, p: 0.8 });
-  const board = rect(BOARD.x0, BOARD.y0, BOARD.x1 - BOARD.x0, BOARD.y1 - BOARD.y0);
-  p.fill(board, '#2f4a3e', { w: 16, p: 1, angle: 20, cross: true, under: 0.9 });
-  for (let i = 0; i < 12; i++) {
-    const cx = BOARD.x0 + 60 + R() * (BOARD.x1 - BOARD.x0 - 120);
-    const cy = BOARD.y0 + 40 + R() * (BOARD.y1 - BOARD.y0 - 80);
-    p.wax([[cx - 50, cy], [cx + 50, cy + (R() - 0.5) * 10]], '#6d8a7c', { w: 18, p: 0.4, alpha: 0.5 });
-  }
-  p.outline(board, { w: 1.6, p: 0.6 });
+
+  // the great Göttingen blackboard: clipped slate surface, 4-rail mitered oak frame, 3D chalk tray, chalk sticks & felt eraser
+  const bw = BOARD.x1 - BOARD.x0;
+  const bh = BOARD.y1 - BOARD.y0;
+  const board = rect(BOARD.x0, BOARD.y0, bw, bh);
+  p.clip(board, () => {
+    p.fill(board, '#253f34', { w: 16, p: 1, angle: 20, cross: true, under: 0.94 });
+    for (let i = 0; i < 12; i++) {
+      const cx = BOARD.x0 + 60 + R() * (bw - 120);
+      const cy = BOARD.y0 + 40 + R() * (bh - 80);
+      p.wax([[cx - 50, cy], [cx + 50, cy + (R() - 0.5) * 10]], '#648375', { w: 18, p: 0.36, alpha: 0.42 });
+    }
+    // inner oak frame bevel shadow along top and left edges of the slate
+    p.glaze(rect(BOARD.x0, BOARD.y0, bw, 12), C.night, 0.26);
+    p.glaze(rect(BOARD.x0, BOARD.y0, 12, bh), C.night, 0.22);
+  });
+  miteredFrame(p, BOARD.x0, BOARD.y0, bw, bh, 17, C.umber);
+
   // symmetries on one side, what they conserve on the other
   const left = ['simetría', '⟷ conservación', '', 'tiempo', 'traslación', 'rotación'];
   const right = ['', '', '', '→ energía', '→ momento', '→ momento angular'];
@@ -101,9 +107,42 @@ function draw(p: Painter): void {
   p.text('dQ / dt = 0', BOARD.x0 + 60, BOARD.y0 + 56 + 7 * 52, { size: 40, ink: CHALK, align: 'left' });
   p.wax([[BOARD.x0 + 50, BOARD.y0 + 56 + 7 * 52 + 30], [BOARD.x0 + 270, BOARD.y0 + 56 + 7 * 52 + 26]], CHALK, { w: 4, p: 0.7, hand: 0.4 });
   p.text('Invariante Variationsprobleme, 1918', BOARD.x0 + 36, BOARD.y1 - 30, { size: 22, ink: CHALK, align: 'left' });
-  const ledge = rect(BOARD.x0 - 20, BOARD.y1 + 16, BOARD.x1 - BOARD.x0 + 40, 16);
-  p.fill(ledge, C.umber, { w: 4, p: 1, passes: 1 });
-  for (let i = 0; i < 4; i++) p.wax([[-300 + i * 40, BOARD.y1 + 12], [-280 + i * 40, BOARD.y1 + 12]], C.ivory, { w: 6, p: 1, hand: 0 });
+
+  // 3D grooved oak chalk ledge with under-brackets, colored/white chalk sticks, and wood-and-felt blackboard eraser
+  const ledgeTop = BOARD.y1 + 16;
+  const ledge = rect(BOARD.x0 - 22, ledgeTop, bw + 44, 15);
+  p.glaze(rect(BOARD.x0 - 18, ledgeTop + 15, bw + 36, 9), C.night, 0.24);
+  p.clip(ledge, () => {
+    p.fill(ledge, shade(C.umber, -0.06), { w: 4, p: 1, passes: 1 });
+    p.pencil([[BOARD.x0 - 20, ledgeTop + 2.5], [BOARD.x1 + 20, ledgeTop + 2.5]], mix(C.umber, C.ivory, 0.3), {
+      w: 1.8,
+      p: 0.75,
+      hand: 0.05,
+    });
+  });
+  p.outline(ledge, { ink: shade(C.umber, -0.55), w: 1.8, p: 0.88 });
+  for (const bx of [BOARD.x0 + 90, (BOARD.x0 + BOARD.x1) / 2, BOARD.x1 - 90]) {
+    const brk: Pt[] = [[bx - 10, ledgeTop + 15], [bx + 10, ledgeTop + 15], [bx + 5, ledgeTop + 28], [bx - 5, ledgeTop + 28]];
+    p.clip(brk, () => p.fill(brk, shade(C.umber, -0.22), { w: 3, p: 1, passes: 1 }));
+    p.outline(brk, { ink: C.night, w: 1.2, p: 0.8 });
+  }
+  const chalkCols = [C.ivory, C.ivory, '#f4d98c', '#e6a49a'];
+  for (let i = 0; i < 4; i++) {
+    const cx0 = -295 + i * 44;
+    p.wax([[cx0, ledgeTop - 2.5], [cx0 + 23, ledgeTop - 2.5]], chalkCols[i], { w: 5.5, p: 0.98, hand: 0.04 });
+    p.outline(rect(cx0 - 1, ledgeTop - 5.2, 25, 5.4), { ink: '#7d7569', w: 0.95, p: 0.65 });
+  }
+  // layered felt-and-beechwood chalkboard eraser resting on the right side of the ledge
+  const erX = 52;
+  const erFelt = rect(erX, ledgeTop - 10, 56, 10);
+  const erWood = rect(erX + 2, ledgeTop - 18, 52, 8);
+  p.clip(erFelt, () => p.fill(erFelt, '#4d535c', { w: 3, p: 1, passes: 1 }));
+  for (const fy of [ledgeTop - 7, ledgeTop - 4]) {
+    p.pen([[erX + 1, fy], [erX + 55, fy]], { ink: C.ivory, w: 0.9, p: 0.55, dots: false });
+  }
+  p.outline(erFelt, { ink: C.night, w: 1.2, p: 0.82 });
+  p.clip(erWood, () => p.fill(erWood, C.bark, { w: 3, p: 1, passes: 1 }));
+  p.outline(erWood, { ink: 'sepia', w: 1.2, p: 0.85 });
 
   // 12fps live rotating symmetry sphere chalked on the Gottingen blackboard
   p.live('noether-sym-live', { rho: 1 }, (lp, t) => {
@@ -142,13 +181,20 @@ function draw(p: Painter): void {
   workshop(p, ID);
   p.layer('near', { rho: 1.2 });
   const lectern: Pt[] = [[220, 500], [250, 250], [410, 250], [440, 500]];
-  p.fill(lectern, C.umber, { w: 10, angle: 88, p: 1 });
-  p.clip(lectern, () => {
-    p.glaze(rect(360, 250, 80, 250), C.night, 0.2);
-    for (const [x0, y0] of [[262, 280], [262, 390]]) p.outline([[x0, y0], [x0 + 140, y0], [x0 + 146, y0 + 90], [x0 - 6, y0 + 90]], { ink: shade(C.umber, -0.4), w: 1.4, p: 0.6 });
-  });
+  const lecternTop: Pt[] = [[236, 238], [424, 238], [416, 254], [244, 254]];
   groundShadow(p, 330, 504, 140, 12);
-  p.outline(lectern, { w: 2, p: 0.8 });
+  p.clip(lectern, () => {
+    p.fill(lectern, C.umber, { w: 10, angle: 88, p: 1 });
+    p.glaze(rect(360, 250, 84, 250), C.night, 0.22);
+    for (const [x0, y0] of [[262, 280], [262, 390]]) {
+      const panel: Pt[] = [[x0, y0], [x0 + 136, y0], [x0 + 142, y0 + 88], [x0 - 6, y0 + 88]];
+      p.glaze(panel, shade(C.umber, -0.35), 0.16);
+      p.outline(panel, { ink: shade(C.umber, -0.45), w: 1.5, p: 0.72 });
+    }
+  });
+  p.outline(lectern, { ink: shade(C.umber, -0.55), w: 2, p: 0.86 });
+  p.clip(lecternTop, () => p.fill(lecternTop, shade(C.umber, 0.12), { w: 4, p: 1, passes: 1 }));
+  p.outline(lecternTop, { ink: shade(C.umber, -0.55), w: 1.7, p: 0.86 });
   book(p, 330, 220, 200, 90, { cover: C.brick, left: ['Invariante', 'Variations-'], right: ['probleme', '1918'], size: 20 });
   p.glaze(ellipse(151, 500, 86, 15, 22), C.indigo, 0.16);
   p.glaze(ellipse(151, 498, 56, 9, 18), C.umber, 0.18);
@@ -265,20 +311,63 @@ function draw(p: Painter): void {
       p.wax([[hx - 29, 412], [hx + 29, 402]], C.brass, { w: 3.2, p: 0.92, hand: 0.1 });
       p.pen(arc(hx, 406, 15, 15, 0.3, 2.7, 8), { ink: hairInkOf(hair), w: 1.2, p: 0.65, dots: false });
     }
-    // the notebook, written in, a pen across it, and an inkwell
-    const nb: Pt[] = [[x + 10, 652], [x + 130, 648], [x + 134, 718], [x + 12, 722]];
-    p.fill(nb, C.ivory, { w: 4, p: 1, passes: 1 });
-    p.pen([[x + 70, 650], [x + 72, 720]], { ink: 'sepia', w: 1, p: 0.5, dots: false });
-    for (let k = 0; k < 3; k++) {
-      p.pen([[x + 18, 666 + k * 16], [x + 64, 665 + k * 16]], { ink: 'blue', w: 1.3, p: 0.6, dots: false });
-      p.pen([[x + 78, 664 + k * 16], [x + 124, 663 + k * 16]], { ink: 'blue', w: 1.3, p: 0.6, dots: false });
+    // open stitched student exercise notebook, fountain pen with gold nib, and faceted glass inkwell
+    const nbCover: Pt[] = [[x + 6, 650], [x + 134, 646], [x + 138, 725], [x + 8, 729]];
+    p.glaze([[x + 10, 654], [x + 138, 650], [x + 142, 729], [x + 12, 733]], C.night, 0.22);
+    p.clip(nbCover, () => p.fill(nbCover, '#27384c', { w: 3.5, p: 1, passes: 1 }));
+    p.outline(nbCover, { ink: C.night, w: 1.3, p: 0.8 });
+
+    for (const s of [-1, 1]) {
+      const xMid = x + 72;
+      const pg: Pt[] = smooth(
+        s < 0
+          ? [[xMid, 652], [x + 40, 648], [x + 10, 651], [x + 12, 722], [x + 42, 719], [xMid, 723]]
+          : [[xMid, 652], [x + 102, 646], [x + 131, 648], [x + 134, 719], [x + 104, 716], [xMid, 723]],
+        true,
+        1
+      );
+      p.clip(pg, () => {
+        p.fill(pg, C.ivory, { w: 3.8, p: 1, passes: 1 });
+        p.glaze(rect(s < 0 ? xMid - 11 : xMid, 646, 11, 80), C.umber, 0.2);
+      });
+      p.outline(pg, { ink: 'sepia', w: 1.2, p: 0.75 });
     }
-    p.outline(nb, { ink: 'sepia', w: 1.3, p: 0.7 });
-    p.wax([[x + 96, 700], [x + 150, 676]], C.charcoal, { w: 5, p: 1, hand: 0 });
-    const well = ellipse(x - 70, 664, 18, 7, 12);
-    p.fill(rect(x - 88, 640, 36, 24), C.mist, { w: 3, p: 1, passes: 1 });
-    p.fill(well, C.night, { w: 2, p: 1, passes: 1 });
-    p.outline(rect(x - 88, 640, 36, 24), { w: 1.2, p: 0.7 });
+    p.pen([[x + 71, 651], [x + 73, 723]], { ink: 'sepia', w: 1.35, p: 0.8, dots: false });
+    for (let k = 0; k < 4; k++) {
+      p.pen([[x + 18, 662 + k * 14], [x + 63 - (k % 2) * 8, 661 + k * 14]], { ink: mix(C.lapis, C.night, 0.35), w: 1.2, p: 0.68, dots: false, wobble: 0.16 });
+      p.pen([[x + 80, 660 + k * 14], [x + 124 - ((k + 1) % 2) * 10, 659 + k * 14]], { ink: mix(C.lapis, C.night, 0.35), w: 1.2, p: 0.68, dots: false, wobble: 0.16 });
+    }
+
+    // ebonite fountain pen with gold barrel ring & pointed nib resting across the lower corner
+    p.wax([[x + 102, 699], [x + 150, 677]], '#1e222b', { w: 4.8, p: 0.98, hand: 0.05 });
+    p.liner([[x + 102, 698], [x + 150, 676]], '#4a5568', { w: 1.1, p: 0.72 });
+    p.wax([[x + 118, 692], [x + 122, 690]], C.gold, { w: 5.0, p: 0.96, hand: 0 });
+    p.fill([[x + 102, 697], [x + 92, 703], [x + 104, 701]], C.gold, { w: 1.6, p: 1, passes: 1 });
+    p.pen([[x + 92, 703], [x + 102, 699]], { ink: C.umber, w: 0.9, p: 0.8, dots: false });
+
+    // faceted glass academic inkwell with dark blue-black ink reservoir & brass collar
+    const iwX = x - 70;
+    const iwY = 656;
+    p.glaze(ellipse(iwX + 2, iwY + 12, 22, 7, 14), C.night, 0.24);
+    const glassBody: Pt[] = [
+      [iwX - 16, iwY - 12],
+      [iwX + 16, iwY - 12],
+      [iwX + 20, iwY - 4],
+      [iwX + 19, iwY + 11],
+      [iwX - 19, iwY + 11],
+      [iwX - 20, iwY - 4],
+    ];
+    p.clip(glassBody, () => {
+      p.fill(glassBody, '#c9d7dc', { w: 3, p: 0.92, passes: 1 });
+      p.fill(rect(iwX - 16, iwY - 1, 32, 11), '#18243a', { w: 2.8, p: 0.95, passes: 1 });
+      p.gel([[iwX - 13, iwY - 9], [iwX - 13, iwY + 8]], C.white, { w: 2.0, p: 0.9, alpha: 0.82, hand: 0.05 });
+      p.pen([[iwX + 8, iwY - 11], [iwX + 9, iwY + 10]], { ink: '#7e909a', w: 1.0, p: 0.6, dots: false });
+    });
+    p.outline(glassBody, { ink: '#47545e', w: 1.3, p: 0.82 });
+    const neck = ellipse(iwX, iwY - 13, 10, 4, 12);
+    p.scribble(neck, { color: C.brass, w: 2, p: 0.95, maxRows: 4 });
+    p.outline(neck, { ink: C.umber, w: 1.1, p: 0.84 });
+    p.dot(iwX, iwY - 13.5, 4.2, C.night, 0.96);
   }
   void shade;
 

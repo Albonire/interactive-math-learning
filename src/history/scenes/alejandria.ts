@@ -8,7 +8,7 @@ import { Painter } from '../engine/painter';
 import { lerp, rng } from '../engine/rng';
 import { birds, cloud, sky, water } from '../kit/nature';
 import { column, shelf } from '../kit/build';
-import { potPlant, ship } from '../kit/props';
+import { miteredFrame, potPlant, ship } from '../kit/props';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
 import { snail, tally } from '../kit/motif';
@@ -240,23 +240,26 @@ function draw(p: Painter): void {
   });
   p.outline(amph, { ink: shade(C.terracotta, -0.48), w: 1.8, p: 0.8 });
 
-  // the sand board on its sturdy braced wooden stand
+  // the sand board on its sturdy braced wooden stand (clipped timber legs & 4-rail mitered frame with bronze corner inlays)
   p.glaze(ellipse(P.x, 466, 350, 26, 24), C.indigo, 0.16);
   for (const sx of [-1, 1]) {
     const leg = rect(P.x + sx * 290 - 16, BOARD.y1, 32, 300 - BOARD.y1 + 160);
-    p.fill(leg, C.umber, { w: 6, angle: 88, p: 1, passes: 1 });
-    p.outline(leg, { w: 1.8, p: 0.8 });
+    p.clip(leg, () => p.fill(leg, C.umber, { w: 6, angle: 88, p: 1, passes: 1 }));
+    p.outline(leg, { w: 1.8, p: 0.82 });
   }
   const brace = rect(P.x - 290, 412, 580, 22);
-  p.fill(brace, shade(C.umber, -0.1), { w: 6, angle: 2, p: 1, passes: 1 });
-  p.outline(brace, { w: 1.6, p: 0.78 });
-  const frame = rect(BOARD.x0 - 22, BOARD.y0 - 22, BOARD.x1 - BOARD.x0 + 44, BOARD.y1 - BOARD.y0 + 44);
-  p.fill(frame, C.umber, { w: 10, p: 1, angle: 0 });
-  p.outline(frame, { w: 2.2, p: 0.85 });
-  const board = rect(BOARD.x0, BOARD.y0, BOARD.x1 - BOARD.x0, BOARD.y1 - BOARD.y0);
-  p.fill(board, C.sand, { w: 12, p: 0.95, angle: 15, cross: true });
-  for (let i = 0; i < 50; i++) p.spot(BOARD.x0 + R() * (BOARD.x1 - BOARD.x0), BOARD.y0 + R() * (BOARD.y1 - BOARD.y0), 3, C.wheat);
-  p.outline(board, { ink: 'sepia', w: 1.8, p: 0.7 });
+  p.clip(brace, () => p.fill(brace, shade(C.umber, -0.1), { w: 6, angle: 2, p: 1, passes: 1 }));
+  p.outline(brace, { w: 1.6, p: 0.8 });
+  const bw = BOARD.x1 - BOARD.x0;
+  const bh = BOARD.y1 - BOARD.y0;
+  const board = rect(BOARD.x0, BOARD.y0, bw, bh);
+  p.clip(board, () => {
+    p.fill(board, C.sand, { w: 12, p: 0.95, angle: 15, cross: true });
+    p.glaze(rect(BOARD.x0, BOARD.y0, bw, 12), C.umber, 0.2);
+    p.glaze(rect(BOARD.x0, BOARD.y0, 12, bh), C.umber, 0.18);
+    for (let i = 0; i < 50; i++) p.spot(BOARD.x0 + R() * bw, BOARD.y0 + R() * bh, 3, C.wheat);
+  });
+  miteredFrame(p, BOARD.x0, BOARD.y0, bw, bh, 22, C.umber, { brassCorners: true });
   windmill(p, BOARD.x1 - 120, BOARD.y0 + 150, 90);
 
   // 12fps Pharos beacon flame & Mediterranean ripples + 60fps harbour gull

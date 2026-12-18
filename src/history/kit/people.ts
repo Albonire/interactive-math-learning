@@ -1204,33 +1204,212 @@ export function rabbit(p: Painter, x: number, y: number, s: number, color: strin
   for (const dy of [-0.02, 0.03]) p.pen([[x + f * s * 0.5, y - s * (0.62 + dy)], [x + f * s * 0.72, y - s * (0.64 + dy * 2)]], { ink: 'dark', w: 0.8, p: 0.45, dots: false, wobble: 0 });
 }
 
-/** Long-legged wading bird. With `curved`, a sacred ibis: white, with a bare black head and neck and dark plumes. */
+/** Long-legged wading bird. With `curved`, a sacred ibis: white plumage, bare black S-neck & sickle bill, and iridescent bustle plumes. */
 export function wader(p: Painter, x: number, y: number, s: number, color: string = C.ivory, beak: string = C.charcoal, f = 1, curved = false): void {
-  const line = { w: Math.max(1.2, s * 0.016), p: 0.8 };
-  const legC = curved ? C.charcoal : C.ochre;
+  const line = { ink: curved ? '#282534' : shade(color, -0.52), w: Math.max(1.25, s * 0.015), p: 0.84 };
+  const legC = curved ? '#2b2833' : C.ochre;
+
+  // shallow water shadow & gentle concentric ankle ripples
+  p.glaze(ellipse(x + f * s * 0.03, y + s * 0.01, s * 0.32, s * 0.05, 14), C.indigo, 0.18);
+  p.pen(arc(x + f * s * 0.04, y + s * 0.008, s * 0.26, s * 0.036, 0.1, Math.PI - 0.1, 12), {
+    ink: 'light',
+    w: Math.max(1, s * 0.011),
+    p: 0.55,
+    dots: false,
+  });
+
+  // jointed avian legs: feathered thigh cuff, backward-bending ankle knob, slender tarsus, and spread three-toed feet
   for (const k of [-1, 1]) {
-    p.pen([[x + k * s * 0.07, y - s * 0.56], [x + k * s * 0.06 + f * s * 0.02, y - s * 0.3], [x + k * s * 0.09, y]], { ink: legC, w: Math.max(1.6, s * 0.022), p: 0.9, dots: false, wobble: 0 });
-    p.pen([[x + k * s * 0.09 - f * s * 0.05, y], [x + k * s * 0.09 + f * s * 0.08, y]], { ink: legC, w: 1.2, p: 0.85, dots: false, wobble: 0 });
+    const hipX = x + k * s * 0.055;
+    const ankleX = x + k * s * 0.05 - f * s * (k === -1 ? 0.025 : 0.008);
+    const ankleY = y - s * 0.28;
+    const footX = x + k * s * 0.075 + f * s * (k === 1 ? 0.025 : -0.01);
+    const shankW = Math.max(1.7, s * 0.022);
+    // feathered upper drumstick cuff
+    const thigh = smooth(
+      [
+        [hipX - s * 0.038, y - s * 0.56],
+        [hipX + s * 0.038, y - s * 0.56],
+        [lerp(hipX, ankleX, 0.45) + s * 0.02, y - s * 0.43],
+        [lerp(hipX, ankleX, 0.45) - s * 0.02, y - s * 0.43],
+      ],
+      true,
+      1
+    );
+    p.fill(thigh, k === -1 ? shade(color, -0.08) : color, { w: 2.5, p: 0.95, passes: 1 });
+    p.pen([[hipX, y - s * 0.46], [ankleX, ankleY], [footX, y]], {
+      ink: legC,
+      w: shankW,
+      p: 0.92,
+      dots: false,
+      wobble: 0.04,
+    });
+    p.dot(ankleX, ankleY, shankW * 0.65, legC, 0.95);
+    // hind hallux + three spread forward toes
+    p.pen([[footX - f * s * 0.055, y + s * 0.004], [footX, y], [footX + f * s * 0.095, y + s * 0.006]], {
+      ink: legC,
+      w: shankW * 0.65,
+      p: 0.88,
+      dots: false,
+      wobble: 0,
+    });
+    p.pen([[footX, y], [footX + f * s * 0.075, y - s * 0.016]], {
+      ink: legC,
+      w: shankW * 0.58,
+      p: 0.82,
+      dots: false,
+      wobble: 0,
+    });
+    p.pen([[footX, y], [footX + f * s * 0.07, y + s * 0.02]], {
+      ink: legC,
+      w: shankW * 0.58,
+      p: 0.82,
+      dots: false,
+      wobble: 0,
+    });
   }
-  p.glaze(ellipse(x, y + s * 0.01, s * 0.25, s * 0.04, 12), C.indigo, 0.16);
-  // tail plumes behind the body
-  if (curved) for (let k = 0; k < 3; k++) p.wax([[x - f * s * 0.2, y - s * 0.66], [x - f * s * (0.42 + k * 0.03), y - s * (0.56 - k * 0.04)]], C.charcoal, { w: s * 0.05, p: 1, hand: 0.4 });
-  const body = smooth([[x - f * s * 0.36, y - s * 0.6], [x - f * s * 0.1, y - s * 0.84], [x + f * s * 0.24, y - s * 0.82], [x + f * s * 0.3, y - s * 0.66], [x + f * s * 0.05, y - s * 0.52]], true, 2);
-  p.fill(body, color, { w: 4, p: 1, angle: 20 });
+
+  // cascading iridescent blue-black bustle plumes behind the sacred ibis rump
+  if (curved) {
+    const bustle = smooth(
+      [
+        [x - f * s * 0.16, y - s * 0.72],
+        [x - f * s * 0.36, y - s * 0.66],
+        [x - f * s * 0.48, y - s * 0.5],
+        [x - f * s * 0.38, y - s * 0.46],
+        [x - f * s * 0.44, y - s * 0.55],
+        [x - f * s * 0.33, y - s * 0.45],
+        [x - f * s * 0.2, y - s * 0.56],
+      ],
+      true,
+      1
+    );
+    p.fill(bustle, '#1e2436', { w: 3.5, p: 0.96, passes: 1, angle: 45 });
+    for (let k = 0; k < 4; k++) {
+      p.pen(
+        smooth(
+          [
+            [x - f * s * 0.2, y - s * (0.68 - k * 0.025)],
+            [x - f * s * (0.36 + k * 0.025), y - s * (0.6 - k * 0.03)],
+            [x - f * s * (0.45 - k * 0.02), y - s * (0.48 - k * 0.015)],
+          ],
+          false,
+          1
+        ),
+        { ink: k % 2 ? '#2b4a5a' : C.night, w: Math.max(1.2, s * 0.014), p: 0.85, dots: false }
+      );
+    }
+  }
+
+  // sculpted avian body & layered wing shield
+  const body = smooth(
+    [
+      [x - f * s * 0.35, y - s * 0.61],
+      [x - f * s * 0.12, y - s * 0.84],
+      [x + f * s * 0.22, y - s * 0.83],
+      [x + f * s * 0.31, y - s * 0.68],
+      [x + f * s * 0.12, y - s * 0.51],
+      [x - f * s * 0.16, y - s * 0.52],
+    ],
+    true,
+    2
+  );
+  p.fill(body, color, { w: 4.5, p: 1, angle: 22, under: 0.92 });
   p.clip(body, () => {
-    for (let k = 0; k < 3; k++) p.pen(smooth([[x - f * s * (0.28 - k * 0.1), y - s * 0.72], [x - f * s * (0.15 - k * 0.1), y - s * 0.64], [x - f * s * (0.02 - k * 0.1), y - s * 0.6]], false, 2), { ink: shade(color, -0.2), w: 1, p: 0.6, dots: false });
+    p.fill(ellipse(x - f * s * 0.04, y - s * 0.53, s * 0.28, s * 0.09, 14), shade(color, -0.14), {
+      w: 3,
+      p: 0.7,
+      passes: 1,
+    });
+    for (let k = 0; k < 3; k++) {
+      p.pen(
+        smooth(
+          [
+            [x + f * s * (0.12 - k * 0.1), y - s * (0.76 - k * 0.03)],
+            [x - f * s * (0.06 + k * 0.08), y - s * (0.69 - k * 0.035)],
+            [x - f * s * (0.24 + k * 0.04), y - s * (0.61 - k * 0.02)],
+          ],
+          false,
+          1
+        ),
+        { ink: shade(color, -0.24), w: Math.max(1, s * 0.011), p: 0.68, dots: false }
+      );
+    }
   });
   p.outline(body, line);
-  const neckC = curved ? C.charcoal : color;
-  const neck = smooth([[x + f * s * 0.2, y - s * 0.78], [x + f * s * 0.34, y - s * 0.98], [x + f * s * 0.22, y - s * 1.16]], false, 2);
-  p.wax(neck, neckC, { w: s * 0.07, p: 1, hand: 0 });
-  const head = ellipse(x + f * s * 0.25, y - s * 1.2, s * 0.075, s * 0.065, 12);
-  p.fill(head, neckC, { w: 3, p: 1, passes: 1 });
-  p.dot(x + f * s * 0.27, y - s * 1.22, Math.max(1, s * 0.012), curved ? 'white' : 'dark', 0.9);
-  const bk = curved
-    ? smooth([[x + f * s * 0.3, y - s * 1.2], [x + f * s * 0.48, y - s * 1.14], [x + f * s * 0.58, y - s * 0.98]], false, 2)
-    : ([[x + f * s * 0.3, y - s * 1.2], [x + f * s * 0.55, y - s * 1.16]] as Pt[]);
-  p.pen(bk, { ink: beak, w: Math.max(2, s * 0.026), p: 0.95, dots: false, wobble: 0 });
+
+  // graceful S-curved bare black neck, sculpted head, bright eye gleam, and tapered sickle bill
+  const neckC = curved ? '#252330' : color;
+  const neckPoly = smooth(
+    [
+      [x + f * s * 0.14, y - s * 0.8],
+      [x + f * s * 0.26, y - s * 0.98],
+      [x + f * s * 0.18, y - s * 1.18],
+      [x + f * s * 0.27, y - s * 1.2],
+      [x + f * s * 0.36, y - s * 0.99],
+      [x + f * s * 0.27, y - s * 0.74],
+    ],
+    true,
+    2
+  );
+  p.fill(neckPoly, neckC, { w: 3.5, p: 0.98, passes: 1, angle: 75 });
+  if (curved) {
+    p.pencil(
+      smooth(
+        [
+          [x + f * s * 0.26, y - s * 0.8],
+          [x + f * s * 0.33, y - s * 0.99],
+          [x + f * s * 0.25, y - s * 1.17],
+        ],
+        false,
+        1
+      ),
+      '#586074',
+      { w: Math.max(1.1, s * 0.012), p: 0.65, hand: 0.12 }
+    );
+  }
+  p.outline(neckPoly, { ink: C.night, w: line.w * 0.9, p: 0.82 });
+
+  const head = smooth(
+    [
+      [x + f * s * 0.17, y - s * 1.19],
+      [x + f * s * 0.22, y - s * 1.27],
+      [x + f * s * 0.33, y - s * 1.25],
+      [x + f * s * 0.34, y - s * 1.16],
+      [x + f * s * 0.22, y - s * 1.14],
+    ],
+    true,
+    2
+  );
+  p.fill(head, neckC, { w: 3, p: 0.98, passes: 1 });
+  p.outline(head, { ink: C.night, w: line.w * 0.88, p: 0.84 });
+
+  // tapered sickle-curved ibis bill (wide at forehead base, tapering cleanly to a fine curved point)
+  const billPoly = curved
+    ? smooth(
+        [
+          [x + f * s * 0.32, y - s * 1.24],
+          [x + f * s * 0.49, y - s * 1.17],
+          [x + f * s * 0.61, y - s * 0.99],
+          [x + f * s * 0.585, y - s * 0.985],
+          [x + f * s * 0.46, y - s * 1.13],
+          [x + f * s * 0.31, y - s * 1.18],
+        ],
+        true,
+        1
+      )
+    : ([
+        [x + f * s * 0.32, y - s * 1.23],
+        [x + f * s * 0.58, y - s * 1.17],
+        [x + f * s * 0.32, y - s * 1.17],
+      ] as Pt[]);
+  p.fill(billPoly, beak, { w: 2.2, p: 0.98, passes: 1 });
+  p.outline(billPoly, { ink: C.night, w: Math.max(1, s * 0.011), p: 0.88 });
+
+  // dark amber eye ring + bright catchlight
+  p.dot(x + f * s * 0.27, y - s * 1.21, Math.max(1.5, s * 0.018), curved ? '#b86b35' : 'dark', 0.95);
+  p.dot(x + f * s * 0.27, y - s * 1.21, Math.max(0.9, s * 0.01), C.night, 0.98);
+  p.dot(x + f * s * 0.278, y - s * 1.218, Math.max(0.65, s * 0.007), C.ivory, 0.95);
 }
 
 /**
@@ -1238,42 +1417,44 @@ export function wader(p: Painter, x: number, y: number, s: number, color: string
  * wrist, thumb turned up (or toward where the figure faces when the arm hangs),
  * with two crayon creases for fingers.
  */
-function drawHand(p: Painter, wrist: Pt, dir: number, s: number, skin: string, skinInk: { ink: string; w: number; p: number }, f: number, side: number): void {
+function drawHand(p: Painter, wrist: Pt, dir: number, s: number, skin: string, skinInk: { ink: string; w: number; p: number }, f: number, _side: number): void {
   const c = Math.cos(dir);
   const sn = Math.sin(dir);
-  const up = -c;
-  let t = Math.abs(up) > 0.25 ? Math.sign(up) : f * side > 0 ? -1 : 1;
-  if (Math.abs(up) <= 0.25 && Math.abs(c) < 0.3) t = sn > 0 ? f : -f;
+  // keep thumb (-y normal) upward on horizontal/raised arms and forward in facing direction on vertical arms
+  const t = c * f >= -0.22 ? f : -f;
   const L = (x: number, y: number): Pt => [wrist[0] + (x * c - y * t * sn) * s, wrist[1] + (x * sn + y * t * c) * s];
-  // Sculpted 3-part storybook hand: tapered wrist, curved palm, expressive index/finger profile, opposable thumb
   const mitt: Pt[] = smooth(
     [
-      L(-0.1, 0.28),
-      L(0.24, 0.39),
-      L(0.68, 0.39),
-      L(1.06, 0.26),
-      L(1.24, 0.04),
-      L(1.16, -0.2),
-      L(0.86, -0.34),
-      L(0.56, -0.36),
-      L(0.7, -0.66),
-      L(0.52, -0.84),
-      L(0.28, -0.68),
-      L(0.1, -0.38),
-      L(-0.1, -0.28),
+      L(-0.18, 0.32),
+      L(0.32, 0.44),
+      L(0.98, 0.4),
+      L(1.24, 0.2),
+      L(1.36, -0.04),
+      L(1.28, -0.26),
+      L(0.72, -0.34),
+      L(0.86, -0.7),
+      L(0.64, -0.84),
+      L(0.28, -0.6),
+      L(0.06, -0.34),
+      L(-0.16, -0.3),
     ],
     true,
-    2
+    1
   );
   p.fill(mitt, skin, { w: 4, p: 1, passes: 1, under: 0.92 });
   p.clip(mitt, () => {
-    p.fill([L(-0.2, 0.5), L(1.3, 0.5), L(1.3, 0.08), L(-0.2, 0.14)], shade(skin, -0.18), { w: 3, p: 0.72, passes: 1, under: 0.24 });
-    p.glaze(ellipse(L(0.66, -0.04)[0], L(0.66, -0.04)[1], s * 0.24, s * 0.18, 10), C.coral, 0.22);
+    p.fill([L(-0.2, 0.52), L(1.38, 0.52), L(1.38, 0.14), L(-0.2, 0.18)], shade(skin, -0.16), { w: 3, p: 0.72, passes: 1, under: 0.24 });
+    p.glaze(ellipse(L(0.66, -0.02)[0], L(0.66, -0.02)[1], s * 0.24, s * 0.17, 10), C.coral, 0.22);
   });
   p.outline(mitt, { ...skinInk, w: skinInk.w * 0.86, p: 0.84 });
-  // Finger division strokes + subtle palm heel crease
-  for (const k of [-0.04, 0.16]) p.pen([L(1.14, k), L(0.74, k + 0.03)], { ...skinInk, w: skinInk.w * 0.52, p: 0.6, dots: false, wobble: 0 });
-  p.pen([L(0.46, -0.32), L(0.32, -0.06)], { ...skinInk, w: skinInk.w * 0.44, p: 0.46, dots: false, wobble: 0 });
+  for (const [uTip, k] of [
+    [1.3, -0.09],
+    [1.22, 0.11],
+    [1.04, 0.28],
+  ] as const) {
+    p.pen([L(uTip, k), L(0.62, k + 0.03)], { ...skinInk, w: skinInk.w * 0.52, p: 0.64, dots: false, wobble: 0 });
+  }
+  p.pen([L(0.5, -0.32), L(0.28, -0.06)], { ...skinInk, w: skinInk.w * 0.46, p: 0.48, dots: false, wobble: 0 });
 }
 
 /** Running stitches along a line: short dashes, the way thread shows on cloth. */

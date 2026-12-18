@@ -111,19 +111,86 @@ function windows(p: Painter, x: number, top: number, w: number, h: number, body:
 
 function telescope(p: Painter, x: number, y: number, aim: Pt): Pt {
   const top = y - 320;
-  p.glaze(ellipse(x, y + 4, 96, 16, 20), C.indigo, 0.22);
-  for (const dx of [-80, 0, 80]) p.wax([[x, top + 10], [x + dx, y]], C.charcoal, { w: 8, p: 1, hand: 0 });
+  p.glaze(ellipse(x, y + 4, 102, 17, 20), C.indigo, 0.24);
+
+  // braced astronomical tripod with spreader tray, leg clamps & rubber feet
+  p.wax([[x - 42, y - 145], [x + 42, y - 145]], '#2c3240', { w: 4.5, p: 0.95, hand: 0 });
+  const tray = ellipse(x, y - 145, 22, 6, 12);
+  p.scribble(tray, { color: '#3b4354', w: 2, p: 0.95, maxRows: 4 });
+  p.outline(tray, { ink: C.night, w: 1.1, p: 0.8 });
+  for (const dx of [-82, 2, 82]) {
+    p.wax([[x, top + 18], [x + dx, y]], '#252a36', { w: dx === 2 ? 6.5 : 8, p: 1, hand: 0 });
+    p.liner([[x - 1, top + 18], [x + dx - 1, y]], '#576278', { w: 1.3, p: 0.72 });
+    p.dot(x + dx, y, 4.2, '#141720', 0.95);
+  }
+
   const dx = aim[0] - x;
   const dy = aim[1] - top;
   const len = Math.hypot(dx, dy);
   const ux = dx / len;
   const uy = dy / len;
+  // perpendicular downward normal relative to upward-right aim
+  const nx = -uy;
+  const ny = ux;
+  const P2 = (along: number, perp: number): Pt => [x + ux * along + nx * perp, top + uy * along + ny * perp];
+
+  // equatorial mount head & counterweight shaft
+  p.wax([P2(0, 6), P2(-22, 54)], '#3b4354', { w: 4.2, p: 0.96, hand: 0 });
+  const cw = [P2(-15, 36), P2(-21, 50), P2(-11, 54), P2(-5, 40)];
+  p.clip(cw, () => p.fill(cw, C.charcoal, { w: 3, p: 1, passes: 1 }));
+  p.outline(cw, { ink: C.night, w: 1.2, p: 0.85 });
+  const mountHead = circle(x, top + 8, 13, 14);
+  p.scribble(mountHead, { color: '#2e3544', w: 2.5, p: 0.96, maxRows: 5 });
+  p.outline(mountHead, { ink: C.night, w: 1.4, p: 0.88 });
+
   const back: Pt = [x - ux * 60, top - uy * 60];
   const front: Pt = [x + ux * 170, top + uy * 170];
-  p.wax([back, front], C.ivory, { w: 40, p: 1, hand: 0 });
-  p.wax([[front[0] - ux * 10, front[1] - uy * 10], [front[0] + ux * 20, front[1] + uy * 20]], C.cerulean, { w: 50, p: 1, hand: 0 });
-  p.pen([back, front], { w: 1.4, p: 0.5, dots: false });
-  p.wax([[back[0] + ux * 30, back[1] + uy * 30], [back[0] + ux * 30 - uy * 26, back[1] + uy * 30 + ux * 26]], C.charcoal, { w: 12, p: 1, hand: 0 });
+
+  // brass focuser drawtube, 90-degree star diagonal & eyepiece at back
+  p.wax([P2(-82, 0), back], '#9da8b8', { w: 13, p: 0.98, hand: 0 });
+  p.outline([P2(-82, -6.5), P2(-60, -6.5), P2(-60, 6.5), P2(-82, 6.5)], { ink: C.night, w: 1.2, p: 0.84 });
+  p.wax([P2(-82, 0), P2(-90, -17)], '#222733', { w: 10, p: 0.98, hand: 0 });
+  p.wax([P2(-88, -14), P2(-92, -22)], C.brass, { w: 11, p: 0.96, hand: 0 });
+  // focuser pinion knob
+  p.dot(...P2(-64, 12), 4.6, C.brass, 0.96);
+
+  // main clipped ivory optical tube assembly (OTA) with cylindrical shading
+  const tubePoly: Pt[] = [P2(-60, -17), P2(154, -20), P2(154, 20), P2(-60, 17)];
+  p.clip(tubePoly, () => {
+    p.fill(tubePoly, C.ivory, { w: 5.5, p: 1, passes: 1, angle: (Math.atan2(uy, ux) * 180) / Math.PI });
+    p.glaze([P2(-62, 3), P2(156, 4), P2(156, 22), P2(-62, 19)], C.dusk, 0.24);
+    p.pencil([P2(-56, -11), P2(150, -13)], C.white, { w: 2.4, p: 0.8, hand: 0.05 });
+  });
+  p.outline(tubePoly, { ink: '#252b38', w: 1.6, p: 0.86 });
+
+  // two dark tube-mounting rings clamping the OTA to the mount saddle
+  for (const rPos of [-14, 20]) {
+    const ring: Pt[] = [P2(rPos - 4, -19.5), P2(rPos + 4, -19.5), P2(rPos + 4, 19.5), P2(rPos - 4, 19.5)];
+    p.clip(ring, () => p.fill(ring, '#252b38', { w: 2.5, p: 1, passes: 1 }));
+    p.outline(ring, { ink: C.night, w: 1.1, p: 0.85 });
+  }
+
+  // parallel optical finder scope on twin stalk brackets above the tube
+  for (const sPos of [-36, 4]) {
+    p.pen([P2(sPos, -18), P2(sPos, -29)], { ink: '#252b38', w: 2.0, p: 0.9, dots: false });
+  }
+  p.wax([P2(-52, -30), P2(18, -30)], C.ivory, { w: 7.5, p: 0.98, hand: 0 });
+  p.wax([P2(10, -30), P2(22, -30)], C.cerulean, { w: 9, p: 0.98, hand: 0 });
+  p.outline([P2(-52, -33.8), P2(22, -33.8), P2(22, -26.2), P2(-52, -26.2)], { ink: '#252b38', w: 1.1, p: 0.82 });
+
+  // cerulean anodized dew shield & objective lens glint at front
+  const shield: Pt[] = [P2(150, -24), P2(194, -25), P2(194, 25), P2(150, 24)];
+  p.clip(shield, () => {
+    p.fill(shield, C.cerulean, { w: 5, p: 1, passes: 1, angle: (Math.atan2(uy, ux) * 180) / Math.PI });
+    p.glaze([P2(150, 4), P2(194, 4), P2(194, 25), P2(150, 24)], C.night, 0.25);
+    p.pencil([P2(154, -16), P2(190, -17)], C.sky, { w: 2.2, p: 0.78, hand: 0.05 });
+  });
+  p.outline(shield, { ink: C.midnight, w: 1.65, p: 0.88 });
+  const lensRim = ellipse(...P2(194, 0), 6.5, 24.5, 16, Math.atan2(uy, ux));
+  p.scribble(lensRim, { color: '#16283f', w: 2.2, p: 0.95, maxRows: 5 });
+  p.gel([P2(193, -14), P2(195, -3)], C.aqua, { w: 2.2, p: 0.9, alpha: 0.82, hand: 0.06 });
+  p.outline(lensRim, { ink: C.night, w: 1.3, p: 0.88 });
+  void front;
   return back;
 }
 
@@ -210,21 +277,47 @@ function draw(p: Painter): void {
     p.wax([[x, ROOF - 40], [x, -560]], C.charcoal, { w: 10, p: 1, hand: 0 });
     p.spot(x, -560, 8, C.charcoal);
   }
-  // the whiteboard: the story comes back to Ishango and Euclid
-  p.glaze(ellipse(-560, 332, 200, 16, 20), C.indigo, 0.2);
-  for (const dx of [-140, 140]) p.wax([[-560 + dx, 85], [-560 + dx * 1.2, 330]], C.slate, { w: 8, p: 1, hand: 0 });
-  p.wax([[-715, 250], [-405, 250]], shade(C.slate, -0.15), { w: 6, p: 0.9, hand: 0.1 });
+  // the rooftop dry-erase whiteboard on an anodized A-frame easel: Ishango meets Euclid
+  p.glaze(ellipse(-560, 332, 204, 16, 20), C.indigo, 0.22);
+  // rear stabilizing easel strut + lower locking crossbar + twin front tubular legs with rubber feet
+  p.wax([[-560, 96], [-542, 314]], shade(C.slate, -0.24), { w: 6.5, p: 0.96, hand: 0 });
+  p.dot(-542, 314, 4, C.night, 0.92);
+  p.wax([[-716, 250], [-404, 250]], shade(C.slate, -0.16), { w: 6.5, p: 0.96, hand: 0.04 });
+  p.liner([[-716, 248], [-404, 248]], mix(C.slate, C.ivory, 0.35), { w: 1.2, p: 0.7 });
+  for (const dx of [-140, 140]) {
+    const xTop = -560 + dx;
+    const xBot = -560 + dx * 1.2;
+    p.wax([[xTop, 94], [xBot, 330]], C.slate, { w: 8.5, p: 1, hand: 0 });
+    p.liner([[xTop - 2, 94], [xBot - 2, 330]], mix(C.slate, C.ivory, 0.4), { w: 1.3, p: 0.75 });
+    p.liner([[xTop + 3, 94], [xBot + 3, 330]], C.night, { w: 1.2, p: 0.8 });
+    p.dot(xBot, 330, 5.2, '#171b24', 0.96);
+  }
   blackboard(p, -560, -40, 380, 250, [], { color: C.ivory, frame: C.slate });
-  // Marker tray with blue and red markers
-  const tray = rect(-700, 92, 280, 12);
-  p.fill(tray, C.ash, { w: 4, p: 1, passes: 1 });
-  p.outline(tray, { w: 1.4, p: 0.75 });
-  p.wax([[-660, 88], [-610, 88]], C.cobalt, { w: 7, p: 1, hand: 0.1 });
-  p.wax([[-590, 88], [-545, 88]], C.red, { w: 7, p: 1, hand: 0.1 });
+
+  // clipped aluminum marker ledge with capped blue & red dry-erase markers + magnetic felt eraser
+  const tray = rect(-706, 97, 292, 11);
+  p.glaze(rect(-702, 108, 284, 6), C.night, 0.22);
+  p.clip(tray, () => p.fill(tray, '#b7c0cc', { w: 3.5, p: 1, passes: 1 }));
+  p.outline(tray, { ink: '#394150', w: 1.4, p: 0.84 });
+  // blue marker (white barrel + cobalt cap) & red marker (white barrel + red cap)
+  for (const [mx, col] of [
+    [-668, C.cobalt],
+    [-604, C.red],
+  ] as const) {
+    p.wax([[mx, 93.5], [mx + 34, 93.5]], C.ivory, { w: 5.8, p: 0.98, hand: 0 });
+    p.wax([[mx + 30, 93.5], [mx + 44, 93.5]], col, { w: 6.4, p: 0.98, hand: 0 });
+    p.outline(rect(mx - 1, 90.5, 46, 6), { ink: '#394150', w: 0.95, p: 0.76 });
+  }
+  const wbEraser = rect(-486, 86, 44, 11);
+  p.clip(wbEraser, () => p.fill(wbEraser, '#323a48', { w: 3, p: 1, passes: 1 }));
+  p.wax([[-485, 95.5], [-443, 95.5]], C.ash, { w: 2.4, p: 0.95, hand: 0 });
+  p.outline(wbEraser, { ink: C.night, w: 1.15, p: 0.85 });
+
   p.text('11  13  17  19 ...', -560, -120, { size: 40, ink: 'blue' });
   p.text('¿infinitos?', -560, -60, { size: 40, ink: 'red' });
   p.text('Euclides: sí', -560, 0, { size: 40, ink: 'blue' });
-  p.pen(ellipse(-560, -60, 110, 30, 30), { ink: 'red', w: 2, p: 0.7, dots: false, closed: true });
+  p.text('N = p₁ · p₂ ··· + 1', -560, 48, { size: 22, ink: shade(C.slate, -0.25) });
+  p.pen(ellipse(-560, -60, 110, 30, 30), { ink: 'red', w: 2, p: 0.75, dots: false, closed: true });
 
   // string lights, swaying
   p.layer('lights', { anim: { pivot: [0, -560], rot: [0.012, 4, 0] } });
@@ -342,14 +435,66 @@ function draw(p: Painter): void {
     for (let x = -500; x < 400; x += 60) p.wax([[x, 620], [x + 40, 840]], C.coral, { w: 14, p: 0.6, hand: 0 });
   });
   p.outline(blanket, { w: 1.8, p: 0.8 });
+  // spiral-bound rooftop prime-tally notebook (echoing Ishango's 11, 13, 17, 19) + resting blue gel pen
+  const nbBack: Pt[] = [[-263, 683], [-18, 669], [-3, 787], [-253, 801]];
+  p.glaze([[-259, 688], [-13, 674], [2, 792], [-248, 806]], C.night, 0.22);
+  p.clip(nbBack, () => p.fill(nbBack, '#46546a', { w: 4, p: 1, passes: 1 }));
+  p.outline(nbBack, { ink: C.night, w: 1.5, p: 0.84 });
+
+  const nbStack: Pt[] = [[-250, 794], [-6, 780], [-4, 785], [-252, 799]];
+  p.clip(nbStack, () => p.fill(nbStack, mix(C.ivory, C.wheat, 0.45), { w: 3, p: 1, passes: 1 }));
+  p.outline(nbStack, { ink: 'sepia', w: 1.1, p: 0.75 });
+
   const nb: Pt[] = [[-260, 680], [-20, 666], [-6, 780], [-250, 794]];
-  p.fill(nb, C.ivory, { w: 5, p: 1, passes: 1 });
-  p.outline(nb, { ink: 'sepia', w: 1.6, p: 0.8 });
+  p.clip(nb, () => {
+    p.fill(nb, C.ivory, { w: 4.5, p: 1, passes: 1, angle: -3 });
+    for (let r = 0; r < 4; r++) {
+      p.pen([[-254 + r * 2.5, 712 + r * 24], [-12 + r * 2.5, 698 + r * 24]], {
+        ink: mix(C.sky, C.ivory, 0.35),
+        w: 1,
+        p: 0.6,
+        dots: false,
+      });
+    }
+    p.pen([[-246, 680], [-236, 793]], { ink: mix(C.red, C.ivory, 0.42), w: 1, p: 0.62, dots: false });
+  });
+  p.outline(nb, { ink: 'sepia', w: 1.55, p: 0.82 });
+
+  // metallic twin-loop wire spiral binding along the top edge
+  for (let i = 0; i < 11; i++) {
+    const t = (i + 0.5) / 11;
+    const rx = lerp(-248, -30, t);
+    const ry = lerp(679, 666.5, t);
+    p.dot(rx, ry + 4.5, 1.7, C.charcoal, 0.85);
+    p.pen([[rx - 2, ry + 4], [rx - 1, ry - 5], [rx + 2, ry - 5], [rx + 2.5, ry + 4]], {
+      ink: '#6a7484',
+      w: 1.45,
+      p: 0.9,
+      dots: false,
+      wobble: 0.04,
+    });
+  }
+
   const groups = [11, 13, 17, 19];
   groups.forEach((n, g) => {
-    for (let i = 0; i < n; i++) p.pen([[-240 + i * 5.4, 694 + g * 24], [-238 + i * 5.4, 710 + g * 24]], { ink: 'blue', w: 1.6, p: 0.8, dots: false });
-    p.text(String(n), -40, 702 + g * 24, { size: 18, ink: 'blue' });
+    for (let i = 0; i < n; i++) {
+      p.pen([[-235 + g * 2.2 + i * 5.4, 694 + g * 24 - i * 0.3], [-233 + g * 2.2 + i * 5.4, 710 + g * 24 - i * 0.3]], {
+        ink: 'blue',
+        w: 1.6,
+        p: 0.82,
+        dots: false,
+      });
+    }
+    p.text(String(n), -38 + g * 2, 701 + g * 24, { size: 18, ink: 'blue', rot: -0.058 });
   });
+
+  // resting cobalt gel pen beside the notebook
+  p.glaze([[6, 694], [24, 782], [18, 784], [0, 696]], C.night, 0.18);
+  p.wax([[4, 690], [20, 770]], C.cobalt, { w: 5.2, p: 0.98, hand: 0.05 });
+  p.liner([[4, 690], [20, 770]], C.midnight, { w: 1.1, p: 0.78 });
+  p.wax([[5, 695], [10, 720]], '#98a6b8', { w: 1.8, p: 0.92, hand: 0 });
+  p.fill([[18, 769], [23, 783], [22, 768]], '#c8d0dc', { w: 1.6, p: 1, passes: 1 });
+  p.dot(23, 783, 1.3, C.cobalt, 0.95);
   // the pizza box: corrugated card, the lid stamped with π, one slice left out on a napkin
   const lid: Pt[] = [[96, 664], [276, 656], [300, 700], [74, 710]];
   const front: Pt[] = [[74, 710], [300, 700], [300, 726], [74, 738]];

@@ -6,7 +6,7 @@ import { Box, Painter } from '../engine/painter';
 import { TAU, lerp, rng } from '../engine/rng';
 import { floor, table } from '../kit/build';
 import { birds, cloud, fern, land, ridge, sky, tree } from '../kit/nature';
-import { potPlant } from '../kit/props';
+import { potPlant, waxPanel } from '../kit/props';
 import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset, organic, roundRect } from './shapes';
@@ -128,8 +128,8 @@ function draw(p: Painter): void {
   }
   floor(p, FLOOR, 820, C.slate, { kind: 'tiles', second: C.ash, vx: 0 });
   for (const fr of [rect(WIN.x0 - 18, WIN.y0 - 18, WIN.x1 - WIN.x0 + 36, 18), rect(WIN.x0 - 18, WIN.y0, 18, WIN.y1 - WIN.y0), rect(WIN.x0 - 30, WIN.y1, WIN.x1 - WIN.x0 + 60, 22)]) {
-    p.fill(fr, C.charcoal, { w: 5, p: 1, passes: 1 });
-    p.outline(fr, { w: 1.6, p: 0.8 });
+    waxPanel(p, fr, C.charcoal, { maxBands: 4 });
+    p.outline(fr, { w: 1.6, p: 0.82 });
   }
   p.wax([[(WIN.x0 + WIN.x1) / 2, WIN.y0], [(WIN.x0 + WIN.x1) / 2, WIN.y1]], C.charcoal, { w: 8, p: 1, hand: 0 });
 
@@ -168,22 +168,49 @@ function draw(p: Painter): void {
   const half = (MINI.w * S) / 2;
   p.pen(rect(mx - half, my - half, half * 2, half * 2), { ink: 'red', w: 2.4, p: 0.9, dots: false, closed: true });
   const inset = rect(INSET.x0 - 14, INSET.y0 - 14, INSET.x1 - INSET.x0 + 28, INSET.y1 - INSET.y0 + 54);
-  p.fill(inset, C.ivory, { w: 8, p: 1, passes: 1 });
+  p.glaze(rect(INSET.x0 - 10, INSET.y0 - 9, INSET.x1 - INSET.x0 + 28, INSET.y1 - INSET.y0 + 54), C.night, 0.18);
+  waxPanel(p, inset, C.ivory, { maxBands: 18 });
   print(p, INSET, (x, y) => [MINI.re + ((x - (INSET.x0 + INSET.x1) / 2) / (INSET.x1 - INSET.x0)) * MINI.w, ((y - (INSET.y0 + INSET.y1) / 2) / (INSET.y1 - INSET.y0)) * MINI.w], 3, 160);
-  p.outline(inset, { w: 1.8, p: 0.8 });
+  p.outline(rect(INSET.x0, INSET.y0, INSET.x1 - INSET.x0, INSET.y1 - INSET.y0), { ink: 'sepia', w: 1.1, p: 0.7 });
+  p.outline(inset, { w: 1.8, p: 0.84 });
   p.text('¡otra vez!', (INSET.x0 + INSET.x1) / 2, INSET.y1 + 22, { size: 24, ink: 'red' });
   p.pen([[mx - half, my - half], [INSET.x1 + 14, INSET.y0 - 14]], { ink: 'red', w: 1.6, p: 0.7, dots: false });
   p.pen([[mx - half, my + half], [INSET.x1 + 14, INSET.y1 + 40]], { ink: 'red', w: 1.6, p: 0.7, dots: false });
 
-  // the tape drive, its reels turning
+  // the IBM 3420 magnetic tape drive: crisp steel cabinet, vacuum tape columns, operator pushbuttons & turning reels
   const drive = rect(400, -60, 300, 420);
-  p.fill(drive, C.cream, { w: 10, angle: 88, p: 1 });
-  p.outline(drive, { w: 2.2, p: 0.85 });
+  p.glaze(rect(406, -54, 302, 422), C.night, 0.18);
+  waxPanel(p, drive, C.cream, { maxBands: 24 });
+  p.clip(drive, () => {
+    p.glaze(rect(668, -60, 32, 420), C.night, 0.12);
+    waxPanel(p, rect(416, 338, 268, 16), '#2a303a', { maxBands: 3 });
+  });
+  p.outline(drive, { w: 2.2, p: 0.86 });
+
   const glass = rect(424, -40, 252, 300);
-  p.fill(glass, C.charcoal, { w: 6, p: 1, passes: 1 });
-  p.glaze(glass, C.mist, 0.12);
-  p.outline(glass, { w: 1.6, p: 0.8 });
-  p.fill(rect(400, 290, 300, 40), C.cobalt, { w: 5, p: 1, passes: 1 });
+  waxPanel(p, glass, '#232832', { maxBands: 22 });
+  p.clip(glass, () => {
+    // side vertical vacuum tape buffer columns
+    waxPanel(p, rect(432, -30, 22, 280), '#161a22', { vertical: true });
+    waxPanel(p, rect(646, -30, 22, 280), '#161a22', { vertical: true });
+    p.pen([[443, 38], [443, 218], [550, 190]], { ink: '#7a5438', w: 1.6, p: 0.8, dots: false });
+    p.pen([[550, 40], [657, 46], [657, 222]], { ink: '#7a5438', w: 1.6, p: 0.8, dots: false });
+    p.glaze([[430, -40], [492, -40], [444, 260], [424, 260]], C.white, 0.08);
+  });
+  p.outline(glass, { w: 1.7, p: 0.84 });
+
+  // operator pushbutton cluster above the blue IBM 3420 stripe
+  const btnColors = [C.cobalt, C.lime, C.marigold, C.vermilion];
+  for (let b = 0; b < 4; b++) {
+    const bx0 = 434 + b * 24;
+    const btn = rect(bx0, 268, 16, 12);
+    waxPanel(p, btn, btnColors[b], { maxBands: 2 });
+    p.outline(btn, { ink: C.night, w: 1.0, p: 0.8 });
+  }
+  const badge = rect(400, 290, 300, 40);
+  waxPanel(p, badge, C.cobalt, { maxBands: 5 });
+  p.pen([[400, 290], [700, 290]], { ink: C.night, w: 1.4, p: 0.8, dots: false });
+  p.pen([[400, 330], [700, 330]], { ink: C.night, w: 1.4, p: 0.8, dots: false });
   p.text('IBM 3420', 550, 310, { size: 22, ink: 'white', weight: 700 });
   for (const [i, x, y, w] of [[0, 550, 40, 0.86], [1, 550, 190, 0.6]] as Array<[number, number, number, number]>) {
     p.layer(`reel${i}`, { anim: { pivot: [x, y], spin: 1.4 + i * 0.6 } });
@@ -191,30 +218,24 @@ function draw(p: Painter): void {
   }
   p.layer('main');
 
-  // 60fps spinning IBM magnetic tape reels Rig + 12fps green phosphor CRT cursor & scanline
-  const { rig: reelRig } = p.puppet('ibm-reels', { rho: 0.94 });
-  const rL = reelRig.bone('reelL', { at: [-460, -180] });
-  const rR = reelRig.bone('reelR', { at: [-350, -180] });
-  for (const [b, cx] of [[rL, -460], [rR, -350]] as const) {
+  // 60fps spinning capstan guide rollers positioned inside the IBM 3420 tape window
+  const { rig: reelRig } = p.puppet('ibm-reels', { rho: 1 });
+  const rL = reelRig.bone('reelL', { at: [476, 116] });
+  const rR = reelRig.bone('reelR', { at: [624, 116] });
+  for (const [b, cx] of [[rL, 476], [rR, 624]] as const) {
     p.bind(reelRig.rigid(b), () => {
-      p.compass(cx, -180, 42, { ink: 'dark', w: 2.4, tool: 'liner' });
+      p.compass(cx, 116, 15, { ink: C.ash, w: 2.0, tool: 'liner' });
       for (let k = 0; k < 3; k++) {
         const a = (k / 3) * Math.PI * 2;
-        p.liner([[cx, -180], [cx + Math.cos(a) * 34, -180 + Math.sin(a) * 34]], C.slate, { w: 3.2 });
+        p.liner([[cx, 116], [cx + Math.cos(a) * 12, 116 + Math.sin(a) * 12]], C.slate, { w: 2.2 });
       }
+      p.dot(cx, 116, 3.2, C.ivory, 0.9);
     });
   }
   p.tick((t) => {
-    const jerk = Math.floor(t * 1.2) * 1.1 + Math.min(1, (t * 1.2) % 1 * 2.5) * 1.1;
+    const jerk = Math.floor(t * 1.2) * 1.1 + Math.min(1, ((t * 1.2) % 1) * 2.5) * 1.1;
     reelRig.set(rL, { rot: jerk });
-    reelRig.set(rR, { rot: jerk * 1.15 });
-  });
-  p.live('crt-live', { rho: 1 }, (lp, t) => {
-    const scanY = -220 + ((t * 54) % 130);
-    lp.gel([[250, scanY], [430, scanY]], C.lime, { w: 1.6, p: 0.45, alpha: 0.4, hand: 0.1, boil: 0.2 });
-    if (Math.floor(t * 2) % 2 === 0) {
-      lp.gel([[268, -112], [282, -112]], C.lime, { w: 4.5, p: 0.92, hand: 0.1, boil: 0.2 });
-    }
+    reelRig.set(rR, { rot: -jerk * 1.15 });
   });
 
   // ---------------------------------------------------------------- the way in: the heart of the set
@@ -233,37 +254,51 @@ function draw(p: Painter): void {
   workshop(p, ID);
   p.layer('near', { rho: 1.2 });
   table(p, 520, 560, 400, 180, C.ash);
-  // a green-screen terminal: a deep cream case, the glass bulging inside a rounded bezel
+  // a green-screen IBM 3278 terminal: crisp deep cream housing, recessed dark bezel & curved green phosphor CRT
   const crt = rect(430, 210, 210, 180);
   const back: Pt[] = [[452, 212], [618, 212], [604, 182], [466, 182]];
-  p.fill(back, shade(C.cream, -0.14), { w: 5, p: 1, passes: 1 });
-  p.outline(back, { w: 1.6, p: 0.75 });
-  p.fill(crt, C.cream, { w: 6, p: 1, passes: 1 });
-  p.glaze(rect(590, 210, 50, 180), C.night, 0.14);
-  p.glaze(rect(430, 210, 30, 180), shade(C.cream, 0.4), 0.4);
-  p.outline(crt, { w: 2, p: 0.85 });
+  waxPanel(p, back, shade(C.cream, -0.14), { maxBands: 5 });
+  p.outline(back, { w: 1.6, p: 0.78 });
+  waxPanel(p, crt, C.cream, { maxBands: 18 });
+  p.clip(crt, () => {
+    p.glaze(rect(590, 210, 50, 180), C.night, 0.14);
+    p.glaze(rect(430, 210, 30, 180), shade(C.cream, 0.4), 0.36);
+  });
+  p.outline(crt, { w: 2, p: 0.86 });
   const bezel = roundRect(535, 293, 182, 142, 14);
-  p.fill(bezel, shade(C.cream, -0.22), { w: 4, p: 1, passes: 1 });
+  waxPanel(p, bezel, shade(C.cream, -0.24), { maxBands: 14 });
+  p.outline(bezel, { ink: shade(C.cream, -0.5), w: 1.3, p: 0.8 });
   // the glass bulges a little at its sides
   const screen = roundRect(535, 294, 168, 128, 18).map(([x, y]) => [x + (x - 535) * 0.02 * Math.cos(((y - 294) / 64) * 1.2), y] as Pt);
-  p.fill(screen, '#13301f', { w: 6, p: 1, passes: 1, under: 0.95 });
+  waxPanel(p, screen, '#112c1d', { maxBands: 14 });
   p.with({ glow: 0.6 }, () => {
     ['Z = 0', 'DO 10 N = 1, 100', '  Z = Z*Z + C', '  IF (ABS(Z).GT.2) ...', '10 CONTINUE'].forEach((l, i) => p.text(l, 458, 246 + i * 22, { size: 16, ink: '#7dff9a', align: 'left' }));
-    p.wax([[460, 358 - 14], [474, 358 - 14]], '#7dff9a', { w: 6, p: 0.9, hand: 0 });
   });
   p.clip(screen, () => {
     // scan lines, and the reflection of the room on the curved glass
     for (let yy = 234; yy < 358; yy += 5) p.pen([[450, yy], [620, yy]], { ink: '#0a1f14', w: 1, p: 0.25, dots: false, wobble: 0 });
     p.glaze(smooth([[462, 238], [540, 236], [470, 290]], true, 2), C.white, 0.14);
   });
-  p.outline(screen, { w: 1.6, p: 0.85 });
+  p.outline(screen, { w: 1.6, p: 0.86 });
+  // 12fps live phosphor scanline & blinking cursor aligned strictly inside the CRT screen
+  p.live('crt-live', { rho: 1.2 }, (lp, t) => {
+    const scanY = 238 + ((t * 54) % 112);
+    lp.gel([[458, scanY], [612, scanY]], C.lime, { w: 1.5, p: 0.42, alpha: 0.36, hand: 0.08, boil: 0.2 });
+    if (Math.floor(t * 2.2) % 2 === 0) {
+      lp.gel([[460, 345], [475, 345]], '#7dff9a', { w: 5.5, p: 0.94, hand: 0.06, boil: 0.18 });
+    }
+  });
+  p.layer('near', { rho: 1.2 });
   p.text('IBM', 470, 380, { size: 14, ink: 'dark' });
   for (let k = 0; k < 5; k++) p.pen([[560 + k * 12, 372], [566 + k * 12, 384]], { ink: shade(C.cream, -0.4), w: 1.4, p: 0.7, dots: false, wobble: 0 });
   p.spot(622, 378, 3.5, C.lime);
-  // the keyboard: a sloped slab with rows of keys, and its coiled cable
+  // the keyboard: a clipped sloped slab with sculpted keycap rows, and its coiled cable
   const kb: Pt[] = [[430, 410], [640, 410], [660, 450], [410, 450]];
-  p.fill(kb, C.cream, { w: 4, p: 1, passes: 1 });
-  p.fill([[410, 450], [660, 450], [660, 458], [410, 458]], shade(C.cream, -0.25), { w: 3, p: 1, passes: 1 });
+  const kbFront: Pt[] = [[410, 450], [660, 450], [660, 458], [410, 458]];
+  p.glaze([[414, 456], [664, 456], [664, 464], [414, 464]], C.night, 0.2);
+  waxPanel(p, kb, C.cream, { maxBands: 6 });
+  waxPanel(p, kbFront, shade(C.cream, -0.25), { maxBands: 2 });
+  p.outline(kbFront, { w: 1.3, p: 0.8 });
   for (let r = 0; r < 4; r++) {
     const t = (r + 0.5) / 4;
     const yy = 410 + t * 40;

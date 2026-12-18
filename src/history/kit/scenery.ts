@@ -374,47 +374,67 @@ export function courtyard(
 function volumes(p: Painter, x: number, y: number, count: number) {
   const random = rng('books', x);
   for (let i = 0; i < count; i++) {
-    const a = x + random() * 38 - 19,
-      b = y - i * 36,
-      w = 156 + random() * 59;
+    const a = x + random() * 38 - 19;
+    const b = y - i * 36;
+    const w = 156 + random() * 59;
     const color = [teal, clay, night, '#863149'][i % 4];
-    enamel(p, rect(a - w / 2, b - 34, w, 34), color);
+    const x0 = a - w / 2;
+    const x1 = a + w / 2;
+
     if (i % 3 === 1) {
-      enamel(p, rect(a - w / 2 + 6, b - 29, w - 29, 22), cream, 2);
-      for (let j = 0; j < 3; j++)
-        stroke(
-          p,
-          [
-            [a - w / 2 + 9, b - 23 + j * 6],
-            [a + w / 2 - 28, b - 24 + j * 6],
-          ],
-          '#ac8360',
-          1.7
-        );
+      // book lying with its creamy stacked fore-edge facing us, sandwiched between overhanging hard leather boards
+      const pageBlock = rect(x0 + 8, b - 29, w - 26, 23);
+      p.clip(pageBlock, () => {
+        p.fill(pageBlock, cream, { w: 4, p: 1, passes: 1, angle: 2 });
+        p.glaze(rect(x0 + 8, b - 29, w - 26, 5), '#6e523a', 0.18);
+      });
+      for (let j = 0; j < 3; j++) {
+        p.pen([[x0 + 11, b - 23 + j * 6], [x1 - 21, b - 23 + j * 6]], {
+          ink: '#9c7858',
+          w: 1.2,
+          p: 0.65,
+          dots: false,
+        });
+      }
+      p.outline(pageBlock, { ink, w: 1.6, p: 0.85 });
+      // spine curve on right + top and bottom hard cover boards
+      const spineCap: Pt[] = [
+        [x1 - 18, b - 34],
+        [x1, b - 32],
+        [x1 + 3, b - 17],
+        [x1, b - 2],
+        [x1 - 18, b],
+      ];
+      p.clip(spineCap, () => p.fill(spineCap, color, { w: 4, p: 1, passes: 1 }));
+      p.outline(spineCap, { ink, w: 2, p: 0.9 });
+      stroke(p, [[x0, b - 32], [x1 - 2, b - 32]], color, 5.5);
+      stroke(p, [[x0, b - 2], [x1 - 2, b - 2]], shade(color, -0.15), 5.5);
+      p.pen([[x0 - 2, b - 34], [x1, b - 34]], { ink, w: 1.8, p: 0.88, dots: false });
+      p.pen([[x0 - 2, b], [x1, b]], { ink, w: 1.8, p: 0.88, dots: false });
     } else {
-      for (const k of [-0.42, -0.38, 0.38, 0.42])
-        stroke(
-          p,
-          [
-            [a + k * w, b - 30],
-            [a + k * w, b - 3],
-          ],
-          gold,
-          4
-        );
-      for (const k of [-21, 0, 21])
-        stroke(
-          p,
-          [
-            [a + k - 8, b - 17],
-            [a + k, b - 25],
-            [a + k + 8, b - 17],
-            [a + k, b - 9],
-            [a + k - 8, b - 17],
-          ],
-          gold,
-          3
-        );
+      // rounded leather book spine facing us, with clipped fill, raised spine ribs, and gold tooling
+      const spine: Pt[] = [
+        [x0 + 4, b - 34],
+        [x1 - 4, b - 34],
+        [x1 + 2, b - 25],
+        [x1 + 2, b - 9],
+        [x1 - 4, b],
+        [x0 + 4, b],
+        [x0 - 2, b - 9],
+        [x0 - 2, b - 25],
+      ];
+      p.clip(spine, () => {
+        p.fill(spine, color, { w: 4.5, angle: 4, p: 1, passes: 1 });
+        p.glaze(rect(x0 - 4, b - 11, w + 8, 12), ink, 0.22);
+        p.glaze(rect(x0 - 4, b - 34, w + 8, 7), cream, 0.12);
+      });
+      p.outline(spine, { ink, w: 2.2, p: 0.92 });
+      for (const k of [-0.41, -0.36, -0.14, 0.14, 0.36, 0.41]) {
+        stroke(p, [[a + k * w, b - 31], [a + k * w, b - 3]], gold, Math.abs(k) > 0.3 ? 3.2 : 2.2);
+      }
+      const plate = rect(a - 16, b - 24, 32, 14);
+      p.clip(plate, () => p.fill(plate, shade(color, -0.25), { w: 3, p: 0.95, passes: 1 }));
+      p.outline(plate, { ink: gold, w: 1.4, p: 0.88 });
     }
   }
 }

@@ -4,6 +4,7 @@ import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
 import { crayonCloth, crayonSkin, skinInkOf } from '../kit/craft';
+import { waxPanel } from '../kit/props';
 import { person } from '../kit/people';
 import { steam } from '../kit/life';
 import { snail, tally } from '../kit/motif';
@@ -258,19 +259,122 @@ function draw(p: Painter): void {
   const by = 258;
   const br = -0.12;
   const bt = (u: number, v: number): Pt => [bx + u * Math.cos(br) - v * Math.sin(br), by + u * Math.sin(br) + v * Math.cos(br)];
-  drop(p, [bt(-210, -140), bt(210, -140), bt(210, 140), bt(-210, 140)], 10, 12);
-  const book: Pt[] = [bt(-210, -140), bt(210, -140), bt(210, 140), bt(-210, 140)];
-  p.fill(book, C.ivory, { w: 5, p: 1, angle: 4, under: 0.9 });
-  for (let k = 0; k < 11; k++) p.pen([bt(-196, -80 + k * 20), bt(196, -80 + k * 20)], { ink: mix(C.sky, C.ivory, 0.3), w: 1, p: 0.6, dots: false });
-  p.pen([bt(0, -140), bt(0, 140)], { ink: C.ash, w: 1.6, p: 0.7, dots: false });
-  p.outline(book, { w: 1.6, p: 0.85 });
-  p.text('Über formal', ...bt(105, -104), { size: 21, ink: 'dark', rot: br });
-  p.text('unentscheidbare', ...bt(105, -80), { size: 21, ink: 'dark', rot: br });
-  p.text('Sätze', ...bt(105, -56), { size: 21, ink: 'dark', rot: br });
-  p.text('17 Gen r', ...bt(105, -14), { size: 26, ink: C.red, rot: br });
-  for (let k = 0; k < 6; k++) p.pen([bt(-180, -84 + k * 22), bt(-30 - (k % 3) * 24, -86 + k * 22)], { ink: 'dark', w: 2.4, p: 0.85, dots: false, wobble: 0.3 });
-  // his round glasses, folded on the page edge
-  for (const dx of [-14, 14]) p.pen([...circle(...bt(-110 + dx * 1.6, 96), 18, 16), circle(...bt(-110 + dx * 1.6, 96), 18, 16)[0]], { ink: 'dark', w: 2, p: 0.9, dots: false });
+  drop(p, [bt(-220, -144), bt(220, -144), bt(222, 150), bt(-222, 150)], 10, 12);
+
+  // 1. Viennese dark cloth hardcover boards & spine strip (waxPanel prevents any ragged loops outside the binding!)
+  const coverBoard: Pt[] = [bt(-220, -143), bt(220, -143), bt(222, 150), bt(-222, 150)];
+  waxPanel(p, coverBoard, '#2b3446', { maxBands: 20 });
+  waxPanel(p, [bt(-9, -143), bt(9, -143), bt(9, 150), bt(-9, 150)], '#1c2230', { vertical: true });
+  p.outline(coverBoard, { ink: C.night, w: 1.8, p: 0.88 });
+
+  // 2. 3D stacked paper block along left, right, and bottom fore-edges
+  const pageStack: Pt[] = [bt(-215, -138), bt(215, -138), bt(216, 145), bt(-216, 145)];
+  waxPanel(p, pageStack, mix(C.ivory, C.wheat, 0.45), { maxBands: 20 });
+  for (const s of [-1, 1]) {
+    for (let k = 1; k <= 3; k++) {
+      const yOff = 137 + k * 2.2;
+      p.pen(smooth([bt(s * 3, yOff), bt(s * 105, yOff - 3.5), bt(s * 213, yOff - 0.5)], false, 1), {
+        ink: 'sepia',
+        w: 0.9,
+        p: 0.55,
+        dots: false,
+      });
+    }
+  }
+  p.outline(pageStack, { ink: 'sepia', w: 1.3, p: 0.78 });
+
+  // 3. double-arched open notebook pages with 3D central spine gutter shadow, blue ruling, and red margin line
+  for (const s of [-1, 1]) {
+    const pg: Pt[] = smooth(
+      [
+        bt(0, -134),
+        bt(s * 104, -141),
+        bt(s * 208, -138),
+        bt(s * 209, 138),
+        bt(s * 104, 134),
+        bt(0, 139),
+      ],
+      true,
+      1
+    );
+    p.clip(pg, () => {
+      p.fill(pg, C.ivory, { w: 5, p: 1, angle: 4, under: 0.92 });
+      const g0 = s < 0 ? -24 : 0;
+      p.glaze([bt(g0, -142), bt(g0 + 24, -142), bt(g0 + 24, 142), bt(g0, 142)], C.umber, 0.2);
+      p.glaze([bt(s < 0 ? -9 : 0, -142), bt(s < 0 ? 0 : 9, -142), bt(s < 0 ? 0 : 9, 142), bt(s < 0 ? -9 : 0, 142)], C.umber, 0.16);
+      for (let k = 0; k < 11; k++) {
+        const vy = -96 + k * 20;
+        p.pen(smooth([bt(s * 6, vy + 2), bt(s * 104, vy - 1.5), bt(s * 200, vy + 0.5)], false, 1), {
+          ink: mix(C.sky, C.ivory, 0.34),
+          w: 1,
+          p: 0.62,
+          dots: false,
+        });
+      }
+      const mx = s < 0 ? -182 : 24;
+      p.pen([bt(mx, -140), bt(mx, 140)], { ink: mix(C.red, C.ivory, 0.45), w: 1.05, p: 0.62, dots: false });
+    });
+    p.outline(pg, { ink: 'sepia', w: 1.5, p: 0.82 });
+  }
+  p.pen([bt(0, -135), bt(0, 140)], { ink: 'sepia', w: 1.7, p: 0.84, dots: false });
+
+  // right page: Gödel's famous 1931 title & unprovable formula 17 Gen r
+  p.text('Über formal', ...bt(112, -104), { size: 21, ink: 'dark', rot: br });
+  p.text('unentscheidbare', ...bt(112, -80), { size: 21, ink: 'dark', rot: br });
+  p.text('Sätze', ...bt(112, -56), { size: 21, ink: 'dark', rot: br });
+  p.text('17 Gen r', ...bt(112, -14), { size: 26, ink: C.red, rot: br });
+  p.text('~Bew(x)', ...bt(134, 86), { size: 19, ink: 'sepia', rot: br });
+
+  // left page: formal logic proof lines (Principia Mathematica notation) leading down to the active pencil line
+  p.text('(x) ~Dem(x, z)', ...bt(-102, -102), { size: 17, ink: 'dark', rot: br });
+  for (let k = 0; k < 5; k++) {
+    p.pen([bt(-174, -68 + k * 21), bt(-34 - (k % 3) * 24, -70 + k * 21)], {
+      ink: 'dark',
+      w: 2.2,
+      p: 0.84,
+      dots: false,
+      wobble: 0.28,
+    });
+  }
+
+  // 4. Gödel's iconic round dark-rimmed spectacles, folded neatly on the lower-left page corner
+  const spX = -114;
+  const spY = 95;
+  p.glaze(ellipse(...bt(spX + 2, spY + 6), 52, 22, 18, br), C.umber, 0.18);
+  // folded overlapping temple arms & curved ear-hooks resting behind the lenses
+  p.pen(smooth([bt(spX - 42, spY - 4), bt(spX + 8, spY - 19), bt(spX + 36, spY - 12), bt(spX + 44, spY - 3)], false, 1), {
+    ink: '#231c24',
+    w: 2.1,
+    p: 0.88,
+    dots: false,
+  });
+  p.pen(smooth([bt(spX + 42, spY - 4), bt(spX - 6, spY - 16), bt(spX - 34, spY - 9), bt(spX - 42, spY)], false, 1), {
+    ink: '#35282e',
+    w: 2.0,
+    p: 0.86,
+    dots: false,
+  });
+  for (const s of [-1, 1]) {
+    const lc = bt(spX + s * 23, spY);
+    const lensPoly = circle(lc[0], lc[1], 18.5, 22);
+    p.scribble(lensPoly, { color: '#cbe6e4', w: 3, p: 0.26, alpha: 0.22, angle: -35, maxRows: 5 });
+    p.gel([bt(spX + s * 23 - 8, spY - 5), bt(spX + s * 23 - 2, spY - 11)], C.white, {
+      w: 2.0,
+      p: 0.92,
+      alpha: 0.86,
+      hand: 0.08,
+    });
+    p.outline(lensPoly, { ink: '#1f1922', w: 2.5, p: 0.94, dots: false });
+    // tiny brass outer hinge lug
+    p.wax([bt(spX + s * 41.5, spY - 2), bt(spX + s * 44.5, spY - 3)], C.brass, { w: 3.0, p: 0.95, hand: 0.04 });
+  }
+  // arched saddle nose bridge connecting the two round rims
+  p.pen(smooth([bt(spX - 4.5, spY - 2), bt(spX, spY - 7), bt(spX + 4.5, spY - 2)], false, 1), {
+    ink: '#1f1922',
+    w: 2.3,
+    p: 0.92,
+    dots: false,
+  });
   // the sleeve and hand coming in from below, a pencil in it
   const { rig } = p.puppet('hand', { rho: 1.2, anim: { pivot: [-560, 820], group: 'hand' } });
   const wrist = rig.bone('wrist', { at: [-381, 355] });
@@ -316,16 +420,17 @@ function draw(p: Painter): void {
   p.bind(rig.rigid(wrist), () => {
     const skin = C.skin1;
     const sInk = skinInkOf(skin);
+    const nailCol = mix(skin, C.ivory, 0.48);
 
     // soft cast shadow of the writing hand & pencil onto the open notebook page
     p.scribble(
       smooth(
         [
-          [-394, 366],
-          [-326, 326],
-          [-264, 252],
-          [-298, 354],
-          [-356, 384],
+          [-392, 366],
+          [-328, 326],
+          [-264, 251],
+          [-294, 356],
+          [-356, 382],
         ],
         true,
         1
@@ -333,86 +438,125 @@ function draw(p: Painter): void {
       { color: C.umber, w: 7, p: 0.3, alpha: 0.22, angle: 18, maxRows: 8 }
     );
 
-    // 1. tucked pinky & ring fingers resting on paper + middle finger supporting pencil from underneath
-    const ringFinger = smooth(thicken([[-362, 360], [-334, 356], [-314, 344]], [18, 16, 13]), true, 1);
-    crayonSkin(p, ringFinger, shade(skin, -0.1), 1.05, { edge: 1.45, maxRows: 7, seed: 'gdlrf' });
-    const midFinger = smooth(thicken([[-356, 344], [-324, 334], [-299, 316]], [19, 17, 13.5]), true, 1);
+    // 1. ulnar curled pinky, ring, and middle tripod-support fingers resting beneath the right side of the hand
+    const pinkyFinger = smooth(
+      thicken(
+        [
+          [-342, 354],
+          [-314, 348],
+          [-326, 363],
+        ],
+        [15, 13.5, 11.5]
+      ),
+      true,
+      1
+    );
+    crayonSkin(p, pinkyFinger, shade(skin, -0.12), 1.02, { edge: 1.4, maxRows: 6, shadow: false, seed: 'gdlpk' });
+
+    const ringFinger = smooth(
+      thicken(
+        [
+          [-336, 336],
+          [-300, 325],
+          [-312, 344],
+        ],
+        [17, 15, 12.5]
+      ),
+      true,
+      1
+    );
+    crayonSkin(p, ringFinger, shade(skin, -0.09), 1.05, { edge: 1.45, maxRows: 7, shadow: false, seed: 'gdlrf' });
+
+    const midFinger = smooth(
+      thicken(
+        [
+          [-332, 316],
+          [-292, 296],
+          [-281, 275],
+        ],
+        [18.5, 16.5, 13.5]
+      ),
+      true,
+      1
+    );
     crayonSkin(p, midFinger, shade(skin, -0.05), 1.05, { edge: 1.5, maxRows: 8, seed: 'gdlmf' });
 
-    // 2. sculpted dorsum / back of hand
-    const dorsum = smooth(
+    // 2. unified right-hand silhouette (radial thumb + thumb-index web + dorsum + extended index finger, zero crossing seams!)
+    const fullHand = smooth(
       [
-        [-406, 334],
-        [-374, 304],
-        [-334, 300],
-        [-316, 320],
-        [-336, 364],
-        [-380, 372],
+        [-410, 333],
+        [-394, 300],
+        [-366, 276],
+        [-326, 260],
+        [-296, 258],
+        [-298, 269],
+        [-348, 286],
+        [-334, 281],
+        [-306, 269],
+        [-282, 261],
+        [-279, 271],
+        [-308, 289],
+        [-330, 303],
+        [-322, 322],
+        [-326, 342],
+        [-336, 358],
+        [-364, 372],
+        [-396, 360],
       ],
       true,
-      2
+      1
     );
-    crayonSkin(p, dorsum, skin, 1.15, { edge: 1.65, maxRows: 12, seed: 'gdldor' });
-    p.pencil([[-384, 332], [-348, 314]], sInk, { w: 1.15, p: 0.42, hand: 0.2 });
-    p.pencil([[-376, 346], [-340, 330]], sInk, { w: 1.1, p: 0.38, hand: 0.2 });
+    crayonSkin(p, fullHand, skin, 1.15, { edge: 1.65, maxRows: 13, seed: 'gdldor' });
+    // subtle metacarpal tendon lines, knuckle blush, and index fingernail
+    p.pencil([[-384, 338], [-344, 304]], sInk, { w: 1.15, p: 0.38, hand: 0.18 });
+    p.pencil([[-372, 350], [-334, 322]], sInk, { w: 1.1, p: 0.34, hand: 0.18 });
+    p.scribble(ellipse(-344, 296, 7.5, 4.8, 10), { color: C.coral, w: 2, p: 0.36, alpha: 0.34, maxRows: 4 });
+    p.scribble(ellipse(-311, 278, 5.8, 3.8, 10), { color: C.coral, w: 1.8, p: 0.34, alpha: 0.32, maxRows: 4 });
+    p.pen([[-291, 260], [-282, 261], [-282, 268]], { ink: nailCol, w: 1.4, p: 0.76, dots: false });
 
-    // 3. hexagonal yellow drafting pencil passing UNDER index finger & thumb and OVER middle finger
-    // sharpened cedar wood cone + graphite lead tip at exact [-266, 248]
+    // 3. hexagonal yellow drafting pencil resting in the thumb-index saddle web [-354, 285] out to [-418, 318]
     const cone: Pt[] = [
-      [-287, 266],
+      [-288, 256],
       [-266, 248],
-      [-279, 274],
+      [-283, 265],
     ];
     p.scribble(cone, { color: '#dfc092', w: 2.6, p: 0.95, maxRows: 5 });
     p.outline(cone, { ink: '#705132', w: 1.2, p: 0.8 });
-    p.wax([[-272, 254], [-266, 248]], C.charcoal, { w: 3.6, p: 0.98, hand: 0.04 });
+    p.wax([[-273, 252], [-266, 248]], C.charcoal, { w: 3.6, p: 0.98, hand: 0.04 });
 
-    // hexagonal painted shaft (two lit facets) + brass ferrule + coral eraser
-    p.wax([[-398, 396], [-283, 270]], shade(C.marigold, -0.14), { w: 9.2, p: 0.96, hand: 0.05 });
-    p.wax([[-400, 394], [-285, 268]], C.marigold, { w: 6.2, p: 0.96, hand: 0.05 });
-    p.pencil([[-397, 392], [-286, 269]], C.butter, { w: 2.0, p: 0.8, hand: 0.06 });
-    p.liner([[-402, 392], [-286, 266]], '#6b4718', { w: 1.2, p: 0.78, hand: 0.06 });
-    p.liner([[-395, 399], [-280, 273]], '#6b4718', { w: 1.2, p: 0.78, hand: 0.06 });
+    p.wax([[-416, 318], [-284, 259]], shade(C.marigold, -0.14), { w: 9.0, p: 0.96, hand: 0.05 });
+    p.wax([[-417, 316], [-285, 257]], C.marigold, { w: 6.0, p: 0.96, hand: 0.05 });
+    p.pencil([[-415, 314], [-286, 257]], C.butter, { w: 2.0, p: 0.8, hand: 0.06 });
+    p.liner([[-418, 313], [-287, 255]], '#6b4718', { w: 1.2, p: 0.78, hand: 0.06 });
+    p.liner([[-414, 322], [-283, 264]], '#6b4718', { w: 1.2, p: 0.78, hand: 0.06 });
 
-    // ribbed brass ferrule & pink rubber eraser at tail end
-    p.wax([[-396, 394], [-405, 404]], C.brass, { w: 9.4, p: 0.96, hand: 0.04 });
-    p.liner([[-399, 397], [-394, 401]], C.umber, { w: 1.1, p: 0.8 });
-    p.wax([[-405, 404], [-413, 413]], C.coral, { w: 9.0, p: 0.95, hand: 0.06 });
-    p.outline(thicken([[-404, 403], [-413, 413]], [9.2, 8.6]), { ink: shade(C.coral, -0.48), w: 1.15, p: 0.8 });
+    // ribbed brass ferrule & coral rubber eraser extending cleanly past the thumb-index web
+    p.wax([[-415, 317], [-427, 323]], C.brass, { w: 9.2, p: 0.96, hand: 0.04 });
+    p.liner([[-420, 316], [-417, 323]], C.umber, { w: 1.1, p: 0.8 });
+    p.wax([[-427, 323], [-438, 328]], C.coral, { w: 8.8, p: 0.95, hand: 0.06 });
+    p.outline(thicken([[-426, 323], [-438, 328]], [9.0, 8.4]), { ink: shade(C.coral, -0.48), w: 1.15, p: 0.8 });
 
-    // 4. articulated index finger arching over shaft + opposable thumb pinching from below
-    const indexFinger = smooth(
+    // 4. distal thumb tip pinching down onto the upper-left facet of the pencil shaft
+    const thumbPinch = smooth(
       thicken(
         [
-          [-368, 310],
-          [-332, 298],
-          [-300, 299],
+          [-336, 266],
+          [-312, 261],
+          [-295, 260],
         ],
-        [20, 17, 13.5]
+        [15.5, 14, 11.5]
       ),
       true,
       1
     );
-    crayonSkin(p, indexFinger, skin, 1.08, { edge: 1.55, maxRows: 8, seed: 'gdlidx' });
-    // fingernail & knuckle warmth on index finger
-    p.scribble(ellipse(-333, 300, 7, 4.5, 10), { color: C.coral, w: 2, p: 0.4, alpha: 0.38, maxRows: 4 });
-    p.pen([[-304, 295], [-296, 297], [-298, 303]], { ink: mix(skin, C.ivory, 0.45), w: 1.4, p: 0.75, dots: false });
-
-    const thumb = smooth(
-      thicken(
-        [
-          [-382, 352],
-          [-348, 344],
-          [-318, 323],
-        ],
-        [22, 18.5, 14.5]
-      ),
-      true,
-      1
-    );
-    crayonSkin(p, thumb, skin, 1.08, { edge: 1.55, maxRows: 8, seed: 'gdlthm' });
-    p.scribble(ellipse(-348, 344, 7, 5, 10), { color: C.coral, w: 2, p: 0.38, alpha: 0.36, maxRows: 4 });
-    p.pen([[-334, 305], [-329, 311]], { ink: sInk, w: 1.05, p: 0.55, dots: false });
+    crayonSkin(p, thumbPinch, skin, 1.05, { edge: 0, maxRows: 6, shadow: false, seed: 'gdlthm' });
+    p.pen(smooth([[-338, 259], [-308, 255], [-291, 259], [-295, 267], [-324, 270]], false, 1), {
+      ink: sInk,
+      w: 1.65,
+      p: 0.82,
+      dots: false,
+    });
+    p.pen([[-304, 257], [-295, 258], [-296, 263]], { ink: nailCol, w: 1.3, p: 0.74, dots: false });
   });
   rig.solve();
   p.live('pencil-line', { rho: 1.2 }, (lp) => {

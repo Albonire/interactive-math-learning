@@ -3,13 +3,13 @@ import { draw_actor } from '../kit/actors';
 import { Pt, circle, ellipse, rect, spline } from '../engine/geom';
 import { rabbitRig } from '../kit/life';
 import { liveTurningPage } from '../kit/paint';
-import { C, shade } from '../engine/palette';
+import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { rng } from '../engine/rng';
 import { archShape, house, table } from '../kit/build';
 import { birds, cloud, grassTufts, sky, streak, water } from '../kit/nature';
 import { rabbit, cat } from '../kit/people';
-import { barrelEnd, scroll, ship } from '../kit/props';
+import { barrelEnd, scroll, ship, waxPanel } from '../kit/props';
 import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
@@ -113,15 +113,80 @@ function draw(p: Painter): void {
     p.fill(e, C.wheat, { w: 6, p: 1 });
     p.outline(e, { w: 2, p: 0.8 });
   }
-  // the lectern
-  for (const sx of [-1, 1]) p.wax([[P.x - 180 + sx * 90, P.y + 200], [P.x - 180 + sx * 170, 380]], C.bark, { w: 16, p: 1 });
-  p.wax([[P.x - 180, P.y + 200], [P.x - 176, 360]], C.bark, { w: 14, p: 1 });
-  // the book: binding, then the left page with the opening of chapter one
-  const cover: Pt[] = [[P.x - 566, P.y + 206], [P.x - 560, P.y - 228], [P.x + 204, P.y - 228], [P.x + 212, P.y + 206]];
-  p.fill(cover, C.brick, { w: 10, p: 1, angle: 10 });
-  p.outline(cover, { ink: 'sepia', w: 2.2, p: 0.85 });
-  p.bands(LEFT, [{ t: 0, color: C.cream }, { t: 0.85, color: C.ivory }, { t: 1, color: C.wheat }], { axis: 0, w: 12, angle: 85, p: 1 });
-  p.outline(LEFT, { ink: 'sepia', w: 1.8, p: 0.8 });
+  // carved medieval oak lectern supporting the giant Liber Abaci codex
+  p.glaze(ellipse(P.x - 180, 384, 195, 18, 20), C.indigo, 0.2);
+  for (const sx of [-1, 1]) {
+    const leg: Pt[] = [
+      [P.x - 180 + sx * 76, P.y + 206],
+      [P.x - 180 + sx * 96, P.y + 206],
+      [P.x - 180 + sx * 178, 382],
+      [P.x - 180 + sx * 156, 382],
+    ];
+    waxPanel(p, leg, C.bark, { maxBands: 14 });
+    p.outline(leg, { ink: 'sepia', w: 1.7, p: 0.84 });
+  }
+  const pillar = rect(P.x - 194, P.y + 206, 28, 160 - P.y);
+  waxPanel(p, pillar, shade(C.bark, -0.08), { vertical: true });
+  p.pencil([[P.x - 188, P.y + 212], [P.x - 188, 362]], shade(C.bark, 0.24), { w: 2.2, p: 0.7, hand: 0.08 });
+  p.outline(pillar, { ink: 'sepia', w: 1.8, p: 0.85 });
+  // horizontal crossbar & carved lectern book-shelf ledge with wooden pegs
+  const crossbar = rect(P.x - 295, 308, 230, 14);
+  waxPanel(p, crossbar, shade(C.bark, -0.12), { maxBands: 3 });
+  p.outline(crossbar, { ink: 'sepia', w: 1.5, p: 0.8 });
+
+  // the book: crisp tooled leather binding with brass corner bosses, stacked parchment fore-edge, and chapter one
+  const cover: Pt[] = [[P.x - 568, P.y + 208], [P.x - 562, P.y - 230], [P.x + 206, P.y - 230], [P.x + 214, P.y + 208]];
+  waxPanel(p, cover, C.brick, { maxBands: 24 });
+  p.clip(cover, () => {
+    p.glaze(rect(P.x - 570, P.y + 188, 786, 24), C.night, 0.24);
+  });
+  p.outline(cover, { ink: shade(C.brick, -0.55), w: 2.2, p: 0.88 });
+  // embossed medieval brass corner bosses on the visible left leather board
+  for (const [bx, by] of [
+    [P.x - 555, P.y - 219],
+    [P.x - 561, P.y + 197],
+  ] as const) {
+    const boss = circle(bx, by, 7.5, 12);
+    p.scribble(boss, { color: C.brass, w: 2.2, p: 0.96, maxRows: 4 });
+    p.outline(boss, { ink: C.umber, w: 1.2, p: 0.85 });
+    p.dot(bx - 1.5, by - 1.5, 1.8, C.ivory, 0.9);
+  }
+  // 3D stacked vellum parchment fore-edge along the left & bottom margins of LEFT page
+  const leftFore: Pt[] = [
+    [P.x - 556, P.y + 196],
+    [P.x - 550, P.y - 216],
+    [P.x - 542, P.y - 212],
+    [P.x - 548, P.y + 188],
+    [P.x - 176, P.y + 196],
+    [P.x - 176, P.y + 203],
+  ];
+  waxPanel(p, leftFore, mix(C.ivory, C.wheat, 0.55), { maxBands: 16 });
+  for (let k = 1; k <= 2; k++) {
+    p.pen([[P.x - 548 - k * 3, P.y + 191 + k * 2], [P.x - 542 - k * 3, P.y - 213]], {
+      ink: 'sepia',
+      w: 0.95,
+      p: 0.6,
+      dots: false,
+    });
+  }
+  p.outline(leftFore, { ink: 'sepia', w: 1.3, p: 0.78 });
+
+  // wooden book-rest lip & two retaining pegs supporting the heavy codex from underneath
+  const ledge = rect(P.x - 580, P.y + 208, 804, 15);
+  waxPanel(p, ledge, C.bark, { maxBands: 3 });
+  p.pencil([[P.x - 576, P.y + 211], [P.x + 220, P.y + 211]], shade(C.bark, 0.25), { w: 1.8, p: 0.7, hand: 0.06 });
+  p.outline(ledge, { ink: 'sepia', w: 1.8, p: 0.86 });
+  for (const px of [P.x - 420, P.x + 40]) {
+    const peg = rect(px - 7, P.y + 200, 14, 26);
+    waxPanel(p, peg, shade(C.bark, 0.1), { vertical: true });
+    p.outline(peg, { ink: 'sepia', w: 1.4, p: 0.85 });
+  }
+
+  p.clip(LEFT, () => {
+    p.bands(LEFT, [{ t: 0, color: C.cream }, { t: 0.85, color: C.ivory }, { t: 1, color: C.wheat }], { axis: 0, w: 12, angle: 85, p: 1 });
+    p.glaze(rect(P.x - 208, P.y - 220, 32, 425), C.umber, 0.18);
+  });
+  p.outline(LEFT, { ink: 'sepia', w: 1.8, p: 0.84 });
   p.text('Liber Abaci', P.x - 360, P.y - 150, { size: 40, ink: 'red' });
   p.text('Novem figure indorum', P.x - 360, P.y - 90, { size: 24, ink: 'sepia' });
   p.text('he sunt', P.x - 360, P.y - 58, { size: 24, ink: 'sepia' });
@@ -129,7 +194,13 @@ function draw(p: Painter): void {
   p.text('cum his itaque novem', P.x - 360, P.y + 50, { size: 22, ink: 'sepia' });
   p.text('figuris, et cum hoc', P.x - 360, P.y + 80, { size: 22, ink: 'sepia' });
   p.text('signo 0 ...', P.x - 360, P.y + 110, { size: 22, ink: 'sepia' });
-  p.fill(rect(P.x - 520, P.y - 196, 46, 50), C.lapis, { w: 4, p: 1, passes: 1 });
+  // gold-leaf & lapis illuminated initial 'N'
+  const illumOuter = rect(P.x - 524, P.y - 200, 54, 58);
+  p.clip(illumOuter, () => p.fill(illumOuter, C.gold, { w: 3.5, p: 1, passes: 1 }));
+  p.outline(illumOuter, { ink: 'sepia', w: 1.3, p: 0.85 });
+  const illumInner = rect(P.x - 520, P.y - 196, 46, 50);
+  p.clip(illumInner, () => p.fill(illumInner, C.lapis, { w: 3.5, p: 1, passes: 1 }));
+  p.outline(illumInner, { ink: C.ivory, w: 1.0, p: 0.78 });
   p.text('N', P.x - 497, P.y - 168, { size: 36, ink: C.marigold });
 
   // 12fps turning Liber Abaci parchment page + 60fps hopping Fibonacci rabbit pair

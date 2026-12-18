@@ -3,7 +3,7 @@ import { C, hexToRgb, mix, shade } from '../engine/palette';
 import type { Painter } from '../engine/painter';
 import { clamp, lerp } from '../engine/rng';
 
-export type HandPose = 'pinch' | 'point' | 'grip' | 'open' | 'count' | 'rest';
+export type HandPose = 'pinch' | 'point' | 'grip' | 'open' | 'count' | 'rest' | 'edge';
 
 export type ShoeKind =
   | 'bare'
@@ -426,164 +426,374 @@ export function drawCraftedHand(
 ): void {
   const ca = Math.cos(dir);
   const sa = Math.sin(dir);
-  // keep thumb oriented upward on raised/horizontal arms and forward on hanging arms
-  const flip = ca * side >= -0.15 ? -1 : 1;
+  // keep thumb (-v normal) upward on horizontal/raised arms and forward/inward on vertical arms for both facings
+  const flip = ca * side >= -0.22 ? side : -side;
   const L = (u: number, v: number): Pt => [
     wrist[0] + (u * ca - v * flip * sa) * radius,
     wrist[1] + (u * sa + v * flip * ca) * radius,
   ];
   const inkCol = skinInkOf(skin);
   const lw = clamp(1.65 * s, 0.9, 2.5);
+  const nailCol = mix(skin, C.ivory, 0.46);
+
+  if (pose === 'edge') {
+    // edge-wrapping grip for books, tablets, cards: thumb hooks inner margin while four fingers curl around outer edge
+    if (between) between();
+    const thumbHook = smooth(
+      thicken([L(-0.18, -0.16), L(0.24, -0.52), L(0.62, -0.34)], [radius * 0.42, radius * 0.36, radius * 0.28]),
+      true,
+      1
+    );
+    crayonSkin(p, thumbHook, skin, s, { edge: 1.55, maxRows: 7, shadow: false, seed: 'edgth' });
+    for (let i = 0; i < 4; i++) {
+      const vy = -0.12 + i * 0.24;
+      const reach = 1.72 - Math.abs(i - 1.2) * 0.1;
+      const tip = smooth(
+        thicken(
+          [L(reach + 0.16, vy + 0.04), L(reach - 0.18, vy)],
+          [radius * (0.27 - i * 0.015), radius * (0.31 - i * 0.015)]
+        ),
+        true,
+        1
+      );
+      crayonSkin(p, tip, i >= 2 ? shade(skin, -0.05) : skin, s, {
+        edge: 1.45,
+        maxRows: 5,
+        shadow: false,
+        seed: `edgf${i}`,
+      });
+    }
+    return;
+  }
 
   if (pose === 'count') {
-    // open counting palm with four distinct raised digits and opposable thumb
+    // open counting palm with sculpted metacarpals, four distinct tapered digits, and opposable thumb
     const palm = smooth(
-      [L(-0.22, 0.42), L(0.56, 0.5), L(0.72, 0.05), L(0.58, -0.44), L(-0.18, -0.38)],
+      [L(-0.24, 0.44), L(0.62, 0.54), L(0.78, 0.06), L(0.62, -0.46), L(-0.2, -0.4)],
       true,
       2
     );
-    crayonSkin(p, palm, skin, s, { edge: 1.65, maxRows: 10, seed: 'hpalm' });
+    crayonSkin(p, palm, skin, s, { edge: 0, maxRows: 10, seed: 'hpalm' });
     const spreads: Array<[number, number, number]> = [
-      [-0.46, 1.48, 0.24],
-      [-0.15, 1.64, 0.25],
-      [0.16, 1.56, 0.24],
-      [0.45, 1.34, 0.22],
+      [-0.45, 1.58, 0.26],
+      [-0.14, 1.78, 0.27],
+      [0.17, 1.68, 0.26],
+      [0.46, 1.42, 0.23],
     ];
     for (let i = 0; i < spreads.length; i++) {
       const [vy, len, fw] = spreads[i];
-      const base = L(0.52, vy * 0.82);
-      const tip = L(len, vy * 1.24);
-      const mid = lerpPt(base, tip, 0.52);
-      const digit = smooth(thicken([base, mid, tip], [fw * radius * 1.12, fw * radius, fw * radius * 0.78]), true, 1);
-      crayonSkin(p, digit, i === 3 ? shade(skin, -0.05) : skin, s, { edge: 1.45, maxRows: 7, seed: `cnt${i}` });
+      const base = L(0.52, vy * 0.84);
+      const mid = L(lerp(0.52, len, 0.54), vy * 1.08);
+      const tip = L(len, vy * 1.28);
+      const digit = smooth(thicken([base, mid, tip], [fw * radius * 1.15, fw * radius, fw * radius * 0.78]), true, 1);
+      crayonSkin(p, digit, i === 3 ? shade(skin, -0.05) : skin, s, {
+        edge: 0,
+        maxRows: 7,
+        shadow: false,
+        seed: `cnt${i}`,
+      });
+      // open-base arch outline so digits fuse cleanly into the palm without sausage rings
+      const hw = fw * 0.52;
+      p.pen(
+        smooth(
+          [
+            L(0.56, vy * 0.84 - hw),
+            L(lerp(0.56, len, 0.6), vy * 1.1 - hw * 0.9),
+            L(len + fw * 0.34, vy * 1.28),
+            L(lerp(0.56, len, 0.6), vy * 1.1 + hw * 0.9),
+            L(0.56, vy * 0.84 + hw),
+          ],
+          false,
+          1
+        ),
+        { ink: inkCol, w: lw * 0.76, p: 0.82, dots: false, hand: 0.12 }
+      );
     }
-    const thBase = L(0.2, -0.34);
-    const thTip = L(0.78, -1.04);
-    const thumb = smooth(thicken([thBase, lerpPt(thBase, thTip, 0.5), thTip], [radius * 0.34, radius * 0.28, radius * 0.22]), true, 1);
+    p.pen(smooth([L(-0.22, -0.38), L(-0.24, 0.42), L(0.58, 0.52)], false, 1), {
+      ink: inkCol,
+      w: lw * 0.82,
+      p: 0.82,
+      dots: false,
+    });
+    // palm heart & thenar life-line creases
+    p.pencil(smooth([L(0.46, -0.26), L(0.38, 0.08), L(0.44, 0.38)], false, 1), inkCol, {
+      w: lw * 0.48,
+      p: 0.45,
+      hand: 0.14,
+    });
+    const thBase = L(0.14, -0.3);
+    const thMid = L(0.48, -0.74);
+    const thTip = L(0.84, -1.08);
+    const thumb = smooth(thicken([thBase, thMid, thTip], [radius * 0.38, radius * 0.3, radius * 0.23]), true, 1);
     if (between) between();
-    crayonSkin(p, thumb, skin, s, { edge: 1.5, maxRows: 7, seed: 'cntth' });
+    crayonSkin(p, thumb, skin, s, { edge: 0, maxRows: 7, shadow: false, seed: 'cntth' });
+    p.pen(smooth([L(-0.18, -0.38), L(0.18, -0.52), L(0.78, -1.16), L(0.92, -1.0), L(0.46, -0.44)], false, 1), {
+      ink: inkCol,
+      w: lw * 0.78,
+      p: 0.82,
+      dots: false,
+    });
     return;
   }
 
   if (pose === 'point') {
-    const folded = smooth(
+    // three stepped curled fingers tucked beneath the extended index finger
+    const curled = smooth(
       [
         L(-0.24, 0.38),
-        L(0.46, 0.46),
-        L(0.84, 0.34),
-        L(0.88, 0.02),
-        L(0.56, -0.38),
-        L(-0.2, -0.34),
+        L(0.42, 0.52),
+        L(0.88, 0.46),
+        L(0.98, 0.28),
+        L(1.04, 0.12),
+        L(0.98, -0.06),
+        L(0.56, -0.26),
+        L(-0.2, -0.28),
       ],
       true,
-      2
+      1
     );
-    crayonSkin(p, folded, shade(skin, -0.04), s, { edge: 1.6, maxRows: 9, seed: 'ptf' });
+    crayonSkin(p, curled, shade(skin, -0.06), s, { edge: 1.55, maxRows: 9, seed: 'ptf' });
+    p.pen([L(0.52, 0.14), L(0.96, 0.1)], { ink: inkCol, w: lw * 0.62, p: 0.68, dots: false });
+    p.pen([L(0.48, 0.31), L(0.9, 0.28)], { ink: inkCol, w: lw * 0.58, p: 0.64, dots: false });
+
     if (between) between();
-    const idxBase = L(0.44, -0.14);
-    const idxMid = L(1.12, -0.2);
-    const idxTip = L(1.74, -0.18);
-    const indexPoly = smooth(
-      thicken([idxBase, idxMid, idxTip], [radius * 0.38, radius * 0.31, radius * 0.23]),
+
+    // unified dorsum flowing seamlessly into 2-joint extended index finger
+    const dorsumIndex = smooth(
+      [
+        L(-0.24, 0.08),
+        L(0.38, 0.02),
+        L(0.58, -0.04),
+        L(1.22, -0.06),
+        L(1.86, -0.14),
+        L(1.88, -0.34),
+        L(1.2, -0.38),
+        L(0.52, -0.42),
+        L(-0.22, -0.34),
+      ],
       true,
       1
     );
-    crayonSkin(p, indexPoly, skin, s, { edge: 1.6, maxRows: 8, seed: 'pti' });
+    crayonSkin(p, dorsumIndex, skin, s, { edge: 1.6, maxRows: 9, seed: 'pti' });
+    // warm knuckle blush & fingernail hint
+    p.scribble(ellipse(...L(0.54, -0.22), radius * 0.22, radius * 0.14, 10), {
+      color: C.coral,
+      w: Math.max(1.4, 2 * s),
+      p: 0.38,
+      alpha: 0.38,
+      maxRows: 4,
+    });
+    if (radius >= 11) {
+      p.pen([L(1.66, -0.31), L(1.82, -0.29), L(1.8, -0.19)], {
+        ink: nailCol,
+        w: lw * 0.52,
+        p: 0.72,
+        dots: false,
+      });
+    }
+    // opposable thumb locking over curled middle phalange
     const thShape = smooth(
-      thicken([L(0.18, -0.24), L(0.62, -0.54), L(0.88, -0.34)], [radius * 0.36, radius * 0.3, radius * 0.24]),
+      thicken([L(0.08, -0.16), L(0.58, -0.5), L(0.96, -0.24)], [radius * 0.38, radius * 0.31, radius * 0.24]),
       true,
       1
     );
-    crayonSkin(p, thShape, skin, s, { edge: 1.5, maxRows: 7, seed: 'ptt' });
-    p.pen([L(0.52, 0.14), L(0.84, 0.12)], { ink: inkCol, w: lw * 0.65, p: 0.68, dots: false });
-    p.pen([L(0.48, 0.3), L(0.8, 0.28)], { ink: inkCol, w: lw * 0.6, p: 0.62, dots: false });
+    crayonSkin(p, thShape, skin, s, { edge: 1.5, maxRows: 7, shadow: false, seed: 'ptt' });
     return;
   }
 
   if (pose === 'pinch') {
-    // back fingers & palm first, then held stylus/quill/chalk, then pinching index & thumb on top
-    const backHand = smooth(
+    // stepped curled middle & ring tripod shelf underneath, then instrument shaft, then arched index & pinching thumb
+    const tripodShelf = smooth(
       [
         L(-0.26, 0.36),
-        L(0.38, 0.48),
-        L(0.92, 0.38),
-        L(1.06, 0.08),
-        L(0.76, -0.26),
-        L(-0.22, -0.32),
+        L(0.36, 0.52),
+        L(0.9, 0.44),
+        L(1.12, 0.2),
+        L(1.16, -0.02),
+        L(0.74, -0.22),
+        L(-0.22, -0.28),
       ],
       true,
-      2
+      1
     );
-    crayonSkin(p, backHand, shade(skin, -0.05), s, { edge: 1.6, maxRows: 10, seed: 'pnb' });
-    p.pen([L(0.58, 0.24), L(0.96, 0.2)], { ink: inkCol, w: lw * 0.62, p: 0.65, dots: false });
+    crayonSkin(p, tripodShelf, shade(skin, -0.06), s, { edge: 1.55, maxRows: 9, seed: 'pnb' });
+    p.pen([L(0.54, 0.24), L(1.0, 0.18)], { ink: inkCol, w: lw * 0.6, p: 0.66, dots: false });
+    p.pen([L(0.46, 0.38), L(0.86, 0.35)], { ink: inkCol, w: lw * 0.56, p: 0.6, dots: false });
 
     if (between) between();
 
-    // arched index finger pressing onto the shaft from above
-    const idx = smooth(
-      thicken([L(0.28, -0.14), L(0.82, -0.32), L(1.22, -0.06)], [radius * 0.38, radius * 0.32, radius * 0.25]),
+    // continuous dorsum arching through MCP & PIP joints down onto the writing shaft
+    const dorsumIdx = smooth(
+      [
+        L(-0.24, 0.04),
+        L(0.32, -0.04),
+        L(0.78, -0.22),
+        L(1.24, 0.04),
+        L(1.36, -0.12),
+        L(0.88, -0.48),
+        L(0.36, -0.44),
+        L(-0.22, -0.32),
+      ],
       true,
       1
     );
-    crayonSkin(p, idx, skin, s, { edge: 1.55, maxRows: 8, seed: 'pni' });
-    // opposable thumb pinching from below
+    crayonSkin(p, dorsumIdx, skin, s, { edge: 1.55, maxRows: 8, seed: 'pni' });
+    // opposable thumb + plump thenar pad pinching up against the shaft
     const thm = smooth(
-      thicken([L(0.14, -0.22), L(0.64, -0.52), L(1.04, -0.24)], [radius * 0.38, radius * 0.32, radius * 0.25]),
+      thicken([L(0.02, -0.06), L(0.56, -0.44), L(1.12, -0.14)], [radius * 0.4, radius * 0.33, radius * 0.25]),
       true,
       1
     );
-    crayonSkin(p, thm, skin, s, { edge: 1.55, maxRows: 8, seed: 'pnt' });
-    // subtle warm knuckle blush
-    p.scribble(ellipse(...L(0.54, -0.18), radius * 0.22, radius * 0.15, 10), {
+    crayonSkin(p, thm, skin, s, { edge: 1.5, maxRows: 7, shadow: false, seed: 'pnt' });
+    p.scribble(ellipse(...L(0.52, -0.28), radius * 0.22, radius * 0.14, 10), {
       color: C.coral,
-      w: Math.max(1.5, 2.2 * s),
+      w: Math.max(1.4, 2 * s),
       p: 0.4,
-      alpha: 0.42,
-      maxRows: 5,
+      alpha: 0.4,
+      maxRows: 4,
     });
     return;
   }
 
-  // 'grip', 'open', or 'rest'
-  if (between && pose === 'grip') between();
-  const reach = pose === 'open' ? 1.34 : 1.14;
-  const mitt = smooth(
+  if (pose === 'open') {
+    // graceful 3/4 open gesture (listening, typing, cradling prism): stepped fanned digits + raised opposable thumb
+    const fanHand = smooth(
+      [
+        L(-0.24, 0.36),
+        L(0.34, 0.48),
+        L(1.16, 0.44),
+        L(1.38, 0.26),
+        L(1.54, 0.04),
+        L(1.48, -0.22),
+        L(0.74, -0.34),
+        L(0.86, -0.74),
+        L(0.64, -0.88),
+        L(0.28, -0.62),
+        L(0.04, -0.36),
+        L(-0.22, -0.32),
+      ],
+      true,
+      1
+    );
+    crayonSkin(p, fanHand, skin, s, { edge: 1.6, maxRows: 10, seed: 'hndopen' });
+    p.scribble(ellipse(...L(0.64, -0.02), radius * 0.25, radius * 0.17, 10), {
+      color: C.coral,
+      w: Math.max(1.4, 2.1 * s),
+      p: 0.38,
+      alpha: 0.36,
+      maxRows: 4,
+    });
+    for (const [uTip, vTip, vBase] of [
+      [1.46, -0.09, -0.11],
+      [1.42, 0.14, 0.11],
+      [1.24, 0.33, 0.29],
+    ] as const) {
+      p.pen([L(uTip, vTip), L(0.66, vBase)], {
+        ink: inkCol,
+        w: lw * 0.58,
+        p: 0.66,
+        dots: false,
+        hand: 0.12,
+      });
+    }
+    p.pen([L(0.52, -0.32), L(0.26, -0.06)], { ink: inkCol, w: lw * 0.5, p: 0.48, dots: false });
+    if (between) between();
+    return;
+  }
+
+  if (pose === 'grip') {
+    // wrapped fist grip: inner palm heel behind the tool/handle, four scalloped curled fingers & locking thumb in front
+    const heel = smooth(
+      [L(-0.26, 0.34), L(0.36, 0.42), L(0.52, -0.02), L(0.34, -0.36), L(-0.24, -0.3)],
+      true,
+      1
+    );
+    crayonSkin(p, heel, shade(skin, -0.06), s, { edge: 1.5, maxRows: 7, shadow: false, seed: 'grphl' });
+
+    if (between) between();
+
+    const fingers = smooth(
+      [
+        L(0.08, 0.42),
+        L(0.76, 0.48),
+        L(1.06, 0.34),
+        L(1.16, 0.14),
+        L(1.2, -0.08),
+        L(1.12, -0.3),
+        L(0.56, -0.36),
+        L(-0.08, -0.24),
+      ],
+      true,
+      1
+    );
+    crayonSkin(p, fingers, skin, s, { edge: 1.6, maxRows: 9, seed: 'grpfg' });
+    p.scribble(ellipse(...L(0.66, 0.04), radius * 0.24, radius * 0.18, 10), {
+      color: C.coral,
+      w: Math.max(1.4, 2 * s),
+      p: 0.38,
+      alpha: 0.38,
+      maxRows: 4,
+    });
+    for (const k of [-0.1, 0.1, 0.28]) {
+      p.pen([L(1.14, k), L(0.54, k + 0.03)], {
+        ink: inkCol,
+        w: lw * 0.6,
+        p: 0.68,
+        dots: false,
+        hand: 0.12,
+      });
+    }
+    const lockThumb = smooth(
+      thicken([L(-0.04, -0.2), L(0.46, -0.56), L(0.92, -0.28)], [radius * 0.38, radius * 0.32, radius * 0.25]),
+      true,
+      1
+    );
+    crayonSkin(p, lockThumb, skin, s, { edge: 1.5, maxRows: 6, shadow: false, seed: 'grpth' });
+    return;
+  }
+
+  // 'rest': relaxed hanging or lap-resting hand with staggered gently curved fingers and soft thumb along index
+  const restHand = smooth(
     [
       L(-0.24, 0.34),
-      L(0.28, 0.46),
-      L(0.78, 0.44),
-      L(reach, 0.26),
-      L(reach + 0.12, -0.02),
-      L(reach - 0.04, -0.26),
-      L(0.66, -0.34),
-      L(0.76, -0.68),
-      L(0.54, -0.82),
-      L(0.26, -0.62),
-      L(0.08, -0.34),
+      L(0.32, 0.44),
+      L(0.98, 0.38),
+      L(1.24, 0.18),
+      L(1.36, -0.04),
+      L(1.3, -0.26),
+      L(0.72, -0.34),
+      L(0.86, -0.62),
+      L(0.66, -0.74),
+      L(0.28, -0.54),
+      L(0.04, -0.34),
       L(-0.22, -0.3),
     ],
     true,
-    2
+    1
   );
-  crayonSkin(p, mitt, skin, s, { edge: 1.65, maxRows: 10, seed: `hnd${pose}` });
-  p.scribble(ellipse(...L(0.62, 0.04), radius * 0.26, radius * 0.18, 10), {
+  crayonSkin(p, restHand, skin, s, { edge: 1.6, maxRows: 10, seed: 'hndrest' });
+  p.scribble(ellipse(...L(0.62, -0.02), radius * 0.24, radius * 0.16, 10), {
     color: C.coral,
-    w: Math.max(1.5, 2.2 * s),
-    p: 0.38,
-    alpha: 0.38,
-    maxRows: 5,
+    w: Math.max(1.4, 2 * s),
+    p: 0.36,
+    alpha: 0.35,
+    maxRows: 4,
   });
-  for (const k of [-0.05, 0.14, 0.3]) {
-    p.pen([L(reach + 0.02, k), L(0.66, k + 0.03)], {
+  for (const [uTip, k] of [
+    [1.3, -0.1],
+    [1.22, 0.09],
+    [1.06, 0.26],
+  ] as const) {
+    p.pen([L(uTip, k), L(0.62, k + 0.03)], {
       ink: inkCol,
       w: lw * 0.56,
       p: 0.62,
       dots: false,
-      hand: 0.15,
+      hand: 0.12,
     });
   }
-  p.pen([L(0.46, -0.3), L(0.28, -0.06)], { ink: inkCol, w: lw * 0.5, p: 0.48, dots: false });
-  if (between && pose !== 'grip') between();
+  p.pen([L(0.5, -0.3), L(0.26, -0.08)], { ink: inkCol, w: lw * 0.48, p: 0.46, dots: false });
+  if (between) between();
 }
 
 /** Era-authentic hand-crafted footwear: bare feet, ancient sandals, slippers, turnshoes, buckled shoes, oxfords, or sneakers. */

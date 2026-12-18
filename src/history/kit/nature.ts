@@ -1,7 +1,7 @@
 import { Pt, arc, blob, circle, ellipse, rect, scallop, smooth, spline, thicken } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter, Stop } from '../engine/painter';
-import { Rng, TAU, lerp, rng } from '../engine/rng';
+import { Rng, TAU, clamp, lerp, rng } from '../engine/rng';
 import { castShadow } from './paint';
 
 export const FULL: Pt[] = rect(-820, -820, 1640, 1640);
@@ -409,17 +409,28 @@ export function birds(p: Painter, x: number, y: number, n: number, spread: numbe
   for (let i = 0; i < n; i++) {
     const bx = x + (R() - 0.5) * spread;
     const by = y + (R() - 0.5) * spread * 0.35;
-    const s = 6 + R() * 8;
-    p.pen(
+    const s = 7 + R() * 8.5;
+    const flap = -0.18 + R() * 0.72;
+    const bank = (R() - 0.5) * 0.34;
+    const cb = Math.cos(bank);
+    const sb = Math.sin(bank);
+    const T = (u: number, v: number): Pt => [bx + (u * cb - v * sb) * s, by + (u * sb + v * cb) * s];
+    // cambered two-joint wings with varied wingbeat phase + subtle body/head swell
+    const span: Pt[] = smooth(
       [
-        [bx - s, by - s * 0.3],
-        [bx - s * 0.4, by - s * 0.5],
-        [bx, by],
-        [bx + s * 0.4, by - s * 0.5],
-        [bx + s, by - s * 0.3],
+        T(-1.12, -0.14 - flap * 0.65),
+        T(-0.56, -0.42 - flap * 0.35),
+        T(-0.18, -0.14),
+        T(0, 0.03),
+        T(0.18, -0.14),
+        T(0.56, -0.42 - flap * 0.35),
+        T(1.12, -0.14 - flap * 0.65),
       ],
-      { ink: 'dark', w: 2, p: 0.8, dots: false, wobble: 0, smooth: 1 }
+      false,
+      1
     );
+    p.pen(span, { ink: 'dark', w: clamp(s * 0.17, 1.3, 2.3), p: 0.78, dots: false, wobble: 0.06 });
+    p.pen([T(-0.1, -0.05), T(0.11, 0.07)], { ink: 'dark', w: clamp(s * 0.25, 1.8, 3.0), p: 0.86, dots: false, wobble: 0 });
   }
 }
 
