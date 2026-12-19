@@ -209,7 +209,9 @@ function draw(p: Painter): void {
     rect(HIGH[0].x1, HY.y0, HIGH[1].x0 - HIGH[0].x1, HY.y1 - HY.y0),
     rect(HIGH[1].x1, HY.y0, 820 - HIGH[1].x1, HY.y1 - HY.y0),
   ];
-  for (const piece of wallPieces) p.fill(piece, C.cream, { w: 22, angle: 86, p: 0.95, len: 280 });
+  // the hut's boarded walls in buff distemper, warmer and darker than the paper tape
+  const WALL = mix(C.cream, C.sand, 0.6);
+  for (const piece of wallPieces) p.fill(piece, WALL, { w: 22, angle: 86, p: 0.95, len: 280 });
   for (let x = -820; x < 820; x += 120) {
     if (HIGH.some((h) => x > h.x0 - 4 && x < h.x1 + 4)) {
       p.pen([[x, HY.y1], [x, 60]], { ink: 'sepia', w: 1.3, p: 0.3, dots: false });
@@ -220,7 +222,7 @@ function draw(p: Painter): void {
   const DADO = mix(C.forest, C.olive, 0.25);
   wainscot(p, 60, 180, DADO, { kind: 'boards', step: 30, seed: 'turing' });
   // scrubbed deal boards, lighter than the walls' green, so the hut has a floor to stand on
-  const BOARDS = mix(C.umber, C.sand, 0.3);
+  const BOARDS = mix(C.sand, C.umber, 0.42);
   floor(p, 180, 820, BOARDS, { kind: 'planks', vx: 0, ink: shade(BOARDS, -0.5) });
   skirting(p, 180, DADO, BOARDS);
   tapeReel(p, 345, BOARDS);
@@ -288,7 +290,7 @@ function draw(p: Painter): void {
     p.spot(x - 120, TAPE.y0 + 18, 7, C.red);
     p.spot(x + 120, TAPE.y0 + 18, 7, C.red);
   }
-  for (let i = 0; i < 14; i++) p.glaze(ellipse(-800 + R() * 1600, TAPE.y0 + R() * (TAPE.y1 - TAPE.y0), 40 + R() * 60, 10, 10, R() * 0.3), C.wheat, 0.18);
+  for (let i = 0; i < 14; i++) p.glaze(ellipse(-800 + R() * 1600, TAPE.y0 + R() * (TAPE.y1 - TAPE.y0), 40 + R() * 60, 10, 10, R() * 0.3), C.wheat, 0.1);
 
   // the radiator, and the mug Turing chained to it
   radiator(p, 440, 176, 240, 80);

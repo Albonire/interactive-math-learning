@@ -32,32 +32,62 @@ export function waxPanel(
   const c1 = vert ? b.x1 : b.y1;
   const yPad = Math.min(pad, crossSpan * 0.44);
 
-  p.clip(shape, () => {
-    for (let i = 0; i < bands; i++) {
-      const c = lerp(c0 + yPad, c1 - yPad, bands === 1 ? 0.5 : i / (bands - 1));
-      for (const [s0, s1] of spans(workShape, c)) {
-        const len = s1 - s0;
-        if (len <= 0.6) continue;
-        // the strokes run on past the edges and the clip cuts them, like crayon laid
-        // up to masking tape: the panel's sides come out straight instead of a row of
-        // rounded stroke ends with paper showing between them
-        const a0 = s0 - pad;
-        const a1 = s1 + pad;
-        const pts: Pt[] = vert
-          ? [
-              [c, a0],
-              [c, a1],
-            ]
-          : [
-              [a0, c],
-              [a1, c],
-            ];
-        p.wax(pts, color, {
-          w: strokeW,
-          p: o.p ?? 1.02,
-          hand: o.hand ?? 0.04,
-        });
+  // a slanted side cuts every row at a different place, and a row's square cut stands
+  // past that side in a step: such sides get a flat ground cut exactly to the shape,
+  // and the rows stop short of them, so only the ground meets the slant
+  const hw = strokeW * 0.5;
+  const near = (spanList: Array<[number, number]>, s0: number, s1: number): [number, number] | null => {
+    let best: [number, number] | null = null;
+    let over = 0;
+    for (const sp of spanList) {
+      const o2 = Math.min(sp[1], s1) - Math.max(sp[0], s0);
+      if (o2 > over) {
+        over = o2;
+        best = sp;
       }
+    }
+    return best;
+  };
+  const rows: Array<{ c: number; a0: number; a1: number }> = [];
+  let slanted = false;
+  for (let i = 0; i < bands; i++) {
+    const c = lerp(c0 + yPad, c1 - yPad, bands === 1 ? 0.5 : i / (bands - 1));
+    const up = spans(workShape, c - hw * 0.92);
+    const dn = spans(workShape, c + hw * 0.92);
+    for (const [s0, s1] of spans(workShape, c)) {
+      if (s1 - s0 <= 0.6) continue;
+      const u = near(up, s0, s1);
+      const d = near(dn, s0, s1);
+      const in0 = Math.max(s0, u ? u[0] : s0, d ? d[0] : s0);
+      const in1 = Math.min(s1, u ? u[1] : s1, d ? d[1] : s1);
+      const slant0 = in0 - s0 > 0.8;
+      const slant1 = s1 - in1 > 0.8;
+      if (slant0 || slant1) slanted = true;
+      // the strokes run on past straight sides and the clip cuts them, like crayon laid
+      // up to masking tape; at a slant they end inside, round end tucked under the line
+      const a0 = slant0 ? in0 + hw * 0.6 : s0 - pad;
+      const a1 = slant1 ? in1 - hw * 0.6 : s1 + pad;
+      if (a1 - a0 < hw * 0.5) continue;
+      rows.push({ c, a0, a1 });
+    }
+  }
+  if (slanted) p.flat(shape, shade(color, -0.03), 0.96);
+  p.clip(shape, () => {
+    for (const { c, a0, a1 } of rows) {
+      const pts: Pt[] = vert
+        ? [
+            [c, a0],
+            [c, a1],
+          ]
+        : [
+            [a0, c],
+            [a1, c],
+          ];
+      p.wax(pts, color, {
+        w: strokeW,
+        p: o.p ?? 1.02,
+        hand: o.hand ?? 0.04,
+      });
     }
   });
 }

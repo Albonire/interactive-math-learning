@@ -150,8 +150,11 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- the plaza and the painted wall
   p.layer('main');
   const plaza: Pt[] = [[-820, 40], [820, 40], [820, 820], [-820, 820]];
-  p.bands(plaza, [{ t: 0, color: mix(LIME, C.stone, 0.35) }, { t: 0.5, color: LIME }, { t: 1, color: shade(C.sand, -0.2) }], { axis: 90, w: 18, p: 1, angle: 3, len: 180, under: 0.8 });
+  p.bands(plaza, [{ t: 0, color: mix(LIME, C.stone, 0.22) }, { t: 0.5, color: LIME }, { t: 1, color: shade(mix(C.sand, C.ochre, 0.3), -0.12) }], { axis: 90, w: 18, p: 1, angle: 3, len: 180, under: 0.8 });
   paving(p, R);
+  // the wall and the stair throw a cool shadow across the first course of slabs
+  p.glaze([[-480, 40], [480, 40], [520, 78], [-440, 78]], mix(C.indigo, C.moss, 0.3), 0.2);
+  p.glaze([[-820, 40], [-500, 40], [-470, 70], [-820, 70]], mix(C.indigo, C.moss, 0.3), 0.18);
   // the wall of red stucco, its moulding, the medallion's band
   const wall = rect(-470, -330, 940, 370);
   p.fill(wall, C.brick, { w: 10, p: 1, angle: 4 });
@@ -174,17 +177,17 @@ function draw(p: Painter): void {
   for (let k = 0; k < 11; k++) {
     const y0 = 40 - k * 40;
     const riser = rect(-820, y0 - 40, 320 - k * 6, 40);
-    p.fill(riser, k % 2 ? C.stone : shade(C.stone, 0.08), { w: 5, p: 1, passes: 1 });
-    p.wax([[-820, y0 - 40], [-500 - k * 6, y0 - 40]], shade(C.stone, 0.3), { w: 5, p: 0.8, hand: 0 });
+    p.fill(riser, k % 2 ? TUFFS : shade(TUFFS, 0.08), { w: 5, p: 1, passes: 1 });
+    p.wax([[-820, y0 - 40], [-500 - k * 6, y0 - 40]], shade(TUFFS, 0.3), { w: 5, p: 0.8, hand: 0 });
     for (let g = 0; g < 6; g++) {
       const gx = -800 + g * 48;
       if (gx > -530 - k * 6) break;
       const blk = roundRect(gx + 18, y0 - 18, 36, 28, 7, 3);
-      p.outline(blk, { ink: shade(C.stone, -0.45), w: 1.2, p: 0.6 });
-      p.spot(gx + 12, y0 - 20, 3, shade(C.stone, -0.45), 0.8);
-      p.pen([[gx + 20, y0 - 26], [gx + 28, y0 - 12]], { ink: shade(C.stone, -0.45), w: 1, p: 0.6, dots: false });
+      p.outline(blk, { ink: shade(TUFFS, -0.45), w: 1.2, p: 0.6 });
+      p.spot(gx + 12, y0 - 20, 3, shade(TUFFS, -0.45), 0.8);
+      p.pen([[gx + 20, y0 - 26], [gx + 28, y0 - 12]], { ink: shade(TUFFS, -0.45), w: 1, p: 0.6, dots: false });
     }
-    p.outline(riser, { ink: shade(C.stone, -0.5), w: 1.2, p: 0.6 });
+    p.outline(riser, { ink: shade(TUFFS, -0.5), w: 1.2, p: 0.6 });
   }
   tally(p, -560, -100, 24, { ink: shade(C.stone, -0.6) });
 
@@ -229,26 +232,36 @@ function draw(p: Painter): void {
   const sw = 150;
   const stela = rect(sx - sw / 2, -270, sw, 640);
   groundShadow(p, sx, 372, 110, 12);
-  p.fill(stela, C.stone, { w: 8, p: 1, angle: 86 });
-  p.glaze(rect(sx + sw * 0.2, -270, sw * 0.3, 640), C.indigo, 0.12);
+  p.fill(stela, TUFFS, { w: 8, p: 1, angle: 86 });
+  // carved in the round: the sunny face lit, the far side turning into shade, the
+  // tuff pitted and stained green where the rain runs down it
+  p.glaze(rect(sx - sw / 2, -270, sw * 0.16, 640), C.ivory, 0.22);
+  p.glaze(rect(sx + sw * 0.2, -270, sw * 0.3, 640), C.indigo, 0.14);
+  for (const [gx, gy, gl] of [[sx - 52, -260, 180], [sx + 44, -120, 260], [sx - 10, 120, 210]] as const) {
+    p.glaze([[gx - 6, gy], [gx + 6, gy], [gx + 9, gy + gl], [gx - 9, gy + gl]], C.moss, 0.12);
+  }
+  for (let k = 0; k < 26; k++) p.spot(sx - sw / 2 + 8 + R() * (sw - 16), -260 + R() * 620, 1.4 + R() * 1.6, shade(TUFFS, -0.4), 0.5);
+  // a border carved round the face
+  p.outline(rect(sx - sw / 2 + 8, -262, sw - 16, 624), { ink: shade(TUFFS, -0.42), w: 1.3, p: 0.55 });
+  p.pen([[sx - sw / 2 + 10, 360], [sx - sw / 2 + 10, -260], [sx + sw / 2 - 10, -260]], { ink: shade(TUFFS, 0.32), w: 1.3, p: 0.5, dots: false });
   p.outline(stela, { w: 2, p: 0.85 });
   // the introductory glyph, then 9 bak'tun, 16 k'atun, 0 tun, 0 winal, 0 k'in
   const intro = roundRect(sx, -220, sw - 30, 70, 14, 4);
-  p.fill(intro, shade(C.stone, 0.1), { w: 4, p: 1, passes: 1 });
-  p.outline(intro, { ink: shade(C.stone, -0.5), w: 1.6, p: 0.8 });
-  p.pen(smooth([[sx - 30, -230], [sx, -250], [sx + 30, -230], [sx + 20, -200], [sx - 20, -200]], true, 2), { ink: shade(C.stone, -0.5), w: 1.4, p: 0.7, dots: false });
+  p.fill(intro, shade(TUFFS, 0.1), { w: 4, p: 1, passes: 1 });
+  p.outline(intro, { ink: shade(TUFFS, -0.5), w: 1.6, p: 0.8 });
+  p.pen(smooth([[sx - 30, -230], [sx, -250], [sx + 30, -230], [sx + 20, -200], [sx - 20, -200]], true, 2), { ink: shade(TUFFS, -0.5), w: 1.4, p: 0.7, dots: false });
   const coeff = [9, 16, 0, 0, 0];
   coeff.forEach((n, i) => {
     const gy = -140 + i * 96;
     const cell = roundRect(sx, gy, sw - 30, 84, 12, 4);
-    p.fill(cell, shade(C.stone, 0.06), { w: 4, p: 1, passes: 1 });
-    p.outline(cell, { ink: shade(C.stone, -0.5), w: 1.6, p: 0.8 });
-    mayaNumber(p, sx - 30, gy, n, 52, shade(C.stone, -0.55), true);
+    p.fill(cell, shade(TUFFS, 0.06), { w: 4, p: 1, passes: 1 });
+    p.outline(cell, { ink: shade(TUFFS, -0.5), w: 1.6, p: 0.8 });
+    mayaNumber(p, sx - 30, gy, n, 52, shade(TUFFS, -0.55), true);
     // the period glyph beside the number: a face in a cartouche
     const face = roundRect(sx + 32, gy, 46, 60, 12, 3);
-    p.outline(face, { ink: shade(C.stone, -0.5), w: 1.3, p: 0.7 });
-    p.spot(sx + 26, gy - 8, 4, shade(C.stone, -0.5), 0.9);
-    p.pen(arc3(sx + 32, gy + 10, 12, i), { ink: shade(C.stone, -0.5), w: 1.2, p: 0.7, dots: false });
+    p.outline(face, { ink: shade(TUFFS, -0.5), w: 1.3, p: 0.7 });
+    p.spot(sx + 26, gy - 8, 4, shade(TUFFS, -0.5), 0.9);
+    p.pen(arc3(sx + 32, gy + 10, 12, i), { ink: shade(TUFFS, -0.5), w: 1.2, p: 0.7, dots: false });
   });
   snail(p, 220, 40, 15, { f: 1, rho: 1.15 });
 
@@ -330,7 +343,9 @@ function draw(p: Painter): void {
   });
 }
 
-const LIME = '#e4d2a6';
+const LIME = '#e0c896';
+/** The greenish volcanic tuff the sculptors of Copan carved. */
+const TUFFS = mix('#b8b0a2', '#97a07f', 0.42);
 
 /**
  * The plaza laid in big limestone slabs, coursed in rows that shrink toward the wall:
@@ -344,7 +359,7 @@ function paving(p: Painter, R: () => number): void {
   const xAt = (u: number, y: number) => u * W(y) * 0.5;
   const joint = shade(C.sand, -0.5);
   // the stone of Copan is a volcanic tuff: greenish greys, warm buffs, the odd rosy block
-  const TUFF = [mix(LIME, '#9fa58a', 0.55), mix(LIME, C.ochre, 0.4), mix(LIME, '#c99a86', 0.45), shade(LIME, -0.18), mix(LIME, C.stone, 0.6)];
+  const TUFF = [mix(LIME, '#93a07a', 0.62), mix(LIME, C.ochre, 0.5), mix(LIME, '#c98f78', 0.55), shade(LIME, -0.2), mix(LIME, '#a99f86', 0.6)];
   const rows: number[] = [y0];
   while (rows[rows.length - 1] < y1) rows.push(rows[rows.length - 1] + 24 + (rows[rows.length - 1] - y0) * 0.22);
   for (let r = 0; r < rows.length - 1; r++) {
@@ -358,7 +373,7 @@ function paving(p: Painter, R: () => number): void {
       const cell: Pt[] = [[xAt(u, ya), ya], [xAt(next, ya), ya], [xAt(next, yb), yb], [xAt(u, yb), yb]];
       if (cell[1][0] > -830 && cell[0][0] < 830) {
         const tone = R();
-        p.glaze(cell, TUFF[Math.floor(tone * TUFF.length)], 0.34 + 0.16 * R());
+        p.glaze(cell, TUFF[Math.floor(tone * TUFF.length)], 0.42 + 0.18 * R());
         // worn edges catch the light on the side toward the sun, and dirt gathers on the other
         p.pen([[cell[0][0] + 3, ya + 3], [cell[1][0] - 3, ya + 3]], { ink: shade(LIME, 0.32), w: 1.2, p: 0.4, dots: false, wobble: 0.3 });
         if (R() < 0.22) p.glaze([[cell[2][0], yb], [cell[3][0], yb], [cell[3][0] + (cell[2][0] - cell[3][0]) * 0.2, yb - (yb - ya) * 0.4], [cell[2][0], yb - (yb - ya) * 0.5]], mix(C.moss, C.umber, 0.5), 0.14);

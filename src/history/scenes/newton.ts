@@ -72,9 +72,9 @@ function draw(p: Painter): void {
   p.fill(beam, C.umber, { w: 10, p: 1, passes: 1 });
   p.outline(beam, { w: 2, p: 0.8 });
   // oak panelling round the foot of the wall, small panels as a country joiner made them
-  const PANEL = mix(C.ochre, C.umber, 0.35);
-  wainscot(p, 60, 180, PANEL, { kind: 'panels', step: 120, seed: 'newton' });
-  const ELM = mix(C.umber, C.ochre, 0.25);
+  const PANEL = mix(C.ochre, C.umber, 0.24);
+  wainscot(p, 60, 180, PANEL, { kind: 'panels', step: 120, seed: 'newton', bead: shade(PANEL, -0.32) });
+  const ELM = mix(C.ochre, C.umber, 0.5);
   floor(p, 180, 820, ELM, { kind: 'planks', vx: 100, ink: shade(ELM, -0.5) });
   skirting(p, 180, PANEL, ELM);
   // the open side window lays a slanting pane of daylight across the boards, its
@@ -182,12 +182,20 @@ function draw(p: Painter): void {
   p.live('prism-live', { rho: 1 }, (lp, t) => {
     const specCols = [C.red, C.tangerine, C.lemon, C.leaf, C.cerulean, C.indigo, C.violet];
     const pulse = 0.85 + 0.15 * Math.sin(t * 2.4);
+    // the fan leaves the prism and spreads up the far wall, shimmering as the dust moves
     for (let i = 0; i < specCols.length; i++) {
-      const f = i / (specCols.length - 1);
-      const y1 = 40 + f * 150 + Math.sin(t * 1.8 + i) * 3;
-      lp.pencil([[-60, 92 + f * 14], [470, y1]], specCols[i], { w: 4.5, p: 0.65 * pulse, alpha: 0.72 * pulse, hand: 0.25, boil: 0.35 });
+      const y0 = prismAt[1] - 6 + i * 2;
+      const y1 = target[1] - 17 + i * 26 + Math.sin(t * 1.8 + i) * 4;
+      lp.pencil([[prismAt[0] + 22, y0], [lerp(prismAt[0] + 22, 760, 0.5), lerp(y0, y1, 0.5) + Math.sin(t * 1.3 + i * 0.7) * 2], [760, y1]], specCols[i], {
+        w: 4,
+        p: 0.6 * pulse,
+        alpha: 0.55 * pulse,
+        hand: 0.25,
+        boil: 0.35,
+      });
     }
-    liveFlame(lp, t, -520, 290, 28, { tongues: 3, sparks: 5, seed: 61 });
+    // the fire in the hearth licks and flickers over its drawn flames
+    liveFlame(lp, t, -684, 414, 58, { tongues: 4, sparks: 6, seed: 61 });
   });
   catRig(p, 'newton-cat', -370, 345, 36, { color: C.tangerine, rho: 1, f: 1 });
 
