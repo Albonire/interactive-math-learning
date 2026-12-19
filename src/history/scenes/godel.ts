@@ -138,10 +138,11 @@ function draw(p: Painter): void {
   const top = ellipse(0, 300, 900, 700, 90);
   // a grey-rose marble, darker than the china on it so the cup, the papers and
   // the sugar bowl stand out; the window light pools on the far left of it
-  p.fill(top, MARBLE, { w: 16, p: 1, angle: 20, len: 150 });
+  // laid thick, so the stone reads as polished marble and not as paper showing through
+  p.fill(top, MARBLE, { w: 16, p: 1, angle: 20, len: 150, under: 0.8, lit: 0 });
   p.clip(top, () => {
-    p.glaze(ellipse(-300, 40, 640, 420, 40), C.ivory, 0.3);
-    p.glaze(ellipse(-420, -60, 320, 220, 32), C.white, 0.22);
+    p.glaze(ellipse(-300, 40, 640, 420, 40), C.ivory, 0.2);
+    p.glaze(ellipse(-420, -60, 320, 220, 32), C.white, 0.14);
     p.glaze(ellipse(520, 620, 640, 360, 40), C.umber, 0.16);
     // veins wandering across the stone, dark ones and a few pale ones
     for (let k = 0; k < 14; k++) {
@@ -150,8 +151,10 @@ function draw(p: Painter): void {
       const pts: Pt[] = [[x0, y0]];
       for (let j = 0; j < 6; j++) pts.push([pts[j][0] + 70 + R() * 90, pts[j][1] + (R() - 0.5) * 130]);
       const pale = k % 3 === 0;
-      p.pen(spline(pts, 5), { ink: pale ? mix(C.ivory, MARBLE, 0.25) : shade(MARBLE, -0.3), w: pale ? 2.4 : 1.2 + R() * 1.4, p: 0.55, dots: false });
-      if (!pale) p.pen(spline(pts.map(([x, y]) => [x + 6, y + 9] as Pt), 5), { ink: shade(MARBLE, -0.16), w: 0.9, p: 0.4, dots: false });
+      p.pen(spline(pts, 5), { ink: pale ? mix(C.ivory, MARBLE, 0.25) : shade(MARBLE, -0.36), w: pale ? 2.4 : 1.2 + R() * 1.4, p: 0.7, dots: false });
+      if (!pale) p.pen(spline(pts.map(([x, y]) => [x + 6, y + 9] as Pt), 5), { ink: shade(MARBLE, -0.2), w: 0.9, p: 0.5, dots: false });
+      // a soft cloud of colour along the darker veins, as marble has
+      if (!pale && k % 2 === 0) p.glaze(thicken(spline(pts, 5), 18), shade(MARBLE, -0.12), 0.22);
     }
   });
   p.wax([...top.slice(20, 71)], C.brass, { w: 12, p: 1, hand: 0 });

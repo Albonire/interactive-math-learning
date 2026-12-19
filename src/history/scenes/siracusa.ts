@@ -3,8 +3,8 @@ import { draw_actor } from '../kit/actors';
 import { Pt, arc, ellipse, rect, smooth, spline } from '../engine/geom';
 import { birdRig } from '../kit/life';
 import { liveWaterRipples } from '../kit/paint';
-import { C, shade } from '../engine/palette';
-import { Painter } from '../engine/painter';
+import { C, mix, shade } from '../engine/palette';
+import { Cell, Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
 import { birds, cloud, grassTufts, pebbles, sky, tree, water } from '../kit/nature';
 import { column, groundShadow } from '../kit/build';
@@ -139,6 +139,56 @@ function draw(p: Painter): void {
     p.pen(pts, { ink: shade(C.sand, -0.32), w: 1.8, p: 0.6, dots: false, smooth: 1 });
     p.pen(pts.map(([a, b]) => [a + 1, b + 2.6] as Pt), { ink: shade(C.sand, 0.36), w: 1.6, p: 0.6, dots: false, smooth: 1 });
   }
+  // the sand he has walked over all morning is packed darker round the circle, and
+  // paler and looser where nobody treads, by the wall
+  p.glaze(ellipse(60, 250, 470, 150, 36), shade(C.sand, -0.12), 0.3);
+  p.glaze(ellipse(240, 330, 260, 80, 28), shade(C.sand, -0.1), 0.24);
+  p.glaze(rect(-820, 46, 1640, 40), shade(C.wheat, 0.12), 0.3);
+  // drifts of finer sand blown against the foot of the wall
+  for (let x = -800; x < 820; x += 120 + R() * 80) {
+    const w = 60 + R() * 80;
+    p.glaze([[x, 48], [x + w, 48], [x + w * 0.7, 60 + R() * 8], [x + w * 0.2, 58 + R() * 8]], shade(C.wheat, 0.16), 0.4);
+  }
+  // shells and a broken sherd left in the sand
+  for (const [x, y, a, c] of [[-380, 310, 0.4, C.ivory], [-150, 200, -0.3, C.peach], [300, 140, 1.1, C.ivory], [-60, 440, 0.2, C.peach], [560, 300, -0.8, C.ivory]] as const) shell(p, x, y, a, c);
+  const sherd: Pt[] = ([[-470, 420], [-440, 408], [-418, 418], [-430, 436], [-462, 438]] as Pt[]).map(([x, y]) => [x + 434, y - 127] as Pt);
+  p.glaze(sherd.map(([x, y]) => [x + 5, y + 5] as Pt), C.umber, 0.3);
+  p.fill(sherd, C.terracotta, { w: 3, p: 1, passes: 1, lit: 0 });
+  p.pen([[-32, 297], [8, 295]], { ink: C.charcoal, w: 2.2, p: 0.8, dots: false });
+  p.outline(sherd, { w: 1.2, p: 0.8 });
+  // the dividers he set down, open, beside a wax tablet with its stylus
+  const tb: Pt[] = [[150, 412], [232, 404], [238, 446], [156, 454]];
+  p.glaze(tb.map(([x, y]) => [x + 6, y + 6] as Pt), C.umber, 0.34);
+  p.fill(tb, C.bark, { w: 4, p: 1, passes: 1, lit: 0 });
+  const wax: Pt[] = [[158, 418], [226, 411], [231, 440], [163, 447]];
+  p.fill(wax, mix(C.olive, C.charcoal, 0.35), { w: 3, p: 1, passes: 1, lit: 0 });
+  for (let k = 0; k < 3; k++) p.pen([[166, 424 + k * 7], [214 - k * 8, 418 + k * 7]], { ink: mix(C.olive, C.ivory, 0.45), w: 1, p: 0.6, dots: false });
+  p.outline(tb, { w: 1.3, p: 0.85 });
+  p.wax([[244, 448], [292, 420]], C.ivory, { w: 3, p: 1, hand: 0 });
+  p.pen([[244, 448], [292, 420]], { w: 0.9, p: 0.7, dots: false });
+  // his quadrature of the parabola, scratched in the sand: the segment, the great
+  // triangle inside it, the two smaller ones on its sides, and what it comes to
+  const qx = -300;
+  const qy = 446;
+  const par = (u: number): Pt => [qx + u * 110, qy - 96 * (1 - u * u)];
+  const arcPts: Pt[] = [];
+  for (let i = 0; i <= 24; i++) arcPts.push(par(-1 + (i / 24) * 2));
+  groove(p, arcPts);
+  groove(p, [par(-1), par(1)]);
+  groove(p, [par(-1), par(0), par(1)]);
+  groove(p, [par(-1), par(-0.5), par(0)]);
+  groove(p, [par(0), par(0.5), par(1)]);
+  p.text('4/3', qx + 4, qy - 116, { size: 24, ink: shade(C.ochre, -0.45), rot: -0.04 });
+  // his dividers, set down open beside it
+  const hinge: Pt = [qx - 170, qy - 120];
+  for (const d of [[qx - 214, qy - 40], [qx - 150, qy - 30]] as Pt[]) {
+    p.pen([[hinge[0] + 5, hinge[1] + 6], [d[0] + 5, d[1] + 6]], { ink: shade(C.sand, -0.36), w: 3.4, p: 0.5, dots: false, wobble: 0 });
+    p.pen([hinge, d], { ink: C.brass, w: 4.4, p: 1, dots: false, wobble: 0 });
+    p.pen([hinge, d], { ink: mix(C.brass, C.ivory, 0.5), w: 1, p: 0.8, dots: false, wobble: 0 });
+  }
+  p.spot(hinge[0], hinge[1], 6, shade(C.brass, -0.1));
+  p.dot(hinge[0] - 2, hinge[1] - 2, 2, C.ivory, 0.9);
+
   // more figures he has scratched in the sand with his stick: the sphere in its
   // cylinder (the result he wanted on his tomb) and a spiral of his own
   const sx = -96;
@@ -165,10 +215,28 @@ function draw(p: Painter): void {
     p.pen(arc(fx, fy, 11, 5, Math.PI * 1.1, Math.PI * 1.9, 6), { ink: shade(C.sand, -0.36), w: 1.2, p: 0.5, dots: false });
   }
   // a low wall along the quay, a column of an old portico at the end of it
+  // a low wall of cut limestone blocks, two courses, each block its own tone, the
+  // coping lit along its top and the foot of the wall in its own shadow
   const wall = rect(-820, 4, 1640, 40);
-  p.fill(wall, C.cream, { w: 8, p: 1, angle: 2 });
-  for (let x = -800; x < 820; x += 70) p.pen([[x, 6], [x, 42]], { ink: 'sepia', w: 1.1, p: 0.4, dots: false });
-  p.pen([[-820, 24], [820, 24]], { ink: 'sepia', w: 1.1, p: 0.4, dots: false });
+  const blocks: Cell[] = [];
+  const RW = rng(ID, 'ashlar');
+  for (const [y0, h, phase] of [[4, 20, 0], [24, 20, 35]] as const) {
+    for (let x = -820 - phase; x < 820; ) {
+      const w = 56 + RW() * 40;
+      blocks.push({ x: Math.max(-820, x), y: y0, w: Math.min(820, x + w) - Math.max(-820, x), h, color: shade(mix(C.cream, C.wheat, 0.35), (RW() - 0.5) * 0.1) });
+      x += w;
+    }
+  }
+  p.cells(blocks, { x0: -820, y0: 4, x1: 820, y1: 44 });
+  for (const b of blocks) {
+    p.fill(rect(b.x + 1, b.y + 1, b.w - 2, b.h - 2), b.color, { w: 4, p: 0.5, passes: 1, angle: 8, lit: 0, seed: `blk${b.x}:${b.y}` });
+    p.pen([[b.x + 3, b.y + 2], [b.x + b.w - 3, b.y + 2]], { ink: mix(b.color, '#fff6e0', 0.5), w: 1.2, p: 0.55, dots: false, wobble: 0.2 });
+    p.pen([[b.x + b.w, b.y + 1], [b.x + b.w, b.y + b.h - 1]], { ink: shade(b.color, -0.36), w: 1.1, p: 0.6, dots: false, wobble: 0.3 });
+    if (RW() < 0.3) p.spot(b.x + 10 + RW() * (b.w - 20), b.y + 6 + RW() * 8, 1.5, shade(b.color, -0.3), 0.6);
+  }
+  p.pen([[-820, 24], [820, 24]], { ink: shade(C.cream, -0.4), w: 1.1, p: 0.55, dots: false, wobble: 0.2 });
+  p.wax([[-820, 3], [820, 3]], mix(C.cream, C.ivory, 0.5), { w: 5, p: 1, hand: 0 });
+  p.glaze(rect(-820, 44, 1640, 14), C.umber, 0.22);
   p.outline(wall, { ink: 'sepia', w: 1.6, p: 0.7 });
   column(p, 690, 46, 380, 64, C.ivory, 'doric');
   tally(p, 615, 30, 24, { ink: 'dark' });
@@ -176,15 +244,46 @@ function draw(p: Painter): void {
   p.with({ wind: 0.35 }, () => tree(p, 470, 60, 300, { kind: 'round', colors: [C.olive, C.moss, shade(C.olive, 0.2)], trunk: C.bark, seed: 'olive' }));
   // the canal and the trough the screw fills
   const canal: Pt[] = [[-820, 366], [-660, 356], [-640, 420], [-820, 436]];
-  water(p, canal, [{ t: 0, color: C.aqua }, { t: 1, color: C.teal }], { region: { x0: -800, x1: -670, y0: 370, y1: 420 }, ripples: 6, seed: 'canal' });
-  p.wax([[-820, 362], [-658, 352]], C.stone, { w: 10, p: 1, hand: 0.2 });
-  p.wax([[-820, 440], [-638, 424]], C.stone, { w: 10, p: 1, hand: 0.2 });
+  // the sand is wet and dark along the canal
+  p.glaze([[-820, 340], [-640, 330], [-600, 446], [-820, 466]], shade(C.sand, -0.24), 0.36);
+  water(p, canal, [{ t: 0, color: mix(C.teal, C.night, 0.2) }, { t: 0.45, color: C.teal }, { t: 1, color: C.aqua }], { region: { x0: -800, x1: -670, y0: 374, y1: 420 }, ripples: 6, seed: 'canal' });
+  p.clip(canal, () => {
+    // the far bank throws its shade on the water, the sky lies in the near half
+    p.glaze([[-820, 366], [-660, 356], [-656, 372], [-820, 382]], C.night, 0.3);
+    for (let k = 0; k < 5; k++) p.pen([[-800 + k * 30, 396 + k * 5], [-770 + k * 30, 394 + k * 5]], { ink: mix(C.sky, C.ivory, 0.5), w: 1.6, p: 0.7, dots: false });
+  });
+  // dressed stones along both banks, their tops lit
+  for (const [a, b] of [[[-820, 362], [-658, 352]], [[-820, 440], [-638, 424]]] as Array<[Pt, Pt]>) {
+    p.wax([a, b], C.stone, { w: 12, p: 1, hand: 0 });
+    p.wax([[a[0], a[1] - 4], [b[0], b[1] - 4]], mix(C.stone, C.ivory, 0.45), { w: 3, p: 0.8, hand: 0 });
+    for (let t = 0.18; t < 1; t += 0.27) {
+      const x = a[0] + (b[0] - a[0]) * t;
+      const y = a[1] + (b[1] - a[1]) * t;
+      p.pen([[x, y - 6], [x + 1, y + 6]], { ink: shade(C.stone, -0.4), w: 1, p: 0.6, dots: false });
+    }
+    p.pen([[a[0], a[1] + 6], [b[0], b[1] + 6]], { ink: shade(C.stone, -0.5), w: 1.1, p: 0.6, dots: false, wobble: 0.2 });
+  }
   // the trough the screw fills, and the runnel that takes the water on to the garden
+  // a stone trough: the rim catches the light, the inner wall on the near side is in
+  // shade, the water in it is dark and still, and a wet stain spreads where it spills
   const trough = rect(-510, 128, 160, 42);
   groundShadow(p, -430, 172, 90, 8);
-  p.fill(trough, C.stone, { w: 5, p: 1, passes: 1 });
-  p.fill(rect(-502, 134, 144, 14), C.aqua, { w: 3, p: 1, passes: 1 });
-  p.wax([[-350, 150], [-200, 168], [-120, 200]], C.aqua, { w: 9, p: 0.8, hand: 0.3 });
+  p.glaze(ellipse(-360, 184, 70, 14, 16), shade(C.sand, -0.3), 0.4);
+  p.bands(trough, [{ t: 0, color: mix(C.stone, C.ivory, 0.3) }, { t: 0.4, color: C.stone }, { t: 1, color: shade(C.stone, -0.16) }], { axis: 90, w: 5, angle: 2, p: 1, under: 0.9 });
+  const pool = rect(-500, 134, 140, 16);
+  p.bands(pool, [{ t: 0, color: mix(C.teal, C.night, 0.3) }, { t: 1, color: C.aqua }], { axis: 90, w: 3, angle: 1, p: 1, under: 0.9 });
+  p.pen([[-490, 145], [-450, 144]], { ink: mix(C.sky, C.ivory, 0.6), w: 1.4, p: 0.7, dots: false });
+  p.pen([[-430, 146], [-404, 145]], { ink: mix(C.sky, C.ivory, 0.6), w: 1.2, p: 0.6, dots: false });
+  p.pen([[-500, 134], [-360, 134]], { ink: shade(C.stone, -0.5), w: 1.2, p: 0.7, dots: false, wobble: 0.2 });
+  p.pen([[-508, 130], [-352, 130]], { ink: mix(C.stone, C.ivory, 0.6), w: 1.4, p: 0.6, dots: false, wobble: 0.2 });
+  p.pen([[-470, 156], [-468, 168]], { ink: shade(C.stone, -0.4), w: 1, p: 0.5, dots: false });
+  p.pen([[-400, 156], [-401, 168]], { ink: shade(C.stone, -0.4), w: 1, p: 0.5, dots: false });
+  // the runnel cut in the sand that carries the water on to the garden
+  const run = spline([[-352, 152], [-280, 158], [-200, 172], [-120, 200]], 6);
+  p.wax(run, shade(C.sand, -0.3), { w: 14, p: 0.9, hand: 0.2 });
+  p.wax(run, mix(C.aqua, C.teal, 0.3), { w: 8, p: 0.85, hand: 0.25 });
+  p.pen(run.map(([x, y]) => [x, y - 3] as Pt), { ink: mix(C.sky, C.ivory, 0.6), w: 1, p: 0.55, dots: false });
+  p.pen(run.map(([x, y]) => [x, y + 7] as Pt), { ink: shade(C.sand, 0.36), w: 1.4, p: 0.6, dots: false });
   p.outline(trough, { w: 1.6, p: 0.8 });
   // a boy behind the screw, at its crank
   p.glaze(ellipse(-610, 195, 58, 10, 18), C.indigo, 0.14);
@@ -292,6 +391,20 @@ function draw(p: Painter): void {
       p.wax(spline([[x, 820], [x - 20 + k * 8, 640], [x - 50 + k * 18, 520]], 6), shade(C.leaf, k % 2 ? -0.1 : 0.1), { w: 22, p: 1, hand: 0.4 });
     }
   });
+}
+
+/** A cockle shell lying in the sand: a fan with its ribs, lit on its upper side. */
+function shell(p: Painter, x: number, y: number, a: number, color: string): void {
+  const fan: Pt[] = [];
+  for (let i = 0; i <= 10; i++) {
+    const t = Math.PI * (1.05 + (i / 10) * 0.9);
+    fan.push([x + Math.cos(t + a) * 10, y + Math.sin(t + a) * 8]);
+  }
+  fan.push([x + Math.cos(a + Math.PI / 2) * 3, y + Math.sin(a + Math.PI / 2) * 3]);
+  p.glaze(fan.map(([u, v]) => [u + 3, v + 3] as Pt), C.umber, 0.3);
+  p.fill(fan, color, { w: 2, p: 1, passes: 1, lit: 0 });
+  for (let i = 2; i <= 8; i += 2) p.pen([fan[10 + 1], fan[i]], { ink: shade(color, -0.3), w: 0.8, p: 0.6, dots: false });
+  p.outline(fan, { w: 1, p: 0.7 });
 }
 
 /** A line scratched into the sand: the dark furrow and the lit edge thrown up beside it. */

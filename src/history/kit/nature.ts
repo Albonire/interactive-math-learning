@@ -1,5 +1,5 @@
 import { Pt, arc, blob, circle, ellipse, rect, scallop, smooth, spline, thicken } from '../engine/geom';
-import { C, shade } from '../engine/palette';
+import { C, mix, shade } from '../engine/palette';
 import { Painter, Stop } from '../engine/painter';
 import { Rng, TAU, clamp, lerp, rng } from '../engine/rng';
 import { castShadow } from './paint';
@@ -443,7 +443,13 @@ export function pebbles(p: Painter, region: { x0: number; x1: number; y0: number
     const depth = (y - region.y0) / Math.max(1, region.y1 - region.y0);
     const s = 4 + depth * 10 * (0.5 + R());
     const sh = blob(x, y, s * 1.3, s * 0.8, R, 0.15, 14);
-    p.fill(sh, colors[Math.floor(R() * colors.length)], { w: 5, p: 0.9, passes: 1 });
+    const color = colors[Math.floor(R() * colors.length)];
+    // each stone sits in the ground: a little shadow away from the light, a body,
+    // and the lit shoulder turned toward it
+    const [lx, ly] = p.lightDir;
+    p.glaze(sh.map(([a, b]) => [a - lx * s * 0.45, b - ly * s * 0.3 + s * 0.15] as Pt), C.umber, 0.32);
+    p.fill(sh, color, { w: 5, p: 0.9, passes: 1, lit: 0 });
+    if (s > 6) p.glaze(blob(x + lx * s * 0.4, y + ly * s * 0.3, s * 0.6, s * 0.32, R, 0.2, 10), mix(color, '#fff4dc', 0.45), 0.5);
     if (s > 8) p.outline(sh, { ink: 'sepia', w: 1.5, p: 0.6 });
   }
 }

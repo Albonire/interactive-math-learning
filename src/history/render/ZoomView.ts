@@ -18,6 +18,8 @@ import {
   depthScale,
   driftFor,
   driftSpeed,
+  drawInAt,
+  drawWindows,
   follow_depth,
   layerAffine,
   lodStart,
@@ -47,6 +49,12 @@ const DRIFT = driftFor(22, 6.5);
 const SWITCH_AT = 0.8;
 /** Portals open once the camera is this far into a step. */
 const OPEN_AT = 0.14;
+/**
+ * How fast a drawing shown straight away (on arrival, or picked from the timeline)
+ * draws itself in, in clock units per second: about two and a half seconds from
+ * bare paper to the last stroke, slow enough to watch the hand at work.
+ */
+const INTRO_RATE = 0.32;
 /** How far, as a share of the short side, the pointer leans the nearest layers. */
 const LOOK = 0.045;
 const DEFAULT_PAPER = '#f5f0e3';
@@ -64,8 +72,10 @@ interface SceneState {
   /** lod -> layer -> texture. A lod present with no layers means "done, nothing to draw". */
   lods: Map<number, Map<number, GLTex>>;
   aux: Map<number, GLTex>;
-  /** Default drawing-in window for each layer. */
+  /** Drawing-in window for each layer, on the clock its parent's zoom drives. */
   windows: Array<[number, number]>;
+  /** Where in the step toward the next drawing it starts to draw itself in: as this drawing's veil lifts. */
+  drawFrom: number;
   /** Stroke engine: layer -> triangles on the GPU. */
   meshes: Map<number, GLMesh>;
   /** Main-thread runtime (32-bone rigs, 60fps ticks, 12fps live layers). */
@@ -198,7 +208,7 @@ export class ZoomView {
     this.paused = opts.paused;
     this.reducedMotion = opts.reducedMotion;
     if (this.reducedMotion) this.intro = 1;
-    this.scenes = ERAS.map(() => ({ meta: null, shape: null, paper: rgb(DEFAULT_PAPER), haze: rgb(DEFAULT_PAPER), veilR: 1, lods: new Map(), aux: new Map(), windows: [], meshes: new Map(), runtime: null }));
+    this.scenes = ERAS.map(() => ({ meta: null, shape: null, paper: rgb(DEFAULT_PAPER), haze: rgb(DEFAULT_PAPER), veilR: 1, lods: new Map(), aux: new Map(), windows: [], drawFrom: OPEN_AT, meshes: new Map(), runtime: null }));
     this.wantStroke = opts.engine !== 'raster';
     // the film finish is on unless asked off (?film=0); unless asked on (?film=1),
     // software GL and eco mode go without it
@@ -573,13 +583,9 @@ export class ZoomView {
         if (a.meta.hole.length >= 3) s.shape = this.be.shape(a.meta.hole);
         const { px, py } = LINKS[a.index];
         s.veilR = 1.25 * a.meta.hole.reduce((r, [x, y]) => Math.max(r, Math.hypot(x - px, y - py)), 60);
-        const order = a.meta.layers.filter((l) => !l.veil);
-        const n = Math.max(1, order.length);
-        s.windows = a.meta.layers.map((l) => {
-          const k = order.indexOf(l);
-          const r0 = 0.26 + (0.38 * Math.max(0, k)) / n;
-          return l.draw ?? [r0, r0 + 0.2];
-        });
+        s.windows = drawWindows(a.meta.layers);
+        const veils = a.meta.layers.filter((l) => l.veil);
+        s.drawFrom = veils.length ? Math.max(OPEN_AT, Math.min(...veils.map((l) => l.undraw[0]))) : OPEN_AT;
       }
       const wanted = new Set(this.wanted().map(([i, l]) => this.key(i, l)));
       if (!wanted.has(this.key(a.index, a.lod)) || s.lods.has(a.lod)) {
@@ -689,7 +695,7 @@ export class ZoomView {
       this.target += dt * driftYield * driftSpeed(f, DRIFT, LINKS[b].k);
     }
     if (!this.suspended && this.intro < 1 && this.has(wrapIndex(Math.floor(this.z), COUNT), 0)) {
-      this.intro = Math.min(1, this.intro + dt * (this.isSoftGL ? 1.8 : 0.72));
+      this.intro = Math.min(1, this.intro + dt * (this.isSoftGL ? 1.8 : INTRO_RATE));
     }
 
     const prevZ = this.z;
@@ -912,7 +918,7 @@ export class ZoomView {
         if (this.isGL) (be as GLCompositor).paper(cX, N.paper, N.light);
         else be.fill(S.shape!, X, N.paper);
         this.stepSceneRuntime(next, cX, cm, cf);
-        this.drawScene(next, cX, cm, clamp01(0.47 + f * 0.98), cf, level + 1, depth + 1);
+        this.drawScene(next, cX, cm, drawInAt(f, S.drawFrom), cf, level + 1, depth + 1);
       } else {
         be.fill(S.shape!, X, N.paper);
       }

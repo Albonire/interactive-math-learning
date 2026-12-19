@@ -4,7 +4,7 @@ import { Pt, circle, ellipse, rect, smooth } from '../engine/geom';
 import { C, mix, shade } from '../engine/palette';
 import { Box, Painter } from '../engine/painter';
 import { TAU, lerp, rng } from '../engine/rng';
-import { floor, table } from '../kit/build';
+import { floor, skirting, table } from '../kit/build';
 import { birds, cloud, fern, land, ridge, sky, tree } from '../kit/nature';
 import { potPlant, waxPanel } from '../kit/props';
 import { butterfly } from '../kit/life';
@@ -119,14 +119,30 @@ function draw(p: Painter): void {
     while (x < 840) {
       const w = 70 + R() * 60;
       if (!(x + w > WIN.x0 - 30 && x < WIN.x1 + 10 && y > WIN.y0 - 60 && y < WIN.y1)) {
-        const st = organic(x + w / 2, y + 30, w / 2 - 4, 27, `fs${row}-${Math.round(x)}`, 0.16, 14);
-        p.glaze(st, [C.ash, C.wheat, C.sand, C.slate][Math.floor(R() * 4)], 0.16 + R() * 0.1);
-        p.pen([...st, st[0]], { ink: 'dark', w: 1, p: 0.22, dots: false });
+        const cx = x + w / 2;
+        const cy = y + 30;
+        const st = organic(cx, cy, w / 2 - 4, 27, `fs${row}-${Math.round(x)}`, 0.16, 14);
+        // granite and schist from the Hudson valley: greys, buffs and the odd rusty stone
+        const col = [C.ash, C.wheat, C.sand, C.slate, mix(C.sand, C.rust, 0.3)][Math.floor(R() * 5)];
+        p.glaze(st, col, 0.28 + R() * 0.14);
+        // each stone bulges out of the mortar: lit on the side toward the window, shaded below
+        const lit: Pt[] = [];
+        const dark: Pt[] = [];
+        for (const q of st) {
+          const d = ((q[0] - cx) / (w / 2)) * -0.6 + ((q[1] - cy) / 27) * -0.8;
+          if (d > 0.3) lit.push(q);
+          else if (d < -0.3) dark.push(q);
+        }
+        if (lit.length > 1) p.pencil(lit, mix(col, '#fffaf0', 0.6), { w: 2, p: 0.55, hand: 0.3 });
+        if (dark.length > 1) p.pencil(dark, shade(col, -0.45), { w: 2.4, p: 0.6, hand: 0.3 });
+        p.pen([...st, st[0]], { ink: 'dark', w: 1, p: 0.34, dots: false });
       }
       x += w + 4;
     }
   }
   floor(p, FLOOR, 820, C.slate, { kind: 'tiles', second: C.ash, vx: 0 });
+  // a dark rubber cove base where the stone wall meets the vinyl tiles
+  skirting(p, FLOOR, C.charcoal, C.slate, 16);
   for (const fr of [rect(WIN.x0 - 18, WIN.y0 - 18, WIN.x1 - WIN.x0 + 36, 18), rect(WIN.x0 - 18, WIN.y0, 18, WIN.y1 - WIN.y0), rect(WIN.x0 - 30, WIN.y1, WIN.x1 - WIN.x0 + 60, 22)]) {
     waxPanel(p, fr, C.charcoal, { maxBands: 4 });
     p.outline(fr, { w: 1.6, p: 0.82 });
@@ -180,6 +196,8 @@ function draw(p: Painter): void {
   // the IBM 3420 magnetic tape drive: crisp steel cabinet, vacuum tape columns, operator pushbuttons & turning reels
   const drive = rect(400, -60, 300, 420);
   p.glaze(rect(406, -54, 302, 422), C.night, 0.18);
+  // an even coat of enamel under the crayon, so the steel sides stay straight and solid
+  p.cells([{ x: 400, y: -60, w: 300, h: 420, color: shade(C.cream, -0.05) }], { x0: 400, y0: -60, x1: 700, y1: 360 });
   waxPanel(p, drive, C.cream, { maxBands: 24 });
   p.clip(drive, () => {
     p.glaze(rect(668, -60, 32, 420), C.night, 0.12);

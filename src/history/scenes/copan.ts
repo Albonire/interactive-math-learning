@@ -150,7 +150,7 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- the plaza and the painted wall
   p.layer('main');
   const plaza: Pt[] = [[-820, 40], [820, 40], [820, 820], [-820, 820]];
-  p.bands(plaza, [{ t: 0, color: LIME }, { t: 1, color: shade(C.sand, -0.12) }], { axis: 90, w: 18, p: 1, angle: 3, len: 180 });
+  p.bands(plaza, [{ t: 0, color: mix(LIME, C.stone, 0.35) }, { t: 0.5, color: LIME }, { t: 1, color: shade(C.sand, -0.2) }], { axis: 90, w: 18, p: 1, angle: 3, len: 180, under: 0.8 });
   paving(p, R);
   // the wall of red stucco, its moulding, the medallion's band
   const wall = rect(-470, -330, 940, 370);
@@ -342,13 +342,15 @@ function paving(p: Painter, R: () => number): void {
   const y1 = 830;
   const W = (y: number) => lerp(980, 2600, (y - y0) / (y1 - y0));
   const xAt = (u: number, y: number) => u * W(y) * 0.5;
-  const joint = shade(C.sand, -0.42);
+  const joint = shade(C.sand, -0.5);
+  // the stone of Copan is a volcanic tuff: greenish greys, warm buffs, the odd rosy block
+  const TUFF = [mix(LIME, '#9fa58a', 0.55), mix(LIME, C.ochre, 0.4), mix(LIME, '#c99a86', 0.45), shade(LIME, -0.18), mix(LIME, C.stone, 0.6)];
   const rows: number[] = [y0];
   while (rows[rows.length - 1] < y1) rows.push(rows[rows.length - 1] + 24 + (rows[rows.length - 1] - y0) * 0.22);
   for (let r = 0; r < rows.length - 1; r++) {
     const ya = rows[r];
     const yb = rows[r + 1];
-    p.pen([[-820, yb], [820, yb]], { ink: joint, w: 1.6, p: 0.66, dots: false, wobble: 0.3 });
+    p.pen([[-820, yb], [820, yb]], { ink: joint, w: 1.9, p: 0.74, dots: false, wobble: 0.3 });
     p.pen([[-820, yb + 2.5], [820, yb + 2.5]], { ink: shade(LIME, 0.3), w: 1.1, p: 0.45, dots: false, wobble: 0.3 });
     let u = -1.1 - R() * 0.18;
     while (u < 1.1) {
@@ -356,15 +358,17 @@ function paving(p: Painter, R: () => number): void {
       const cell: Pt[] = [[xAt(u, ya), ya], [xAt(next, ya), ya], [xAt(next, yb), yb], [xAt(u, yb), yb]];
       if (cell[1][0] > -830 && cell[0][0] < 830) {
         const tone = R();
-        if (tone < 0.3) p.glaze(cell, shade(LIME, -0.14), 0.3);
-        else if (tone > 0.78) p.glaze(cell, shade(LIME, 0.12), 0.32);
+        p.glaze(cell, TUFF[Math.floor(tone * TUFF.length)], 0.34 + 0.16 * R());
+        // worn edges catch the light on the side toward the sun, and dirt gathers on the other
+        p.pen([[cell[0][0] + 3, ya + 3], [cell[1][0] - 3, ya + 3]], { ink: shade(LIME, 0.32), w: 1.2, p: 0.4, dots: false, wobble: 0.3 });
+        if (R() < 0.22) p.glaze([[cell[2][0], yb], [cell[3][0], yb], [cell[3][0] + (cell[2][0] - cell[3][0]) * 0.2, yb - (yb - ya) * 0.4], [cell[2][0], yb - (yb - ya) * 0.5]], mix(C.moss, C.umber, 0.5), 0.14);
         if (r > 2 && R() < 0.18) {
           // a chipped corner
           const [cx, cy] = cell[2];
           const s = (yb - ya) * 0.3;
           p.fill([[cx, cy], [cx - s * 1.4, cy], [cx, cy - s]], shade(LIME, -0.3), { w: 2, p: 1, passes: 1 });
         }
-        p.pen([cell[1], cell[2]], { ink: joint, w: 1.5, p: 0.64, dots: false, wobble: 0.3 });
+        p.pen([cell[1], cell[2]], { ink: joint, w: 1.8, p: 0.72, dots: false, wobble: 0.3 });
         if (r > 3 && R() < 0.12) {
           const gx = cell[2][0];
           for (let k = 0; k < 4; k++) p.pen([[gx + (k - 1.5) * 3, yb], [gx + (k - 1.5) * 6, yb - 10 - R() * 10]], { ink: k % 2 ? C.moss : C.leaf, w: 1.6, p: 0.8, dots: false });

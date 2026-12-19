@@ -15,6 +15,7 @@ import type {
   AtOpts,
   Box,
   CompassOpts,
+  Cell,
   HatchOpts,
   Hot,
   LayerOpts,
@@ -42,6 +43,34 @@ interface StrokeLayer {
   mesh: MeshBuilder;
   marks: number;
   order: number;
+  /** Marks that are line work (pen, liner, handwriting): drawn in before the colour. */
+  lines: number[];
+}
+
+/**
+ * The order a layer draws itself in. A hand drawing in crayon and ballpoint puts
+ * the ink down first, a quick sketch of the whole thing, and colours it after; so
+ * the line marks of a layer are born in the first part of its drawing-in, in the
+ * order they were made, and the crayon, pencil and fills in the rest, starting a
+ * little before the last lines are done. Only when a mark is born changes, not the
+ * order layers are painted in: the colour still lies under the ink.
+ */
+export function birthOrder(marks: number, lines: readonly number[]): Float32Array | null {
+  const L = lines.length;
+  const T = marks - L;
+  if (L === 0 || T <= 0) return null;
+  const sketch = clamp(0.18 + (0.5 * L) / marks, 0.24, 0.46);
+  const from = sketch * 0.62;
+  const out = new Float32Array(marks);
+  const isLine = new Uint8Array(marks);
+  for (const m of lines) if (m >= 0 && m < marks) isLine[m] = 1;
+  let li = 0;
+  let ti = 0;
+  for (let m = 0; m < marks; m++) {
+    if (isLine[m]) out[m] = (sketch * li++) / Math.max(1, L - 1);
+    else out[m] = from + ((1 - from) * ti++) / Math.max(1, T - 1);
+  }
+  return out;
 }
 
 export interface StrokeOut {
@@ -126,6 +155,7 @@ export class StrokePainter implements Painter {
     }
     st.mesh.reset();
     st.marks = 0;
+    st.lines = [];
     this.cur = st;
     this.salt = 0;
     this.clips = [];
@@ -138,7 +168,7 @@ export class StrokePainter implements Painter {
 
   finishLiveReuse(name: string): { verts: Uint8Array; index: Uint32Array; nv: number; ni: number } {
     const st = this.layersMap.get(name)!;
-    return st.mesh.finishReuse(st.marks);
+    return st.mesh.finishReuse(st.marks, birthOrder(st.marks, st.lines));
   }
 
   runtime(): SceneRuntime {
@@ -149,7 +179,7 @@ export class StrokePainter implements Painter {
     const ls = [...this.layersMap.values()].filter((l) => l.marks > 0 || !!l.spec.live).sort((a, b) => a.order - b.order);
     return {
       layers: ls.map((l) => {
-        const mesh = l.mesh.finish(l.marks);
+        const mesh = l.mesh.finish(l.marks, birthOrder(l.marks, l.lines));
         l.spec.box = mesh.box;
         l.spec.count = l.marks;
         return { spec: l.spec, mesh };
@@ -177,7 +207,7 @@ export class StrokePainter implements Painter {
         box: null,
         count: 0,
       };
-      st = { spec, mesh: new MeshBuilder(), marks: 0, order: o.live ? this.marked++ : Infinity };
+      st = { spec, mesh: new MeshBuilder(), marks: 0, order: o.live ? this.marked++ : Infinity, lines: [] };
       this.layersMap.set(name, st);
     }
     this.cur = st;
@@ -286,9 +316,10 @@ export class StrokePainter implements Painter {
     return rng('stroke', this.salt, seed ?? '');
   }
 
-  private begin(): number {
+  private begin(line = false): number {
     const st = this.cur;
     if (st.order === Infinity) st.order = this.marked++;
+    if (line) st.lines.push(st.marks);
     return st.marks++;
   }
 
@@ -416,7 +447,7 @@ export class StrokePainter implements Painter {
     if (pts.length < 2) return;
     const R = this.next(o.seed);
     if (this.runtimeOnly) return;
-    const mark = this.begin();
+    const mark = this.begin(true);
     const col = inkOf(o.ink, INK.line);
     const w = o.w ?? 2.1;
     const p = o.p ?? 0.86;
@@ -469,7 +500,7 @@ export class StrokePainter implements Painter {
     if (pts.length < 2) return;
     const R = this.next(o.seed);
     if (this.runtimeOnly) return;
-    const mark = this.begin();
+    const mark = this.begin(true);
     const style: StrokeStyle = {
       tool: TOOL.LINER,
       rgba: this.color(inkOf(color, INK.dark), o.alpha ?? 0.96),
@@ -583,6 +614,46 @@ export class StrokePainter implements Painter {
 
     const toWorld = (u: number, v: number): Pt => [u * ca - v * sa, u * sa + v * ca];
     const clip = this.clips[this.clips.length - 1];
+    /**
+     * The spans a row may cover. A row is a ribbon effW wide, so where the outline
+     * curves or slants across it, a span read along its centre lets one side of the
+     * ribbon stand out past the edge (a pale ragged halo round a saucer, a page on
+     * dark wood). Each span is narrowed to what is still inside a little above and
+     * below the centre, unless that would starve a thin slanted part of the shape.
+     */
+    const reach = effW * 0.3;
+    // Set back too far, the paper shows in the cusps between neighbouring rows'
+    // round ends wherever two surfaces butt together (a wall on a wainscot); a
+    // fifth of the width keeps those closed and halves what stands past the edge.
+    const pull = effW * 0.22;
+    const rowSpans = (v: number): Array<[number, number]> => {
+      const at = spans(rotPoly, v);
+      if (reach < 1.5 || !at.length) return at;
+      const above = spans(rotPoly, v - reach);
+      const below = spans(rotPoly, v + reach);
+      return at.map(([u0, u1]) => {
+        let s0 = u0;
+        let s1 = u1;
+        for (const side of [above, below]) {
+          let best = 0;
+          let b0 = s0;
+          let b1 = s1;
+          for (const [w0, w1] of side) {
+            const o = Math.min(u1, w1) - Math.max(u0, w0);
+            if (o > best) {
+              best = o;
+              b0 = w0;
+              b1 = w1;
+            }
+          }
+          if (best > 0) {
+            s0 = Math.max(s0, b0);
+            s1 = Math.min(s1, b1);
+          }
+        }
+        return s1 - s0 >= (u1 - u0) * 0.45 ? ([s0, s1] as [number, number]) : ([u0, u1] as [number, number]);
+      });
+    };
     const emitChain = (chain: Pt[]) => {
       if (chain.length < 2) return;
       const traced = traceHand(chain, { w: effW, hand: o.hand ?? 0.55, seed: this.salt + chain.length, eps: clamp(effW * 0.14, 0.4, 1.8) }).pts;
@@ -612,7 +683,7 @@ export class StrokePainter implements Painter {
       let lastV = 0;
       let rowsInChain = 0;
       for (let v = b.y0 + step * start; v <= b.y1 - step * 0.15; v += step * (1 - jitter + R() * jitter * 2)) {
-        const raw = spans(rotPoly, v);
+        const raw = rowSpans(v);
         const ivs: Array<[number, number, boolean, boolean]> = [];
         for (const [u0, u1] of raw) {
           // seams overlap by a random amount on every row
@@ -635,8 +706,17 @@ export class StrokePainter implements Painter {
         }
         for (let k = 0; k < ivs.length; k++) {
           const [u0, u1, edgeA, edgeC] = ivs[k];
-          const a = u0 + (edgeA ? (R() - 0.5) * inset : 0);
-          const c = u1 + (edgeC ? (R() - 0.5) * inset : 0);
+          // A row's end, and the turn into the next row, are as round as the
+          // crayon is wide: set back from the outline, so the ribbon itself ends
+          // near the outline instead of half a crayon past it.
+          let a = u0 + (edgeA ? pull + (R() - 0.5) * inset * 0.55 : 0);
+          let c = u1 - (edgeC ? pull + (R() - 0.5) * inset * 0.55 : 0);
+          if (c - a < effW * 0.3) {
+            const m = (u0 + u1) * 0.5;
+            const h = Math.max(0.5, (u1 - u0) * 0.2);
+            a = m - h;
+            c = m + h;
+          }
           if (c - a < 1) continue;
           if (k !== mainIdx) {
             local([toWorld(a, v), toWorld((a + c) * 0.5, v + (R() - 0.5) * step * 0.25), toWorld(c, v)]);
@@ -1246,7 +1326,7 @@ export class StrokePainter implements Painter {
       list.push({ g, scale: mapped.scale, shift: mapped.shift, adv });
     }
     if (this.runtimeOnly) return;
-    const mark = this.begin();
+    const mark = this.begin(true);
     const align = o.align ?? 'center';
     const ox = align === 'center' ? -totalW * 0.5 : align === 'right' || align === 'end' ? -totalW : 0;
     const oy = ((font.ascender + font.descender) * 0.5) * size;
@@ -1302,7 +1382,7 @@ export class StrokePainter implements Painter {
     }
   }
 
-  cells(cells: Array<{ x: number; y: number; w: number; h: number; color: string }>, _box: Box): void {
+  cells(cells: Cell[], _box: Box): void {
     const R = this.next('cells');
     if (this.runtimeOnly || !cells.length) return;
     const mark = this.begin();
@@ -1318,19 +1398,15 @@ export class StrokePainter implements Painter {
         body: uByte(0.75),
       };
       const base = mesh.nv;
-      const pts: Pt[] = [
-        this.xfPt([c.x, c.y]),
-        this.xfPt([c.x + c.w, c.y]),
-        this.xfPt([c.x + c.w, c.y + c.h]),
-        this.xfPt([c.x, c.y + c.h]),
-      ];
+      const outline: Pt[] = c.pts && c.pts.length >= 3 ? c.pts : [[c.x, c.y], [c.x + c.w, c.y], [c.x + c.w, c.y + c.h], [c.x, c.y + c.h]];
+      const pts = outline.map((q) => this.xfPt(q));
       for (const [wx, wy] of pts) {
         const [b0, b1, wt] = skin(wx, wy);
         const [sway, swayPhase] = this.swayAt(wx, wy);
         mesh.vert({ x: wx, y: wy, nx: 0, ny: 0, s: 1, L: 2, hw: Math.max(c.w, c.h) * 0.5, mark, sway, swayPhase, side: 1, cap: 0, b0, b1, wt, style });
       }
-      mesh.tri(base, base + 1, base + 2);
-      mesh.tri(base, base + 2, base + 3);
+      // a fan across the convex outline
+      for (let i = 1; i < pts.length - 1; i++) mesh.tri(base, base + i, base + i + 1);
     }
   }
 

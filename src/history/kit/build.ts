@@ -54,7 +54,9 @@ export function floor(
   o: { kind?: 'planks' | 'tiles'; second?: string; vx?: number; lines?: number; ink?: string } = {}
 ): void {
   const shape = rect(-820, y0, 1640, y1 - y0);
-  p.fill(shape, color, { w: 18, angle: 4, p: 0.95, len: 160 });
+  // laid in long rows with a covering under-coat, so the floor is a solid surface
+  // with a straight line where it meets the wall, not a wash with the paper showing
+  p.bands(shape, [{ t: 0, color: shade(color, 0.06) }, { t: 1, color: shade(color, -0.06) }], { axis: 90, w: 18, angle: 4, p: 0.95, len: 160, under: 0.85 });
   const vx = o.vx ?? 0;
   const n = o.lines ?? 18;
   const R = rng('floor', `${y0}:${color}:${vx}`);
@@ -263,6 +265,67 @@ export function frameBar(p: Painter, a: Pt, b: Pt, w: number, color: string): vo
     const e: Pt = vert ? [sgn * w * 0.5, 0] : [0, sgn * w * 0.5];
     p.pen([[a[0] + e[0], a[1] + e[1]], [b[0] + e[0], b[1] + e[1]]], { ink: shade(color, -0.55), w: 1.2, p: 0.7, dots: false, wobble: 0.3 });
   }
+}
+
+/**
+ * A wainscot along the foot of a wall, from y0 (the rail) to y1 (where the floor
+ * starts). Laid in long rows so its top and bottom stay as straight as joinery,
+ * then either raised panels with bevels lit from the top and left, or tongue and
+ * groove boards, each its own tone. The rail on top throws a soft shadow on the
+ * wood below it. Draw the floor next and then skirting(), so the skirting covers
+ * the ragged top of the boards as a joiner would fit it.
+ */
+export function wainscot(
+  p: Painter,
+  y0: number,
+  y1: number,
+  color: string,
+  o: { kind?: 'panels' | 'boards'; bead?: string; step?: number; seed?: string } = {}
+): void {
+  const box = rect(-820, y0, 1640, y1 - y0);
+  p.bands(box, [{ t: 0, color: shade(color, 0.06) }, { t: 1, color: shade(color, -0.1) }], { axis: 90, w: 10, angle: 2, p: 1, under: 0.85, len: 300 });
+  const R = rng('wainscot', o.seed ?? color, y0);
+  const lo = y0 + 14;
+  const hi = y1 - 30;
+  if ((o.kind ?? 'panels') === 'panels') {
+    const step = o.step ?? 200;
+    for (let x = -800; x < 820; x += step) {
+      const pan = rect(x + 14, lo + 4, step - 28, hi - lo - 8);
+      const field = rect(x + 26, lo + 14, step - 52, hi - lo - 28);
+      const fx1 = x + step - 26;
+      const fy1 = hi - 14;
+      p.glaze(pan, shade(color, 0.1), 0.38);
+      p.fill(field, shade(color, 0.16 + (R() - 0.5) * 0.06), { w: 5, p: 0.9, passes: 1, angle: 88, lit: 0, seed: `${o.seed ?? ''}${x}` });
+      woodGrain(p, field, shade(color, 0.16), { vertical: true, n: 3, seed: `${o.seed ?? ''}w${x}` });
+      p.pen([[x + 14, hi - 4], [x + 14, lo + 4], [x + step - 14, lo + 4]], { ink: shade(color, -0.5), w: 1.4, p: 0.75, dots: false, wobble: 0.2 });
+      p.pen([[x + 16, hi - 6], [x + step - 14, hi - 6], [x + step - 14, lo + 6]], { ink: shade(color, 0.42), w: 1.4, p: 0.6, dots: false, wobble: 0.2 });
+      if (o.bead) p.pen([...field, field[0]], { ink: o.bead, w: 1.6, p: 0.75, dots: false, wobble: 0.2 });
+      p.pen([[x + 26, fy1], [x + 26, lo + 14], [fx1, lo + 14]], { ink: shade(color, 0.45), w: 1.3, p: 0.6, dots: false, wobble: 0.2 });
+      p.pen([[x + 28, fy1], [fx1, fy1], [fx1, lo + 16]], { ink: shade(color, -0.55), w: 1.5, p: 0.7, dots: false, wobble: 0.2 });
+    }
+  } else {
+    const step = o.step ?? 34;
+    for (let x = -820; x < 820; x += step) {
+      const tone = (R() - 0.5) * 0.12;
+      if (Math.abs(tone) > 0.03) p.glaze(rect(x + 2, y0, step - 4, y1 - y0), shade(color, tone), 0.3);
+      p.pen([[x, y0 + 4], [x, y1]], { ink: shade(color, -0.55), w: 1.5, p: 0.72, dots: false, wobble: 0.2 });
+      p.wax([[x + 2.5, y0 + 8], [x + 2.5, y1]], shade(color, 0.35), { w: 1.6, p: 0.5, hand: 0.15 });
+      if (R() < 0.5) woodGrain(p, rect(x + 4, y0 + 10, step - 8, y1 - y0 - 10), color, { vertical: true, n: 1, seed: `${o.seed ?? ''}b${x}` });
+    }
+  }
+  p.wax([[-820, y0 + 2], [820, y0 + 2]], shade(color, -0.25), { w: 12, p: 1, hand: 0 });
+  p.wax([[-820, y0 - 3], [820, y0 - 3]], shade(color, 0.4), { w: 3, p: 0.7, hand: 0 });
+  p.glaze(rect(-820, y0 + 8, 1640, 10), C.night, 0.22);
+}
+
+/** The skirting board at y, over the top of a floor: a lit top edge, a shadow on the boards below. */
+export function skirting(p: Painter, y: number, color: string, floorColor: string, h = 30): void {
+  const box = rect(-820, y - h + 2, 1640, h);
+  p.bands(box, [{ t: 0, color: shade(color, -0.14) }, { t: 1, color: shade(color, -0.26) }], { axis: 90, w: 6, angle: 1, p: 1, under: 0.9, len: 300 });
+  p.wax([[-820, y - h + 4], [820, y - h + 4]], shade(color, 0.3), { w: 2.6, p: 0.7, hand: 0 });
+  p.pen([[-820, y - h + 1], [820, y - h + 1]], { ink: shade(color, -0.6), w: 1.4, p: 0.75, dots: false });
+  p.pen([[-820, y + 2], [820, y + 2]], { ink: shade(floorColor, -0.6), w: 1.6, p: 0.75, dots: false });
+  p.glaze(rect(-820, y + 2, 1640, 14), C.night, 0.18);
 }
 
 /** Wood grain: long faint lines along a board, waving round the odd knot. */

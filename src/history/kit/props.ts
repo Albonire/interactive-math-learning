@@ -38,9 +38,11 @@ export function waxPanel(
       for (const [s0, s1] of spans(workShape, c)) {
         const len = s1 - s0;
         if (len <= 0.6) continue;
-        const ePad = Math.min(pad, len * 0.44);
-        const a0 = s0 + ePad;
-        const a1 = s1 - ePad;
+        // the strokes run on past the edges and the clip cuts them, like crayon laid
+        // up to masking tape: the panel's sides come out straight instead of a row of
+        // rounded stroke ends with paper showing between them
+        const a0 = s0 - pad;
+        const a1 = s1 + pad;
         const pts: Pt[] = vert
           ? [
               [c, a0],

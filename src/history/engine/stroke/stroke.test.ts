@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SCENES } from '../../scenes';
 import { BONES } from '../rig';
-import { StrokePainter, clipLine } from './emit';
+import { StrokePainter, birthOrder, clipLine } from './emit';
 import { FLOATS, STRIDE } from './mesh';
 
 /** Most vertices one drawing may send to the GPU (~17.5 MB with indices at STRIDE = 52). */
@@ -74,4 +74,22 @@ test('text uses the drawing baseline with the apex of A above its feet', () => {
   const bottom = points.filter(p => p.y > 20);
   assert.ok(top.length && bottom.length);
   assert.ok(width(top.map(p => p.x)) < width(bottom.map(p => p.x)));
+});
+
+test('a layer draws its ink in first and colours it after, each in the order it was made', () => {
+  // marks 0..9, of which 2, 5 and 9 are line work
+  const order = birthOrder(10, [2, 5, 9])!;
+  assert.ok(order);
+  const lines = [order[2], order[5], order[9]];
+  const tones = [0, 1, 3, 4, 6, 7, 8].map((m) => order[m]);
+  assert.equal(lines[0], 0);
+  assert.equal(tones[tones.length - 1], 1);
+  for (let i = 1; i < lines.length; i++) assert.ok(lines[i] > lines[i - 1]);
+  for (let i = 1; i < tones.length; i++) assert.ok(tones[i] > tones[i - 1]);
+  // colour starts before the last line is in, but after the first ones
+  assert.ok(tones[0] < lines[lines.length - 1] && tones[0] > lines[0]);
+  for (const b of order) assert.ok(b >= 0 && b <= 1);
+  // nothing to reorder when a layer is all ink or all colour
+  assert.equal(birthOrder(5, []), null);
+  assert.equal(birthOrder(3, [0, 1, 2]), null);
 });

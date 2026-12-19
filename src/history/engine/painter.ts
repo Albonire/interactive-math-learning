@@ -183,6 +183,16 @@ export interface LiveEnv {
 export type LiveDrawFn = (p: Painter, t: number, env: LiveEnv) => void;
 export type TickFn = (t: number, env: LiveEnv) => void;
 
+/** One flat cell of colour: a rectangle, or the convex outline in pts. */
+export interface Cell {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  color: string;
+  pts?: Pt[];
+}
+
 export interface Stop {
   t: number;
   color: string;
@@ -369,8 +379,12 @@ export interface Painter {
   ): void;
   /** Marks a shape a tap sets the layers of a group off from (a person, an animal). */
   hot(group: string, shape: Pt[]): void;
-  /** Filled grid cells, each in its own colour (used for pictures made of cells). */
-  cells(cells: Array<{ x: number; y: number; w: number; h: number; color: string }>, box: Box, sweepAngle?: number): void;
+  /**
+   * Filled grid cells, each in its own colour (used for pictures made of cells).
+   * A cell may give its own convex outline in pts (a tile seen in perspective);
+   * x, y, w and h then only bound it.
+   */
+  cells(cells: Cell[], box: Box, sweepAngle?: number): void;
   clip(shape: Pt[], fn: () => void): void;
 }
 
@@ -1343,13 +1357,19 @@ export class RasterPainter implements Painter {
     });
   }
 
-  cells(cells: Array<{ x: number; y: number; w: number; h: number; color: string }>, box: Box, sweepAngle = 0): void {
+  cells(cells: Cell[], box: Box, sweepAngle = 0): void {
     this.custom(
       box,
       (ctx) => {
         for (const c of cells) {
           ctx.fillStyle = c.color;
-          ctx.fillRect(c.x, c.y, c.w, c.h);
+          if (c.pts && c.pts.length >= 3) {
+            ctx.beginPath();
+            ctx.moveTo(c.pts[0][0], c.pts[0][1]);
+            for (let i = 1; i < c.pts.length; i++) ctx.lineTo(c.pts[i][0], c.pts[i][1]);
+            ctx.closePath();
+            ctx.fill();
+          } else ctx.fillRect(c.x, c.y, c.w, c.h);
         }
       },
       sweepAngle

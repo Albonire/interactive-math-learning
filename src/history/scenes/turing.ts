@@ -4,7 +4,7 @@ import { Pt, arc, circle, ellipse, rect, smooth } from '../engine/geom';
 import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
-import { floor, house, mug, padlock, radiator } from '../kit/build';
+import { floor, house, mug, padlock, radiator, skirting, wainscot } from '../kit/build';
 import { cloud, sky, tree } from '../kit/nature';
 import { book } from '../kit/props';
 import { motes, steam, sunflowerHead } from '../kit/life';
@@ -216,12 +216,13 @@ function draw(p: Painter): void {
       p.pen([[x, -820], [x, HY.y0]], { ink: 'sepia', w: 1.3, p: 0.3, dots: false });
     } else p.pen([[x, -820], [x, 60]], { ink: 'sepia', w: 1.3, p: 0.3, dots: false });
   }
-  const dado = rect(-820, 60, 1640, 120);
-  p.fill(dado, C.forest, { w: 12, angle: 88, p: 1 });
-  p.outline(dado, { w: 2, p: 0.8 });
+  // the hut's matchboard dado, in the Ministry's green
+  const DADO = mix(C.forest, C.olive, 0.25);
+  wainscot(p, 60, 180, DADO, { kind: 'boards', step: 30, seed: 'turing' });
   // scrubbed deal boards, lighter than the walls' green, so the hut has a floor to stand on
   const BOARDS = mix(C.umber, C.sand, 0.3);
   floor(p, 180, 820, BOARDS, { kind: 'planks', vx: 0, ink: shade(BOARDS, -0.5) });
+  skirting(p, 180, DADO, BOARDS);
   tapeReel(p, 345, BOARDS);
   // the high windows, criss-crossed with anti-blast tape, blackout curtains pulled back
   for (const h of HIGH) {
