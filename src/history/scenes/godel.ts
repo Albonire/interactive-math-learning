@@ -195,19 +195,55 @@ function draw(p: Painter): void {
   p.outline(holder, { w: 1.4, p: 0.85 });
   tally(p, ...at(210, -205), 12, { rot: rot + Math.PI / 2, ink: C.cream });
 
-  // the glass of water on its little silver tray
+  // the glass of water on its little silver tray, as a Viennese café brings it with the
+  // coffee: a polished oval with a raised rim, and a tumbler seen from above, the
+  // window light caught on its rim and focused through the water into a bright spot
+  // in the middle of its shadow
   const gx = 360;
   const gy = 330;
-  const tray = ellipse(gx, gy, 130, 96, 30);
-  drop(p, ellipse(gx, gy, 130, 96, 30), 12, 14);
-  p.fill(tray, C.ash, { w: 5, p: 1, angle: 30, under: 0.8 });
-  p.pen([...ellipse(gx, gy, 116, 84, 30), ellipse(gx, gy, 116, 84, 30)[0]], { ink: shade(C.ash, 0.35), w: 2, p: 0.8, dots: false });
+  const tray = ellipse(gx, gy, 130, 96, 36);
+  const SILVER = mix(C.ash, C.mist, 0.35);
+  drop(p, ellipse(gx, gy, 130, 96, 36), 12, 14);
+  p.fill(tray, SILVER, { w: 5, p: 1, angle: 30, under: 0.85 });
+  p.clip(tray, () => {
+    // the bowl of the tray dips a little: cooler toward the far side, a sheen across it
+    p.glaze(ellipse(gx + 26, gy + 22, 104, 74, 28), shade(SILVER, -0.26), 0.36);
+    p.glaze([[gx - 140, gy + 10], [gx - 40, gy - 110], [gx - 6, gy - 110], [gx - 106, gy + 10]], C.white, 0.32);
+    p.glaze([[gx - 70, gy + 70], [gx + 40, gy - 60], [gx + 52, gy - 60], [gx - 58, gy + 70]], C.white, 0.18);
+  });
+  // the raised rim: lit toward the window, dark where it turns away
+  p.pen(arc(gx, gy, 116, 84, Math.PI * 0.9, Math.PI * 1.75, 22), { ink: C.white, w: 3, p: 0.8, dots: false });
+  p.pen(arc(gx, gy, 116, 84, -Math.PI * 0.2, Math.PI * 0.7, 22), { ink: shade(SILVER, -0.42), w: 2.4, p: 0.75, dots: false });
+  for (let k = 0; k < 22; k++) {
+    const a = (k / 22) * TAU;
+    p.spot(gx + Math.cos(a) * 123, gy + Math.sin(a) * 90, 1.6, shade(SILVER, -0.35), 0.7);
+  }
   p.outline(tray, { w: 1.6, p: 0.85 });
-  const glass = circle(gx + 30, gy - 10, 50, 28);
-  p.fill(glass, mix(C.mist, C.ivory, 0.4), { w: 3, p: 0.9, passes: 1 });
-  p.pen([...circle(gx + 30, gy - 10, 42, 24), circle(gx + 30, gy - 10, 42, 24)[0]], { ink: mix(C.sky, C.ivory, 0.2), w: 2, p: 0.8, dots: false });
-  p.light(gx + 14, gy - 26, 26, C.white, 0.6);
-  p.outline(glass, { ink: C.slate, w: 1.4, p: 0.8 });
+  const cx = gx + 26;
+  const cy = gy - 8;
+  // the tumbler's shadow on the tray, thrown away from the window, with the caustic in it
+  p.glaze(circle(cx + 24, cy + 22, 56, 30), C.indigo, 0.3);
+  p.glaze(circle(cx + 28, cy + 26, 42, 24), C.night, 0.16);
+  p.with({ glow: 0.8 }, () => {
+    p.light(cx + 32, cy + 30, 24, C.lemon, 0.7);
+    p.spot(cx + 32, cy + 30, 6, C.ivory, 0.9);
+  });
+  // the glass: a thick rim, the water inside it, the foot seen through the water
+  const rim = circle(cx, cy, 56, 36);
+  const water = circle(cx, cy, 47, 32);
+  p.fill(rim, mix(C.mist, C.slate, 0.22), { w: 3, p: 0.9, passes: 1 });
+  p.fill(water, mix(C.aqua, C.ivory, 0.45), { w: 3, p: 0.9, passes: 1, angle: -30 });
+  p.clip(water, () => {
+    p.glaze(circle(cx + 10, cy + 10, 40, 28), mix(C.aqua, C.sky, 0.4), 0.22);
+    p.pen([...circle(cx + 5, cy + 5, 33, 26), circle(cx + 5, cy + 5, 33, 26)[0]], { ink: mix(C.aqua, C.slate, 0.4), w: 1.6, p: 0.55, dots: false });
+  });
+  // a crescent of light along the near rim, a dark line along the far one, one glint
+  p.pen(arc(cx, cy, 52, 52, Math.PI * 0.95, Math.PI * 1.6, 14), { ink: C.white, w: 3.4, p: 0.85, dots: false });
+  p.pen(arc(cx, cy, 51, 51, Math.PI * 0.05, Math.PI * 0.6, 12), { ink: mix(C.slate, C.aqua, 0.3), w: 2, p: 0.7, dots: false });
+  p.dot(cx - 22, cy - 26, 4, C.white, 0.95);
+  p.dot(cx - 13, cy - 33, 2, C.white, 0.85);
+  p.outline(rim, { ink: shade(C.slate, -0.25), w: 1.6, p: 0.85 });
+  p.pen([...water, water[0]], { ink: mix(C.slate, C.aqua, 0.3), w: 1.3, p: 0.65, dots: false });
 
   // the saucer, the spoon on it, and the cup's handle
   drop(p, circle(P.x, P.y, 280, 60), 18, 22);

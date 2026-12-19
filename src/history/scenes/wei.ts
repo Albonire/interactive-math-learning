@@ -195,7 +195,9 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- the pavilion
   p.layer('main');
   // the floor of boards
-  floor(p, 40, 820, shade(C.umber, 0.12), { kind: 'planks', vx: 0, ink: shade(C.umber, -0.45) });
+  // boards oiled to a warm red-brown, a step lighter than the columns' lacquer
+  const BOARD = mix(shade(C.umber, 0.22), C.brick, 0.22);
+  floor(p, 40, 820, BOARD, { kind: 'planks', vx: 0, ink: shade(BOARD, -0.5) });
   // a great rush mat laid across the boards for the scholars to sit on: woven in
   // blocks that turn their weave from one to the next, bound in black and red
   const matY0 = 120;
@@ -489,7 +491,7 @@ function draw(p: Painter): void {
   });
 }
 
-const MAT = '#bfae78';
+const MAT = '#c9b26c';
 
 export const wei: SceneDef = {
   id: ID,
