@@ -38,31 +38,13 @@ function sidePlane(shape: Pt[], dirX: number, dirY: number, pull = 0.46): Pt[] {
 /**
  * Lays a warm paper-tinted opaque ground inside a shape before wax crayon coats,
  * blocking dark scenery behind characters while letting wax tooth pits show warm paper.
+ * One flat coat cut exactly to the outline: rows of a ground laid across a round
+ * shape stood past its edge in square steps (a stepped sleeve, a stepped crown).
  */
-function paperGround(p: Painter, shape: Pt[], baseColor: string, maxBands = 8): void {
+function paperGround(p: Painter, shape: Pt[], baseColor: string, _maxBands = 8): void {
   const b = bbox(shape);
-  const h = b.y1 - b.y0;
-  const wSpan = b.x1 - b.x0;
-  if (h < 0.8 || wSpan < 0.8) return;
-  const bands = clamp(Math.round(h / 14), 3, maxBands);
-  const step = h / bands;
-  const strokeW = step * 1.42;
-  p.clip(shape, () => {
-    for (let i = 0; i < bands; i++) {
-      const y = b.y0 + step * (i + 0.5);
-      for (const [x0, x1] of spans(shape, y)) {
-        if (x1 - x0 < 0.5) continue;
-        p.gel(
-          [
-            [x0 - strokeW * 0.35, y],
-            [x1 + strokeW * 0.35, y],
-          ],
-          baseColor,
-          { w: strokeW, p: 1.0, alpha: 0.96, hand: 0.06, boil: 0.35 }
-        );
-      }
-    }
-  });
+  if (b.y1 - b.y0 < 0.8 || b.x1 - b.x0 < 0.8) return;
+  p.flat(shape, baseColor, 0.96);
 }
 
 /**

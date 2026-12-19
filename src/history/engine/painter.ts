@@ -385,6 +385,11 @@ export interface Painter {
    * x, y, w and h then only bound it.
    */
   cells(cells: Cell[], box: Box, sweepAngle?: number): void;
+  /**
+   * One flat coat of colour exactly over a simple polygon (concave is fine): the
+   * ground a crayon coat is laid on, so that ground never stands past the outline.
+   */
+  flat(shape: Pt[], color: string, alpha?: number): void;
   clip(shape: Pt[], fn: () => void): void;
 }
 
@@ -1374,6 +1379,20 @@ export class RasterPainter implements Painter {
       },
       sweepAngle
     );
+  }
+
+  flat(shape: Pt[], color: string, alpha = 1): void {
+    if (shape.length < 3) return;
+    const b = bbox(shape);
+    this.custom({ x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 }, (ctx) => {
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(shape[0][0], shape[0][1]);
+      for (let i = 1; i < shape.length; i++) ctx.lineTo(shape[i][0], shape[i][1]);
+      ctx.closePath();
+      ctx.fill();
+    });
   }
 
   custom(box: Box, fn: (ctx: Ctx2D) => void, sweepAngle = 0): void {

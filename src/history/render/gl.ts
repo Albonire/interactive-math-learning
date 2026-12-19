@@ -4,7 +4,9 @@
  * hand-drawn animation, plants swaying, flames flickering, and drawings that draw
  * themselves in (or rub themselves out) following the order their marks were made.
  */
-import type { Pt } from '../engine/geom';
+import { triangulate, type Pt } from '../engine/geom';
+
+export { triangulate };
 import type { Box } from '../engine/painter';
 import type { Affine } from './camera';
 import { TOOTH, toothField, type Light } from './stroke/renderer';
@@ -520,55 +522,6 @@ function trisArea(t: number[]): number {
   let a = 0;
   for (let i = 0; i + 5 < t.length; i += 6) a += Math.abs((t[i + 2] - t[i]) * (t[i + 5] - t[i + 1]) - (t[i + 4] - t[i]) * (t[i + 3] - t[i + 1])) / 2;
   return a;
-}
-
-/** Ear-clipping triangulation of a simple polygon (portals can be concave). */
-export function triangulate(poly: Pt[]): number[] {
-  const pts = poly.slice();
-  // drop a repeated closing point
-  if (pts.length > 1 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) pts.pop();
-  let area = 0;
-  for (let i = 0; i < pts.length; i++) {
-    const a = pts[i];
-    const b = pts[(i + 1) % pts.length];
-    area += a[0] * b[1] - b[0] * a[1];
-  }
-  const idx = pts.map((_, i) => i);
-  if (area < 0) idx.reverse();
-  const out: number[] = [];
-  const cross = (o: Pt, a: Pt, b: Pt) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const inside = (p: Pt, a: Pt, b: Pt, c: Pt) => cross(a, b, p) >= 0 && cross(b, c, p) >= 0 && cross(c, a, p) >= 0;
-  let guard = 0;
-  while (idx.length > 3 && guard++ < 10000) {
-    let cut = false;
-    for (let i = 0; i < idx.length; i++) {
-      const ia = idx[(i + idx.length - 1) % idx.length];
-      const ib = idx[i];
-      const ic = idx[(i + 1) % idx.length];
-      const a = pts[ia];
-      const b = pts[ib];
-      const c = pts[ic];
-      if (cross(a, b, c) <= 1e-9) continue;
-      let ok = true;
-      for (const j of idx) {
-        if (j === ia || j === ib || j === ic) continue;
-        if (inside(pts[j], a, b, c)) {
-          ok = false;
-          break;
-        }
-      }
-      if (!ok) continue;
-      out.push(a[0], a[1], b[0], b[1], c[0], c[1]);
-      idx.splice(i, 1);
-      cut = true;
-      break;
-    }
-    if (!cut) break;
-  }
-  if (idx.length === 3) {
-    for (const j of idx) out.push(pts[j][0], pts[j][1]);
-  }
-  return out;
 }
 
 export class GLCompositor {

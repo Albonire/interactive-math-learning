@@ -5,7 +5,7 @@
  * ruled/compass drafting, 32-bone GPU rigs, root-anchored sway, and 12fps live layers.
  */
 import polygonClipping, { MultiPolygon } from 'polygon-clipping';
-import { Pt, arc, bbox, ellipse, smooth, spans } from '../geom';
+import { Pt, arc, bbox, ellipse, smooth, spans, triangulate } from '../geom';
 import { arcLengths, traceHand } from '../hand';
 import { Atmos, INK, Ink, atmosFor, gradeRgb, hexToRgb, mix, shade } from '../palette';
 import { Rng, TAU, clamp, lerp, rng } from '../rng';
@@ -1407,6 +1407,38 @@ export class StrokePainter implements Painter {
       }
       // a fan across the convex outline
       for (let i = 1; i < pts.length - 1; i++) mesh.tri(base, base + i, base + i + 1);
+    }
+  }
+
+  flat(shape: Pt[], color: string, alpha = 1): void {
+    const R = this.next('flat');
+    if (this.runtimeOnly || shape.length < 3) return;
+    const pts = this.xfPts(shape);
+    const tris = triangulate(pts);
+    if (tris.length < 6) return;
+    const mark = this.begin();
+    const mesh = this.cur.mesh;
+    const skin = this.skinStack[this.skinStack.length - 1];
+    const b = bbox(pts);
+    const style: StrokeStyle = {
+      tool: TOOL.WAX,
+      rgba: this.color(color, alpha),
+      press: pByte(0.95),
+      seed: R() * 1000,
+      boil: bByte(0.5),
+      body: uByte(0.75),
+    };
+    const hw = Math.max(b.x1 - b.x0, b.y1 - b.y0) * 0.5;
+    for (let i = 0; i + 5 < tris.length; i += 6) {
+      const base = mesh.nv;
+      for (let k = 0; k < 3; k++) {
+        const wx = tris[i + k * 2];
+        const wy = tris[i + k * 2 + 1];
+        const [b0, b1, wt] = skin(wx, wy);
+        const [sway, swayPhase] = this.swayAt(wx, wy);
+        mesh.vert({ x: wx, y: wy, nx: 0, ny: 0, s: 1, L: 2, hw, mark, sway, swayPhase, side: 1, cap: 0, b0, b1, wt, style });
+      }
+      mesh.tri(base, base + 1, base + 2);
     }
   }
 
