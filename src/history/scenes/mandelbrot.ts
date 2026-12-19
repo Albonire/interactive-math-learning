@@ -1,15 +1,15 @@
 import { workshop } from '../kit/scenery';
 import { draw_actor } from '../kit/actors';
-import { Pt, circle, ellipse, rect, smooth } from '../engine/geom';
+import { Pt, bbox, circle, ellipse, rect, smooth } from '../engine/geom';
 import { C, mix, shade } from '../engine/palette';
-import { Box, Painter } from '../engine/painter';
+import { Box, Cell, Painter } from '../engine/painter';
 import { TAU, lerp, rng } from '../engine/rng';
 import { floor, skirting, table } from '../kit/build';
 import { birds, cloud, fern, land, ridge, sky, tree } from '../kit/nature';
 import { potPlant, waxPanel } from '../kit/props';
 import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
-import { offset, organic, roundRect } from './shapes';
+import { inside, offset, organic, roundRect } from './shapes';
 import { snail, tally } from '../kit/motif';
 
 const ID = 'mandelbrot';
@@ -260,10 +260,31 @@ function draw(p: Painter): void {
   p.portal();
   p.layer('veil', { veil: true });
   p.fill(offset(CARDIOID, 8), SET_INK, { w: 10, p: 1, angle: 30, cross: true, under: 0.95 });
+  // the set is printed like the rest of the sheet: the same printer cells on the
+  // same grid, so the way in reads as part of the printout and not a painted hole;
+  // the crayon under it shows in the thin lines between the cells
+  {
+    const SH = { x0: SHEET.x0 + 40, y0: SHEET.y0 + 70 };
+    const cell = 6;
+    const veilShape = offset(CARDIOID, 8);
+    const VR = rng(ID, 'setcells');
+    const list: Cell[] = [];
+    const vb = bbox(veilShape);
+    for (let y = SH.y0 + Math.floor((vb.y0 - SH.y0) / cell) * cell; y < vb.y1; y += cell) {
+      for (let x = SH.x0 + Math.floor((vb.x0 - SH.x0) / cell) * cell; x < vb.x1; x += cell) {
+        if (!inside(veilShape, x + cell / 2, y + cell / 2)) continue;
+        const ink = shade(mix(SET_INK, C.paper, 0.08), (VR() - 0.5) * 0.08);
+        list.push({ x: x + cell * 0.04, y: y + cell * 0.04, w: cell * 0.92, h: cell * 0.92, color: ink });
+      }
+    }
+    p.cells(list, { x0: vb.x0, y0: vb.y0, x1: vb.x1, y1: vb.y1 });
+  }
   for (let i = 0; i < 10; i++) {
     const a = R() * TAU;
-    p.glaze(ellipse(P.x + Math.cos(a) * 70, P.y + Math.sin(a) * 60, 40, 12, 10, a), C.indigo, 0.3);
+    p.glaze(ellipse(P.x + Math.cos(a) * 70, P.y + Math.sin(a) * 60, 40, 12, 10, a), C.indigo, 0.24);
   }
+  // the sheen of fresh ink where the lamp catches it
+  p.glaze(ellipse(P.x - 60, P.y - 70, 90, 46, 20, -0.5), mix(SET_INK, C.sky, 0.45), 0.2);
   p.layer('rim');
   p.pen([...CARDIOID, CARDIOID[0]], { ink: 'dark', w: 3.4, p: 0.9, dots: false });
   p.pen([...CARDIOID, CARDIOID[0]].map(([x, y]) => [x + (x - P.x) * 0.02, y + (y - P.y) * 0.02] as Pt), { ink: C.lemon, w: 1.8, p: 0.6, dots: false });

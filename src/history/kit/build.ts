@@ -1,7 +1,7 @@
 /** Architecture and interiors: walls, floors, columns, arches, roofs, windows, furniture. */
 import { Pt, arc, ellipse, rect, rotate, smooth } from '../engine/geom';
 import { C, mix, shade } from '../engine/palette';
-import { Painter } from '../engine/painter';
+import { Cell, Painter } from '../engine/painter';
 import { clamp, lerp, rng } from '../engine/rng';
 import { castShadow } from './paint';
 
@@ -117,22 +117,35 @@ export function floor(
       p.pen([[lerp(vx, xb, 0.12), y0], [xb * 1.6 - vx * 0.6, y1 + 40]], { ink: o.ink ?? 'sepia', w: 1.6, p: 0.45, dots: false });
     }
     if (o.kind === 'tiles') {
-      let y = y0;
+      // the rows close up as they go back; with a second colour the tiles alternate
+      // in a checker, each laid flat and crisp and then worked over with the crayon
+      const rowsY: number[] = [y0];
       let step = 14;
-      let row = 0;
-      while (y < y1) {
-        p.pen([[-820, y], [820, y]], { ink: o.ink ?? 'sepia', w: 1.5, p: 0.45, dots: false });
-        if (o.second && row % 2 === 0) {
-          for (let i = -n; i <= n; i += 2) {
-            const xa = lerp(lerp(vx, vx + i * 140, 0.12), (vx + i * 140) * 1.6 - vx * 0.6, (y - y0) / (y1 + 40 - y0));
-            const xb = lerp(lerp(vx, vx + (i + 1) * 140, 0.12), (vx + (i + 1) * 140) * 1.6 - vx * 0.6, (y - y0) / (y1 + 40 - y0));
-            p.glaze([[xa, y], [xb, y], [xb + (xb - vx) * (step / Math.max(1, y - y0 + 40)), y + step], [xa + (xa - vx) * (step / Math.max(1, y - y0 + 40)), y + step]], o.second, 0.5);
+      while (rowsY[rowsY.length - 1] < y1) {
+        rowsY.push(rowsY[rowsY.length - 1] + step);
+        step *= 1.35;
+      }
+      const colX = (i: number, y: number) => lerp(lerp(vx, vx + i * 140, 0.12), (vx + i * 140) * 1.6 - vx * 0.6, (y - y0) / (y1 + 40 - y0));
+      if (o.second) {
+        const cells: Cell[] = [];
+        const quads: Pt[][] = [];
+        for (let r = 0; r < rowsY.length - 1; r++) {
+          const ya = rowsY[r];
+          const yb = Math.min(rowsY[r + 1], y1);
+          for (let i = -n; i < n; i++) {
+            if ((i + r) % 2 !== 0) continue;
+            const q: Pt[] = [[colX(i, ya), ya], [colX(i + 1, ya), ya], [colX(i + 1, yb), yb], [colX(i, yb), yb]];
+            if (q[2][0] < -840 || q[3][0] > 840) continue;
+            const tone = mix(color, o.second, 0.62 + (R() - 0.5) * 0.12);
+            cells.push({ x: q[3][0], y: ya, w: q[2][0] - q[3][0], h: yb - ya, color: tone, pts: q });
+            quads.push(q);
           }
         }
-        y += step;
-        step *= 1.35;
-        row++;
+        p.cells(cells, { x0: -820, y0, x1: 820, y1 });
+        for (const q of quads) p.glaze(q, o.second, 0.22);
       }
+      for (const y of rowsY) p.pen([[-820, y], [820, y]], { ink: o.ink ?? 'sepia', w: 1.5, p: 0.45, dots: false });
+      if (o.second) for (let i = -n; i <= n; i++) p.pen([[colX(i, y0), y0], [colX(i, y1 + 40), y1 + 40]], { ink: o.ink ?? 'sepia', w: 1.5, p: 0.45, dots: false });
     }
   });
 }
