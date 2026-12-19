@@ -61,8 +61,13 @@ function reader(p: Painter, x: number, y: number, h: number, f: 1 | -1, seed: st
 
 /** Seen from straight above, a thing on the table casts its own outline, pushed away from the window. */
 function drop(p: Painter, shape: Pt[], dx: number, dy: number): void {
-  p.glaze(shape.map(([x, y]) => [x + dx, y + dy] as Pt), C.umber, 0.3);
-  p.glaze(shape.map(([x, y]) => [x + dx * 1.8, y + dy * 1.8] as Pt), C.indigo, 0.1);
+  p.flat(shape.map(([x, y]) => [x + dx * 1.8, y + dy * 1.8] as Pt), mix(C.indigo, C.umber, 0.5), 0.1);
+  p.flat(shape.map(([x, y]) => [x + dx, y + dy] as Pt), shade(C.umber, -0.1), 0.26);
+}
+
+/** Where the rule between newspaper column c-1 and column c runs. */
+function u0Rule(c: number): number {
+  return -130 + c * 90 - 7;
 }
 
 function R2(seed: string): number {
@@ -141,8 +146,8 @@ function draw(p: Painter): void {
   // laid thick, so the stone reads as polished marble and not as paper showing through
   p.fill(top, MARBLE, { w: 16, p: 1, angle: 20, len: 150, under: 0.8, lit: 0 });
   p.clip(top, () => {
-    p.glaze(ellipse(-300, 40, 640, 420, 40), C.ivory, 0.2);
-    p.glaze(ellipse(-420, -60, 320, 220, 32), C.white, 0.14);
+    p.glaze(ellipse(-300, 40, 640, 420, 40), C.ivory, 0.13);
+    p.glaze(ellipse(-420, -60, 320, 220, 32), C.white, 0.09);
     p.glaze(ellipse(520, 620, 640, 360, 40), C.umber, 0.16);
     // veins wandering across the stone, dark ones and a few pale ones
     for (let k = 0; k < 14; k++) {
@@ -178,16 +183,39 @@ function draw(p: Painter): void {
   const at = (u: number, v: number): Pt => [nx + u * Math.cos(rot) - v * Math.sin(rot), ny + u * Math.sin(rot) + v * Math.cos(rot)];
   const sheet: Pt[] = [at(-150, -200), at(150, -200), at(150, 200), at(-150, 200)];
   drop(p, [at(-150, -200), at(150, -200), at(150, 200), at(-150, 200)], 10, 12);
-  p.fill(sheet, mix(C.ivory, C.cream, 0.5), { w: 6, p: 1, angle: 20, under: 0.9 });
-  p.text('Neue Freie Presse', ...at(0, -150), { size: 26, ink: 'dark', rot, font: 'gentium' });
-  p.pen([at(-130, -128), at(130, -128)], { ink: 'dark', w: 1.6, p: 0.85, dots: false });
+  const NEWS = mix(C.cream, C.sand, 0.22);
+  p.fill(sheet, NEWS, { w: 6, p: 1, angle: 20, under: 0.9 });
+  p.text('Neue Freie Presse', ...at(0, -158), { size: 26, ink: 'dark', rot, font: 'gentium' });
+  // the masthead's double rule and the dateline between
+  p.pen([at(-136, -138), at(136, -138)], { ink: 'dark', w: 1.8, p: 0.85, dots: false });
+  p.text('Wien, 1931', ...at(-96, -128), { size: 9, ink: C.slate, rot, font: 'gentium' });
+  p.pen([at(-136, -120), at(136, -120)], { ink: 'dark', w: 1.1, p: 0.8, dots: false });
+  // a headline across the first two columns, a picture in the third, text below
+  p.pen([at(-130, -104), at(36, -104)], { ink: C.charcoal, w: 5, p: 0.9, dots: false });
+  p.pen([at(-130, -90), at(10, -90)], { ink: C.charcoal, w: 5, p: 0.9, dots: false });
+  const pic: Pt[] = [at(52, -108), at(130, -108), at(130, -44), at(52, -44)];
+  p.fill(pic, mix(C.ash, NEWS, 0.35), { w: 3, p: 1, passes: 1 });
+  p.clip(pic, () => {
+    // a halftone photograph: a dome against the sky, dots coarse in the newsprint
+    p.fill([at(62, -44), at(70, -70), at(91, -84), at(112, -70), at(120, -44)], shade(C.ash, -0.35), { w: 3, p: 1, passes: 1 });
+    for (let k = 0; k < 30; k++) p.spot(...at(54 + (k % 6) * 14, -104 + Math.floor(k / 6) * 12), 1.3, shade(C.ash, -0.2), 0.5);
+  });
+  p.outline(pic, { ink: C.charcoal, w: 1.1, p: 0.8 });
   for (let c = 0; c < 3; c++) {
-    for (let k = 0; k < 14; k++) {
+    for (let k = 0; k < 13; k++) {
       const u0 = -130 + c * 90;
-      const v = -108 + k * 20;
-      p.pen([at(u0, v), at(u0 + 76 - (k % 4 === 3 ? 30 : 0), v)], { ink: C.slate, w: 2.6, p: 0.85, dots: false });
+      const v = -70 + k * 19 + (c === 2 ? 10 : 0);
+      if (c === 2 && v < -34) continue;
+      // a paragraph ends short, and a sub-head sits in the middle column
+      const sub = c === 1 && k === 6;
+      p.pen([at(u0, v), at(u0 + 76 - (k % 4 === 3 ? 30 : 0) - (sub ? 20 : 0), v)], { ink: sub ? C.charcoal : C.slate, w: sub ? 3.4 : 2.2, p: 0.85, dots: false });
     }
+    if (c > 0) p.pen([at(u0Rule(c), -76), at(u0Rule(c), 180)], { ink: mix(C.slate, NEWS, 0.4), w: 1, p: 0.6, dots: false });
   }
+  // the fold across the middle: a crease, a little shade below it
+  p.glaze([at(-150, 6), at(150, 6), at(150, 30), at(-150, 30)], C.umber, 0.1);
+  p.pen([at(-150, 4), at(150, 4)], { ink: shade(NEWS, -0.25), w: 1.2, p: 0.6, dots: false });
+  p.pen([at(-150, 1), at(150, 1)], { ink: C.ivory, w: 1.4, p: 0.6, dots: false });
   p.outline(sheet, { w: 1.4, p: 0.8 });
   const holder: Pt[] = [at(-170, -214), at(170, -214), at(170, -196), at(-170, -196)];
   p.fill(holder, C.umber, { w: 4, p: 1, passes: 1 });

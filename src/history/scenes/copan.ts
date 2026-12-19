@@ -150,8 +150,14 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- the plaza and the painted wall
   p.layer('main');
   const plaza: Pt[] = [[-820, 40], [820, 40], [820, 820], [-820, 820]];
-  p.bands(plaza, [{ t: 0, color: mix(LIME, C.stone, 0.22) }, { t: 0.5, color: LIME }, { t: 1, color: shade(mix(C.sand, C.ochre, 0.3), -0.12) }], { axis: 90, w: 18, p: 1, angle: 3, len: 180, under: 0.8 });
+  p.bands(plaza, [{ t: 0, color: mix(LIME, C.ochre, 0.12) }, { t: 0.45, color: LIME }, { t: 1, color: shade(mix(C.sand, C.ochre, 0.48), -0.2) }], { axis: 90, w: 18, p: 1, angle: 3, len: 180, under: 0.8 });
   paving(p, R);
+  // the sun from the upper left warms the middle of the plaza; the near slabs fall
+  // into the shade of the trees behind the viewer
+  p.glaze(ellipse(-120, 260, 620, 170, 40), mix(C.butter, C.ivory, 0.4), 0.16);
+  p.glaze(ellipse(-160, 250, 360, 96, 32), C.ivory, 0.1);
+  p.glaze([[-820, 560], [820, 560], [820, 830], [-820, 830]], mix(C.umber, C.moss, 0.35), 0.14);
+  p.glaze([[-820, 680], [820, 680], [820, 830], [-820, 830]], mix(C.umber, C.moss, 0.35), 0.12);
   // the wall and the stair throw a cool shadow across the first course of slabs
   p.glaze([[-480, 40], [480, 40], [520, 78], [-440, 78]], mix(C.indigo, C.moss, 0.3), 0.2);
   p.glaze([[-820, 40], [-500, 40], [-470, 70], [-820, 70]], mix(C.indigo, C.moss, 0.3), 0.18);
@@ -247,10 +253,16 @@ function draw(p: Painter): void {
   // a border carved round the face
   p.outline(rect(sx - sw / 2 + 8, -262, sw - 16, 624), { ink: shade(TUFFS, -0.42), w: 1.3, p: 0.55 });
   p.pen([[sx - sw / 2 + 10, 360], [sx - sw / 2 + 10, -260], [sx + sw / 2 - 10, -260]], { ink: shade(TUFFS, 0.32), w: 1.3, p: 0.5, dots: false });
+  // traces of the red paint along the carved border, worn away where the rain runs
+  for (const [ry, rl, side] of [[-250, 90, 0], [-40, 140, 1], [200, 110, 0], [300, 50, 1]] as const) {
+    const rx = side ? sx + sw / 2 - 14 : sx - sw / 2 + 6;
+    p.glaze([[rx, ry], [rx + 8, ry + 6], [rx + 8, ry + rl], [rx, ry + rl - 10]], C.red, 0.22);
+  }
   p.outline(stela, { w: 2, p: 0.85 });
   // the introductory glyph, then 9 bak'tun, 16 k'atun, 0 tun, 0 winal, 0 k'in
   const intro = roundRect(sx, -220, sw - 30, 70, 14, 4);
   p.fill(intro, shade(TUFFS, 0.1), { w: 4, p: 1, passes: 1 });
+  p.glaze(offset(intro, -5), mix(C.red, C.rust, 0.4), 0.18);
   p.outline(intro, { ink: shade(TUFFS, -0.5), w: 1.6, p: 0.8 });
   p.pen(smooth([[sx - 30, -230], [sx, -250], [sx + 30, -230], [sx + 20, -200], [sx - 20, -200]], true, 2), { ink: shade(TUFFS, -0.5), w: 1.4, p: 0.7, dots: false });
   const coeff = [9, 16, 0, 0, 0];
@@ -262,6 +274,8 @@ function draw(p: Painter): void {
     mayaNumber(p, sx - 30, gy, n, 52, shade(TUFFS, -0.55), true);
     // the period glyph beside the number: a face in a cartouche
     const face = roundRect(sx + 32, gy, 46, 60, 12, 3);
+    // the stelae of Copan were painted red; the colour survives deep in the carving
+    p.glaze(face, mix(C.red, C.rust, 0.4), 0.2 + 0.06 * (i % 2));
     p.outline(face, { ink: shade(TUFFS, -0.5), w: 1.3, p: 0.7 });
     p.spot(sx + 26, gy - 8, 4, shade(TUFFS, -0.5), 0.9);
     p.pen(arc3(sx + 32, gy + 10, 12, i), { ink: shade(TUFFS, -0.5), w: 1.2, p: 0.7, dots: false });
@@ -307,32 +321,81 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- foreground
   p.layer('fore', { rho: 1.38 });
   // a painted cylinder vase for cacao, and a basket of pods
-  const vx = -170;
-  const vy = 560;
-  groundShadow(p, vx, vy + 4, 70, 10);
-  const vase = rect(vx - 56, vy - 150, 112, 150);
-  p.fill(vase, C.peach, { w: 5, p: 1, angle: 88 });
-  p.fill(rect(vx - 56, vy - 150, 112, 22), C.red, { w: 4, p: 1, passes: 1 });
-  p.fill(rect(vx - 56, vy - 22, 112, 22), C.red, { w: 4, p: 1, passes: 1 });
-  for (let g = 0; g < 3; g++) {
-    const blk = roundRect(vx - 34 + g * 34, vy - 76, 28, 34, 8, 3);
-    p.outline(blk, { ink: C.cocoa, w: 1.4, p: 0.8 });
-    p.spot(vx - 38 + g * 34, vy - 80, 3.5, C.cocoa, 0.9);
-  }
-  p.glaze(rect(vx + 16, vy - 150, 40, 150), C.night, 0.14);
+  const vx = 560;
+  const vy = 430;
+  groundShadow(p, vx, vy + 4, 76, 12);
+  // a Maya cylinder vase: orange slip, red rim bands, a lord seated in a glyph frame,
+  // its round body lit from the left and turning away into shade on the right
+  const vh = 150;
+  const vw = 112;
+  const bottom = Array.from({ length: 13 }, (_, k) => [vx + vw / 2 - (k / 12) * vw, vy + Math.sin((k / 12) * Math.PI) * 9] as Pt);
+  const vase: Pt[] = [[vx - vw / 2, vy - vh], [vx + vw / 2, vy - vh], ...bottom];
+  const SLIP = mix(C.peach, C.marigold, 0.3);
+  p.flat(vase, SLIP, 0.96);
+  p.fill(vase, SLIP, { w: 5, p: 1, angle: 88 });
+  p.clip(vase, () => {
+    p.fill(rect(vx - vw / 2, vy - vh, vw, 22), C.red, { w: 4, p: 1, passes: 1, angle: 0 });
+    p.fill(rect(vx - vw / 2, vy - 26, vw, 40), C.red, { w: 4, p: 1, passes: 1, angle: 0 });
+    p.pen([[vx - vw / 2, vy - vh + 26], [vx + vw / 2, vy - vh + 26]], { ink: C.cocoa, w: 1.4, p: 0.8, dots: false });
+    p.pen([[vx - vw / 2, vy - 30], [vx + vw / 2, vy - 30]], { ink: C.cocoa, w: 1.4, p: 0.8, dots: false });
+    // the band of glyphs under the rim
+    for (let g = 0; g < 4; g++) {
+      const gx = vx - 42 + g * 28;
+      p.outline(roundRect(gx, vy - vh + 38, 20, 16, 5, 3), { ink: C.cocoa, w: 1.2, p: 0.75 });
+      p.spot(gx - 3, vy - vh + 36, 2.4, C.cocoa, 0.9);
+    }
+    // a lord seated cross-legged, in black line on the slip
+    const lx = vx - 8;
+    const ly = vy - 40;
+    p.fill(circle(lx, ly - 54, 9, 10), shade(SLIP, -0.25), { w: 2, p: 1, passes: 1 });
+    p.pen(smooth([[lx - 8, ly - 62], [lx - 2, ly - 76], [lx + 14, ly - 80], [lx + 20, ly - 70]], false, 2), { ink: C.cocoa, w: 1.3, p: 0.8, dots: false });
+    p.fill([[lx - 10, ly - 44], [lx + 10, ly - 44], [lx + 14, ly - 18], [lx - 14, ly - 18]], C.ivory, { w: 2, p: 1, passes: 1 });
+    p.fill([[lx - 22, ly - 18], [lx + 22, ly - 18], [lx + 18, ly - 8], [lx - 18, ly - 8]], C.red, { w: 2, p: 1, passes: 1 });
+    p.pen([[lx + 10, ly - 38], [lx + 26, ly - 30], [lx + 30, ly - 36]], { ink: C.cocoa, w: 1.2, p: 0.8, dots: false });
+    p.outline(circle(lx, ly - 54, 9, 10), { ink: C.cocoa, w: 1.2, p: 0.8 });
+    // a column of glyphs beside him
+    for (let g = 0; g < 3; g++) p.outline(roundRect(vx + 34, vy - 98 + g * 22, 16, 16, 4, 3), { ink: C.cocoa, w: 1.1, p: 0.7 });
+    // the round body: lit on the left, the far side in shade
+    p.glaze(rect(vx - vw / 2, vy - vh, vw * 0.22, vh + 12), C.ivory, 0.22);
+    p.glaze(rect(vx + vw * 0.16, vy - vh, vw * 0.34, vh + 12), C.night, 0.18);
+    p.glaze(rect(vx + vw * 0.36, vy - vh, vw * 0.14, vh + 12), C.night, 0.14);
+  });
   p.outline(vase, { w: 1.8, p: 0.85 });
-  const bx = 170;
-  const by = 560;
-  groundShadow(p, bx, by + 4, 100, 12);
+  const mouth = ellipse(vx, vy - vh, vw / 2, 9, 20);
+  p.fill(mouth, C.cocoa, { w: 3, p: 1, passes: 1 });
+  p.wax(ellipse(vx, vy - vh, vw / 2, 9, 20).slice(10, 21), shade(SLIP, 0.25), { w: 2.4, p: 0.7, hand: 0 });
+  p.outline(mouth, { w: 1.5, p: 0.85 });
+  // the cacao basket: pods heaped on top, the weave plaited round its sides
+  const bx = -540;
+  const by = 440;
+  groundShadow(p, bx, by + 4, 104, 13);
   const basket = smooth([[bx - 100, by - 70], [bx - 86, by], [bx + 86, by], [bx + 100, by - 70]], false, 1);
   for (let k = 0; k < 5; k++) {
     const pod = ellipse(bx - 64 + k * 32, by - 80 - (k % 2) * 14, 24, 13, 14, -0.3 + k * 0.15);
+    p.flat(pod, k % 2 ? C.ochre : C.rust, 0.96);
     p.fill(pod, k % 2 ? C.ochre : C.rust, { w: 3, p: 1, passes: 1, angle: 40 });
+    p.glaze(ellipse(bx - 70 + k * 32, by - 86 - (k % 2) * 14, 12, 5, 10, -0.3 + k * 0.15), C.ivory, 0.24);
     p.pen([[bx - 80 + k * 32, by - 82 - (k % 2) * 14], [bx - 48 + k * 32, by - 78 - (k % 2) * 14]], { ink: shade(C.rust, -0.4), w: 1.1, p: 0.6, dots: false });
     p.outline(pod, { w: 1.2, p: 0.75 });
   }
-  p.fill([...basket, [bx - 100, by - 70]], C.wheat, { w: 5, p: 1, angle: 30, cross: true });
-  p.outline([...basket, [bx - 100, by - 70]], { w: 1.6, p: 0.8 });
+  const bshape: Pt[] = [...basket, [bx - 100, by - 70]];
+  p.flat(bshape, C.wheat, 0.96);
+  p.fill(bshape, C.wheat, { w: 5, p: 1, angle: 0 });
+  p.clip(bshape, () => {
+    for (let r = 0; r < 5; r++) {
+      const yy = by - 62 + r * 14;
+      p.fill(rect(bx - 104, yy, 208, 14), shade(C.wheat, r % 2 ? -0.12 : 0.06), { w: 4, p: 1, passes: 1, angle: 0 });
+      p.pen([[bx - 104, yy], [bx + 104, yy]], { ink: shade(C.wheat, -0.45), w: 1.4, p: 0.8, dots: false, wobble: 0.3 });
+      for (let c = 0; c < 14; c++) {
+        const xx = bx - 98 + c * 15 + (r % 2) * 7;
+        p.pen([[xx, yy + 2], [xx + 3, yy + 12]], { ink: shade(C.wheat, -0.42), w: 1.8, p: 0.8, dots: false });
+      }
+    }
+    p.glaze(rect(bx + 30, by - 80, 80, 90), C.night, 0.16);
+    p.glaze(rect(bx - 104, by - 80, 40, 90), C.ivory, 0.16);
+  });
+  p.wax([[bx - 100, by - 70], [bx + 100, by - 70]], shade(C.wheat, -0.18), { w: 6, p: 1, hand: 0.1 });
+  p.outline(bshape, { w: 1.6, p: 0.8 });
   butterfly(p, 'morpho', 120, -360, 20, { color: C.cobalt, spot: C.midnight, rho: 1.1 });
   p.layer('plants', { rho: 1.5 });
   p.with({ wind: 0.5 }, () => {
@@ -362,7 +425,7 @@ function paving(p: Painter, R: () => number): void {
   const xAt = (u: number, y: number) => u * W(y) * 0.5;
   const joint = shade(C.sand, -0.5);
   // the stone of Copan is a volcanic tuff: greenish greys, warm buffs, the odd rosy block
-  const TUFF = [mix(LIME, '#93a07a', 0.62), mix(LIME, C.ochre, 0.5), mix(LIME, '#c98f78', 0.55), shade(LIME, -0.2), mix(LIME, '#a99f86', 0.6)];
+  const TUFF = [mix(LIME, '#93a07a', 0.42), mix(LIME, C.ochre, 0.55), mix(LIME, '#c98f78', 0.58), shade(LIME, -0.16), mix(LIME, '#b59a74', 0.5)];
   const rows: number[] = [y0];
   while (rows[rows.length - 1] < y1) rows.push(rows[rows.length - 1] + 24 + (rows[rows.length - 1] - y0) * 0.22);
   for (let r = 0; r < rows.length - 1; r++) {

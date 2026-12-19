@@ -807,21 +807,15 @@ export class StrokePainter implements Painter {
     const passes = o.passes ?? (span > 45 ? 2 : 1);
     const vary = o.vary ?? 0.07;
 
-    // An asked-for under-colour: a first, wider coat across the main strokes, so that
-    // a sheet of paper or a board laid over something else covers it rather than
-    // letting it show through the gaps between the rows.
+    // An asked-for under-colour, so that a sheet of paper or a board laid over
+    // something else covers it rather than letting it show through the gaps between
+    // the rows: an exact flat coat cut to the shape. Wide under-rows with round ends
+    // ran tens of units past the edge and left a pale halo round a saucer or a page.
     if (o.under !== undefined && o.under >= 0.5) {
-      this.scribble(shape, {
-        color: shade(color, 0.03),
-        w: w * 1.3,
-        p: p * clamp(o.under, 0.5, 1) * 0.8,
-        angle: angle + 78,
-        gap: 0.5,
-        register: clamp(w * 0.2, 1, 4),
-        maxRows: span > 900 ? 30 : 20,
-        patch: o.len ? o.len * 1.6 : undefined,
-        seed: `${o.seed ?? ''}under`,
-      });
+      // the old under-rows drew one seed from the stream here: keep the count, so
+      // every mark after this one keeps its own grain
+      const RU = this.next(`${o.seed ?? ''}under`);
+      if (!this.runtimeOnly) this.emitFlat(this.clipPieces(this.xfPts(shape)), shade(color, 0.03), clamp(o.under, 0.5, 1) * p * 0.86, RU() * 1000);
     }
 
     if (passes >= 2 || o.cross) {
