@@ -1105,13 +1105,20 @@ export class StrokePainter implements Painter {
   glaze(shape: Pt[], color: string, alpha: number): void {
     if (shape.length < 3 || alpha <= 0.01) return;
     const b = bbox(shape);
-    const span = Math.max(b.x1 - b.x0, b.y1 - b.y0);
+    const bw = b.x1 - b.x0;
+    const bh = b.y1 - b.y0;
+    const span = Math.max(bw, bh);
+    // a thin strip (the shadow under a rail, along a skirting, beneath a shelf) is
+    // glazed along its length in rows no wider than it: rows laid across it on the
+    // slant, each wider than the strip, spilled a speckled band over both edges
+    const minor = Math.min(bw, bh);
+    const thin = minor < 64 && minor * 5 < span;
     this.scribble(shape, {
       color,
-      w: clamp(span * 0.12, 6, 26),
+      w: thin ? clamp(minor * 0.8, 3, 26) : clamp(span * 0.12, 6, 26),
       p: clamp(alpha * 1.15, 0.22, 0.72),
       alpha: clamp(alpha * 1.1, 0.14, 0.85),
-      angle: 28,
+      angle: thin ? (bw >= bh ? 0 : 90) : 28,
       gap: 0.72,
       maxRows: 16,
       register: 2.5,

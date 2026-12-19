@@ -309,7 +309,7 @@ function draw(p: Painter): void {
   const apron = rect(-70, 262, 550, 50);
   p.bands(apron, [{ t: 0, color: shade(C.cocoa, 0.12) }, { t: 1, color: shade(C.cocoa, -0.08) }], { axis: 90, w: 5, angle: 1, p: 1, under: 0.9, len: 200 });
   woodGrain(p, apron, C.cocoa, { n: 4, seed: 'apron' });
-  p.glaze(rect(-70, 262, 550, 10), C.night, 0.3);
+  p.glaze(rect(-70, 262, 550, 10), shade(C.cocoa, -0.55), 0.34);
   const drawer = rect(150, 274, 120, 26);
   p.bands(drawer, [{ t: 0, color: shade(C.cocoa, 0.22) }, { t: 1, color: shade(C.cocoa, 0.08) }], { axis: 90, w: 3, angle: 1, p: 1, under: 0.9 });
   p.pen([[152, 276], [268, 276]], { ink: shade(C.cocoa, 0.45), w: 1, p: 0.6, dots: false });
@@ -357,7 +357,8 @@ function draw(p: Painter): void {
   p.fill(smooth([[lx - 30, lyB], [lx - 20, lyB - 30], [lx + 20, lyB - 30], [lx + 30, lyB]], true, 1), C.brass, { w: 3, p: 1, passes: 1 });
   p.fill(rect(lx - 8, lyB - 80, 16, 50), mix(C.mist, C.ivory, 0.5), { w: 3, p: 1, passes: 1 });
   p.with({ glow: 1 }, () => {
-    p.light(lx, lyB - 80, 260, C.marigold, 0.28);
+    p.light(lx, lyB - 80, 130, C.marigold, 0.3);
+    p.light(lx, lyB - 80, 60, C.lemon, 0.3);
     p.fill(ellipse(lx, lyB - 66, 5, 10, 10), C.marigold, { w: 2, p: 1, passes: 1 });
   });
   const shadeL: Pt[] = [[lx - 50, lyB - 80], [lx - 24, lyB - 126], [lx + 24, lyB - 126], [lx + 50, lyB - 80]];
