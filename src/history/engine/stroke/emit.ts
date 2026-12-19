@@ -796,7 +796,14 @@ export class StrokePainter implements Painter {
     const span = Math.max(b.x1 - b.x0, b.y1 - b.y0);
     const w = o.w ?? clamp(span * 0.09, 5, 22);
     const p = o.p ?? 0.9;
-    const angle = o.angle ?? 18 + R() * 18;
+    // a thin strip filled on the slant ends every row in a zigzag down both long
+    // sides (a plinth that reads as torn paper): unless asked otherwise, its rows run
+    // along it, as a hand fills a narrow band
+    const bw = b.x1 - b.x0;
+    const bh = b.y1 - b.y0;
+    const thin = Math.min(bw, bh) < 64 && Math.min(bw, bh) * 5 < Math.max(bw, bh);
+    const lean = R();
+    const angle = o.angle ?? (thin ? (bw >= bh ? 0 : 90) + (lean - 0.5) * 5 : 18 + lean * 18);
     const passes = o.passes ?? (span > 45 ? 2 : 1);
     const vary = o.vary ?? 0.07;
 
@@ -975,38 +982,44 @@ export class StrokePainter implements Painter {
     // night sky bare paper reads as falling snow; on a pale one a little of it may
     // still sparkle, so the under-coat is thinner the lighter the colour.
     if (o.under !== undefined && o.under >= 0.5) {
+      // cut exactly to the shape in strips across the rows, each in the gradient's
+      // colour where it lies: wide under-rows with round ends ran tens of units past
+      // the shape and laid a torn band over whatever it met
       const RU = rng('bands-under', this.salt, o.seed ?? '');
-      const uStep = step * 1.7;
-      const uW = Math.max(effW * 1.25, uStep * 1.5);
-      const uLen = Math.max(o.len ?? 0, 420);
-      for (let v = b.y0 + uStep * 0.3; v < b.y1 + uStep * 0.5; v += uStep) {
-        for (const [u0, u1] of spans(rotPoly, Math.min(v, b.y1 - 0.5))) {
-          if (u1 - u0 < 1) continue;
-          const a0 = u0 - uW * 0.2;
-          const c0 = u1 + uW * 0.2;
-          const n = Math.max(1, Math.round((c0 - a0) / uLen));
-          for (let k = 0; k < n; k++) {
-            const da = lerp(a0, c0, k / n) - (k > 0 ? uW * 0.4 : 0);
-            const dc = lerp(a0, c0, (k + 1) / n);
-            const midW = toWorld((da + dc) * 0.5, v);
-            const gt = (midW[0] * gax + midW[1] * gay - gproj.t0) / Math.max(1e-6, gproj.t1 - gproj.t0);
-            const col = pickStop(stops, gt + (RU() - 0.5) * 0.03, RU);
-            const [r, g, bl] = hexToRgb(col);
-            const dark = 1 - (0.299 * r + 0.587 * g + 0.114 * bl) / 255;
-            const style: StrokeStyle = {
-              tool: TOOL.GEL,
-              rgba: this.color(col, clamp(o.under, 0, 1) * lerp(0.5, 1, clamp(dark * 1.3, 0, 1))),
-              press: pByte(0.9),
-              seed: RU() * 1000,
-              boil: bByte(0.4),
-              body: uByte(0.6),
-            };
-            const seg = [toWorld(da, v), toWorld((da + dc) * 0.5, v + (RU() - 0.5) * uStep * 0.3), toWorld(dc, v)];
-            const traced = traceHand(seg, { w: uW, hand: 0.3, seed: this.salt + v + da + 0.5, eps: 2.5 }).pts;
-            if (!clip) this.emitRibbon(traced, uW, style, mark, true, true);
-            else for (const run of clipLine(traced, clip)) this.emitRibbon(run.pts, uW, style, mark, run.capA, run.capB);
-          }
+      // strips run across the gradient, so each one holds a single colour of it
+      const t0 = gproj.t0;
+      const t1 = gproj.t1;
+      const nS = clamp(Math.round((t1 - t0) / 14), 3, 48);
+      const bw = bbox(pts);
+      const reach = Math.hypot(bw.x1 - bw.x0, bw.y1 - bw.y0) + 10;
+      const cx0 = (bw.x0 + bw.x1) * 0.5;
+      const cy0 = (bw.y0 + bw.y1) * 0.5;
+      const along = cx0 * -gay + cy0 * gax;
+      const shp: Array<[number, number]> = pts.map(([x, y]) => [x, y]);
+      shp.push(shp[0]);
+      for (let k = 0; k < nS; k++) {
+        const ta = k === 0 ? t0 - 4 : lerp(t0, t1, k / nS);
+        const tb = k === nS - 1 ? t1 + 4 : lerp(t0, t1, (k + 1) / nS);
+        const at = (t: number, q: number): [number, number] => [gax * t - gay * (along + q), gay * t + gax * (along + q)];
+        const sr: Array<[number, number]> = [at(ta, -reach), at(tb, -reach), at(tb, reach), at(ta, reach)];
+        sr.push(sr[0]);
+        let pieces: Pt[][] = [];
+        try {
+          pieces = polygonClipping
+            .intersection([[shp]], [[sr]])
+            .filter((poly) => poly.length === 1)
+            .map((poly) => poly[0].slice(0, -1).map(([x, y]) => [x, y] as Pt));
+        } catch {
+          continue;
         }
+        if (clip) pieces = pieces.flatMap((pc) => this.clipPieces(pc));
+        if (!pieces.length) continue;
+        const gt = ((ta + tb) * 0.5 - t0) / Math.max(1e-6, t1 - t0);
+        // no dither: the strips meet edge to edge, and a jittered colour would show as bars
+        const col = pickStop(stops, gt, () => 0.5);
+        const [r, g, bl] = hexToRgb(col);
+        const dark = 1 - (0.299 * r + 0.587 * g + 0.114 * bl) / 255;
+        this.emitFlat(pieces, col, clamp(o.under, 0, 1) * lerp(0.5, 1, clamp(dark * 1.3, 0, 1)), RU() * 1000);
       }
     }
 
@@ -1413,18 +1426,43 @@ export class StrokePainter implements Painter {
   flat(shape: Pt[], color: string, alpha = 1): void {
     const R = this.next('flat');
     if (this.runtimeOnly || shape.length < 3) return;
-    const pts = this.xfPts(shape);
-    const tris = triangulate(pts);
+    this.emitFlat(this.clipPieces(this.xfPts(shape)), color, alpha, R() * 1000);
+  }
+
+  /**
+   * A world-space polygon cut to the current clip. A flat coat has no centreline to
+   * trim, so it is cut exactly; a piece left with a hole would need a triangulation
+   * that knows holes, and is left out.
+   */
+  private clipPieces(pts: Pt[]): Pt[][] {
+    const cl = this.clips[this.clips.length - 1];
+    if (!cl) return [pts];
+    const ring: Array<[number, number]> = pts.map(([x, y]) => [x, y]);
+    ring.push(ring[0]);
+    try {
+      return polygonClipping
+        .intersection(cl, [[ring]])
+        .filter((poly) => poly.length === 1)
+        .map((poly) => poly[0].slice(0, -1).map(([x, y]) => [x, y] as Pt));
+    } catch {
+      return [];
+    }
+  }
+
+  /** Emits world-space polygons as one flat coat of colour, triangulated. */
+  private emitFlat(pieces: Pt[][], color: string, alpha: number, seed: number): void {
+    const tris: number[] = [];
+    for (const piece of pieces) if (piece.length >= 3) tris.push(...triangulate(piece));
     if (tris.length < 6) return;
+    const b = bbox(pieces.flat());
     const mark = this.begin();
     const mesh = this.cur.mesh;
     const skin = this.skinStack[this.skinStack.length - 1];
-    const b = bbox(pts);
     const style: StrokeStyle = {
       tool: TOOL.WAX,
       rgba: this.color(color, alpha),
       press: pByte(0.95),
-      seed: R() * 1000,
+      seed,
       boil: bByte(0.5),
       body: uByte(0.75),
     };

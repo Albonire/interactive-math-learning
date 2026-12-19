@@ -165,7 +165,10 @@ function draw(p: Painter): void {
   for (let x = -470; x < 480; x += 60) p.fill(rect(x, -364, 34, 28), shade(C.brick, -0.15), { w: 3, p: 1, passes: 1 });
   p.outline(mould, { w: 1.8, p: 0.85 });
   p.outline(wall, { w: 1.8, p: 0.85 });
-  p.fill(rect(-480, 24, 960, 22), C.stone, { w: 4, p: 1, passes: 1 });
+  // the plinth the wall stands on, in the same tuff as the stela: lit along its top
+  p.fill(rect(-480, 24, 960, 22), TUFFS, { w: 6, p: 1, passes: 1 });
+  p.wax([[-480, 26], [480, 26]], shade(TUFFS, 0.3), { w: 3, p: 0.7, hand: 0 });
+  p.pen([[-480, 46], [480, 46]], { ink: shade(TUFFS, -0.5), w: 1.4, p: 0.7, dots: false });
   // a painted band of dots round the medallion
   for (let i = 0; i < 36; i++) {
     const a = (i / 36) * TAU;
