@@ -33,7 +33,7 @@ const GEAR: Pt[] = (() => {
 const WIN = { x: -600, top: -560, bottom: 60, w: 300 };
 
 function wallpaper(p: Painter, shape: Pt[]): void {
-  p.fill(shape, C.mint, { w: 22, angle: 80, p: 0.95, len: 260 });
+  p.fill(shape, C.mint, { w: 22, angle: 80, p: 0.95, len: 260, lit: 0 });
   const R = rng('paper');
   p.clip(shape, () => {
     for (let x = -820; x < 820; x += 90) {
@@ -178,10 +178,36 @@ function draw(p: Painter): void {
   const wx0 = WIN.x - WIN.w / 2;
   const wx1 = WIN.x + WIN.w / 2;
   for (const piece of [rect(-820, -820, 1640, WIN.top + 820), rect(-820, WIN.bottom, 1640, 200 - WIN.bottom), rect(-820, WIN.top, wx0 + 820, WIN.bottom - WIN.top), rect(wx1, WIN.top, 820 - wx1, WIN.bottom - WIN.top)]) wallpaper(p, piece);
+  // the dado: painted plum panels picked out in gilt beading, under a chair rail
+  const DADO = mix(C.plum, C.cocoa, 0.22);
   const dado = rect(-820, 80, 1640, 120);
-  p.fill(dado, C.plum, { w: 12, angle: 88, p: 1 });
-  p.outline(dado, { w: 2, p: 0.8 });
-  floor(p, 200, 820, C.umber, { kind: 'planks', vx: -100 });
+  // laid in long rows, so its edges stay straight under the rail and over the skirting
+  p.bands(dado, [{ t: 0, color: shade(DADO, 0.06) }, { t: 1, color: shade(DADO, -0.08) }], { axis: 90, w: 10, angle: 2, p: 1, under: 0.85, len: 300 });
+  for (let x = -800; x < 820; x += 200) {
+    const pan = rect(x + 14, 98, 172, 72);
+    const field = rect(x + 26, 108, 148, 52);
+    p.glaze(pan, shade(DADO, 0.12), 0.4);
+    p.fill(field, shade(DADO, 0.18), { w: 5, p: 0.9, passes: 1, angle: 88, lit: 0 });
+    // bevels: lit on the top and left, in shade on the bottom and right, and a gilt bead round the field
+    p.pen([[x + 14, 170], [x + 14, 98], [x + 186, 98]], { ink: shade(DADO, -0.5), w: 1.4, p: 0.75, dots: false, wobble: 0.2 });
+    p.pen([[x + 16, 168], [x + 184, 168], [x + 184, 100]], { ink: shade(DADO, 0.45), w: 1.4, p: 0.6, dots: false, wobble: 0.2 });
+    p.pen([...field, field[0]], { ink: mix(C.gold, C.ochre, 0.3), w: 1.6, p: 0.75, dots: false, wobble: 0.2 });
+    p.pen([[x + 27, 160], [x + 174, 160], [x + 174, 109]], { ink: shade(DADO, -0.55), w: 1.3, p: 0.65, dots: false, wobble: 0.2 });
+  }
+  // the chair rail, lit along its top, with the shadow it throws on the panels below
+  p.wax([[-820, 82], [820, 82]], shade(DADO, -0.25), { w: 12, p: 1, hand: 0 });
+  p.wax([[-820, 77], [820, 77]], shade(DADO, 0.4), { w: 3, p: 0.7, hand: 0 });
+  p.glaze(rect(-820, 88, 1640, 10), C.night, 0.22);
+  // polished oak boards, warm enough to read as a floor and not a brown wash
+  const OAK = mix(C.umber, C.ochre, 0.45);
+  floor(p, 200, 820, OAK, { kind: 'planks', vx: -100, lines: 12, ink: shade(OAK, -0.5) });
+  // the skirting goes on last, over the ragged top of the boards, as a joiner would fit it
+  const skirt = rect(-820, 176, 1640, 30);
+  p.bands(skirt, [{ t: 0, color: shade(DADO, -0.14) }, { t: 1, color: shade(DADO, -0.26) }], { axis: 90, w: 6, angle: 1, p: 1, under: 0.9, len: 300 });
+  p.wax([[-820, 178], [820, 178]], shade(DADO, 0.3), { w: 2.6, p: 0.7, hand: 0 });
+  p.pen([[-820, 175], [820, 175]], { ink: shade(DADO, -0.6), w: 1.4, p: 0.75, dots: false });
+  p.pen([[-820, 206], [820, 206]], { ink: shade(OAK, -0.6), w: 1.6, p: 0.75, dots: false });
+  p.glaze(rect(-820, 206, 1640, 14), C.night, 0.18);
   rug(p, 0, 420, 1300, 240, [C.red, C.marigold, C.forest]);
   // the window frame and drapes
   for (const fr of [rect(wx0 - 24, WIN.top - 24, WIN.w + 48, 24), rect(wx0 - 24, WIN.top, 24, WIN.bottom - WIN.top), rect(wx1, WIN.top, 24, WIN.bottom - WIN.top), rect(wx0 - 40, WIN.bottom, WIN.w + 80, 26)]) {

@@ -21,6 +21,12 @@ import { Lettered } from './ui/hand';
 const WHEEL_PER_DRAWING = 850;
 const WHEEL_MAX = 0.32;
 const DRAG_PER_DRAWING = 300;
+/**
+ * A drag that is let go while moving keeps gliding for about this long (seconds of
+ * its last speed), so a flick carries on into the picture instead of stopping dead
+ * under the finger.
+ */
+const FLING = 0.24;
 
 interface HistoryProps {
   era: number;
@@ -227,9 +233,18 @@ export default function MathHistoryPage({
   // active pointers for single-finger drag, tap-to-poke, and two-finger pinch-to-zoom
   const pointers = useRef(new Map<number, [number, number]>());
   const pinchSpread = useRef<number | null>(null);
-  const drag = useRef<{ id: number; y: number; x0: number; y0: number; t0: number; pinched: boolean } | null>(
-    null
-  );
+  const drag = useRef<{
+    id: number;
+    y: number;
+    x0: number;
+    y0: number;
+    t0: number;
+    pinched: boolean;
+    /** Speed of the drag, in drawings per second, smoothed over the last few moves. */
+    v: number;
+    /** When it last moved. */
+    tm: number;
+  } | null>(null);
 
   const norm = (e: React.PointerEvent<HTMLCanvasElement>): [number, number] => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -255,6 +270,8 @@ export default function MathHistoryPage({
         y0: e.clientY,
         t0: performance.now(),
         pinched: false,
+        v: 0,
+        tm: performance.now(),
       };
       pinchSpread.current = null;
     } else if (pointers.current.size === 2) {
@@ -286,7 +303,12 @@ export default function MathHistoryPage({
     if (!d || d.id !== e.pointerId) return;
     const dy = e.clientY - d.y;
     d.y = e.clientY;
-    if (!reduced) viewRef.current?.nudge(-dy / DRAG_PER_DRAWING);
+    const now = performance.now();
+    const dz = -dy / DRAG_PER_DRAWING;
+    const gap = Math.max(4, now - d.tm) / 1000;
+    d.v += (dz / gap - d.v) * Math.min(1, gap * 18);
+    d.tm = now;
+    if (!reduced) viewRef.current?.nudge(dz);
   };
 
   const endDrag = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -297,6 +319,10 @@ export default function MathHistoryPage({
     drag.current = null;
     if (reduced && !d.pinched && e.type === 'pointerup' && Math.abs(e.clientY - d.y0) > 50) {
       step(e.clientY < d.y0 ? 1 : -1);
+    }
+    // a flick glides on; a drag that had already stopped stays where it was put
+    if (!reduced && !d.pinched && e.type === 'pointerup' && performance.now() - d.tm < 90 && Math.abs(d.v) > 0.2) {
+      viewRef.current?.nudge(Math.max(-WHEEL_MAX, Math.min(WHEEL_MAX, d.v * FLING)));
     }
     if (
       !d.pinched &&
