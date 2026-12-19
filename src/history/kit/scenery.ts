@@ -113,7 +113,7 @@ function pot(p: Painter, x: number, y: number, s: number, color: string) {
   stroke(p, [at(-41, -131), at(-58, -98), at(-46, -65)], mix(color, cream, 0.43), 7 * s);
 }
 
-function pendant(p: Painter, x: number, y: number, color: string, round = false) {
+function pendant(p: Painter, x: number, y: number, color: string, round = false, glowR = 180) {
   p.layer('pendant' + x, { rho: 1.13, anim: { pivot: [x, y - 270], rot: [0.034, 6 + x * 0.001, x] } });
   stroke(
     p,
@@ -125,7 +125,7 @@ function pendant(p: Painter, x: number, y: number, color: string, round = false)
     4
   );
   for (let i = 0; i < 5; i++) p.dot(x, y - 88 - i * 13, 5, gold);
-  p.light(x, y, 180, gold, 0.5);
+  p.light(x, y, glowR, gold, 0.5);
   const shade = round
     ? ellipse(x, y, 60, 74)
     : ([
@@ -357,8 +357,9 @@ export function courtyard(
       p.layer('veil');
       ornament(p, 0, -90, 148, 8, '#e99b35');
       for (const k of [-1, 1]) {
-        pendant(p, k * 411, -236, '#b96522');
-        pendant(p, k * 695, -108, teal);
+        // small halos: a lantern hung before the night window must not gild the far sky
+        pendant(p, k * 411, -236, '#b96522', false, 92);
+        pendant(p, k * 695, -108, teal, false, 92);
       }
       break;
     case 'pisa':
