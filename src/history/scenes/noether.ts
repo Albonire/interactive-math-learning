@@ -5,7 +5,7 @@ import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { rng } from '../engine/rng';
 import { crayonCloth, crayonHair, crayonSkin, hairInkOf, skinInkOf } from '../kit/craft';
-import { floor, groundShadow, house, woodGrain } from '../kit/build';
+import { floor, groundShadow, house, skirting, wainscot, woodGrain } from '../kit/build';
 import { cloud, sky, tree } from '../kit/nature';
 import { book, miteredFrame } from '../kit/props';
 import { motes } from '../kit/life';
@@ -72,10 +72,11 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- the lecture room
   p.layer('main');
   for (const piece of [rect(-820, -820, 1640, WIN.y0 + 820), rect(-820, WIN.y1, 1640, 180 - WIN.y1), rect(-820, WIN.y0, WIN.x0 + 820, WIN.y1 - WIN.y0)]) p.fill(piece, C.cream, { w: 22, angle: 80, p: 0.95, len: 260 });
-  const dado = rect(-820, 60, 1640, 120);
-  p.clip(dado, () => p.fill(dado, C.forest, { w: 12, angle: 88, p: 1 }));
-  p.outline(dado, { w: 2, p: 0.8 });
-  floor(p, 180, 820, C.ochre, { kind: 'planks', vx: 0 });
+  // a painted board dado, scuffed by a generation of chairs, under a rail
+  const DADO = mix(C.forest, C.teal, 0.2);
+  wainscot(p, 60, 180, DADO, { kind: 'boards', seed: 'noether' });
+  floor(p, 180, 820, C.ochre, { kind: 'planks', vx: 0, ink: shade(C.ochre, -0.5) });
+  skirting(p, 180, DADO, C.ochre);
   for (const fr of [rect(WIN.x0 - 22, WIN.y0 - 22, WIN.x1 - WIN.x0 + 60, 22), rect(WIN.x0 - 22, WIN.y0, 22, WIN.y1 - WIN.y0), rect(WIN.x0 - 40, WIN.y1, 300, 26)]) {
     p.clip(fr, () => p.fill(fr, C.ivory, { w: 6, p: 1, passes: 1 }));
     p.outline(fr, { w: 1.8, p: 0.8 });

@@ -146,8 +146,8 @@ export class MeshBuilder {
   }
 
   /** Normalizes mark indices into [0, 1] birth order and returns sliced transferable buffers. */
-  finish(marks: number): LayerMesh {
-    const box = this.normalizeAndBox(marks);
+  finish(marks: number, order: Float32Array | null = null): LayerMesh {
+    const box = this.normalizeAndBox(marks, order);
     return {
       verts: this.buf.slice(0, this.nv * STRIDE),
       index: this.idx.slice(0, this.ni),
@@ -158,8 +158,8 @@ export class MeshBuilder {
   }
 
   /** Normalizes mark indices and returns direct views without copying (for 12fps dynamic updates). */
-  finishReuse(marks: number): { verts: Uint8Array; index: Uint32Array; nv: number; ni: number } {
-    this.normalizeAndBox(marks);
+  finishReuse(marks: number, order: Float32Array | null = null): { verts: Uint8Array; index: Uint32Array; nv: number; ni: number } {
+    this.normalizeAndBox(marks, order);
     return {
       verts: this.u.subarray(0, this.nv * STRIDE),
       index: this.idx.subarray(0, this.ni),
@@ -168,7 +168,8 @@ export class MeshBuilder {
     };
   }
 
-  private normalizeAndBox(marks: number): { x0: number; y0: number; x1: number; y1: number } | null {
+  /** order, when given, is each mark's birth in [0, 1], indexed by mark. */
+  private normalizeAndBox(marks: number, order: Float32Array | null = null): { x0: number; y0: number; x1: number; y1: number } | null {
     const denom = Math.max(1, marks);
     const f = this.f;
     let x0 = Infinity;
@@ -177,7 +178,9 @@ export class MeshBuilder {
     let y1 = -Infinity;
     for (let i = 0; i < this.nv; i++) {
       const o = i * FSTRIDE;
-      f[o + 8] = Math.max(0, Math.min(1, f[o + 8] / denom));
+      const m = f[o + 8];
+      const born = order ? order[Math.min(order.length - 1, Math.max(0, Math.round(m)))] : m / denom;
+      f[o + 8] = Math.max(0, Math.min(1, born));
       const x = f[o];
       const y = f[o + 1];
       const hw = f[o + 6];

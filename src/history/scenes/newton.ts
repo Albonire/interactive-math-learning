@@ -3,10 +3,10 @@ import { draw_actor } from '../kit/actors';
 import { Pt, circle, ellipse, rect, smooth, thicken } from '../engine/geom';
 import { catRig } from '../kit/life';
 import { liveFlame } from '../kit/paint';
-import { C, shade } from '../engine/palette';
+import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { lerp, rng } from '../engine/rng';
-import { archShape, curtain, floor, frameBar, shelf, table } from '../kit/build';
+import { archShape, curtain, floor, frameBar, shelf, skirting, table, wainscot } from '../kit/build';
 import { cloud, grassTufts, land, sky, tree } from '../kit/nature';
 import { cat } from '../kit/people';
 import { book, candle, candleHalo, prism } from '../kit/props';
@@ -71,12 +71,12 @@ function draw(p: Painter): void {
   const beam = rect(-820, -700, 1640, 60);
   p.fill(beam, C.umber, { w: 10, p: 1, passes: 1 });
   p.outline(beam, { w: 2, p: 0.8 });
-  const wainscot = rect(-820, 60, 1640, 120);
-  p.fill(wainscot, C.ochre, { w: 12, p: 1, angle: 88 });
-  p.clip(wainscot, () => {
-    for (let x = -820; x < 820; x += 80) p.outline(rect(x + 8, 72, 64, 96), { ink: 'sepia', w: 1.4, p: 0.5 });
-  });
-  floor(p, 180, 820, C.umber, { kind: 'planks', vx: 100 });
+  // oak panelling round the foot of the wall, small panels as a country joiner made them
+  const PANEL = mix(C.ochre, C.umber, 0.35);
+  wainscot(p, 60, 180, PANEL, { kind: 'panels', step: 120, seed: 'newton' });
+  const ELM = mix(C.umber, C.ochre, 0.25);
+  floor(p, 180, 820, ELM, { kind: 'planks', vx: 100, ink: shade(ELM, -0.5) });
+  skirting(p, 180, PANEL, ELM);
   // the open side window
   {
     const SF = shade(C.umber, 0.1);
