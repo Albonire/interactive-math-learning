@@ -1,6 +1,6 @@
 import { workshop } from '../kit/scenery';
 import { draw_actor } from '../kit/actors';
-import { Pt, arc, circle, ellipse, rect, smooth } from '../engine/geom';
+import { Pt, arc, circle, ellipse, rect, smooth, spline } from '../engine/geom';
 import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { rng } from '../engine/rng';
@@ -204,6 +204,9 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- students, seen from behind
   motes(p, 'chalk', { x0: -520, x1: 480, y0: 120, y1: 300 }, 28, { rho: 1.15, color: C.ivory, size: 2 });
   p.layer('fore', { rho: 1.35 });
+  // the back row is raised into the frame, so the lecture is watched over the
+  // students' heads and shoulders, not over the tops of five domes of hair
+  p.at({ y: -84 }, () => {
   // a long desk of oak, its top worn pale where elbows rest, an inkwell at each place
   const desk = rect(-820, 620, 1640, 200);
   p.fill(desk, C.cocoa, { w: 14, p: 1, angle: 2 });
@@ -212,11 +215,11 @@ function draw(p: Painter): void {
   p.pen([[-820, 646], [820, 646]], { w: 1.4, p: 0.7, dots: false });
   p.outline(desk, { w: 2, p: 0.8 });
   const students: Array<[number, string, string, 'short' | 'bob' | 'bun', string]> = [
-    [-620, C.charcoal, C.umber, 'short', C.skin1],
-    [-300, C.forest, C.cocoa, 'bob', C.skin2],
-    [40, C.brick, C.ochre, 'short', C.skin1],
-    [360, C.slate, C.charcoal, 'bun', C.skin2],
-    [660, C.plum, C.umber, 'short', C.skin1],
+    [-660, C.charcoal, C.umber, 'short', C.skin1],
+    [-390, C.forest, C.cocoa, 'bob', C.skin2],
+    [-110, C.brick, C.ochre, 'short', C.skin1],
+    [440, C.slate, C.charcoal, 'bun', C.skin2],
+    [710, C.plum, C.umber, 'short', C.skin1],
   ];
   for (const [x, coat, hair, style, skin] of students) {
     // subtle inward lean toward Noether's blackboard
@@ -291,20 +294,26 @@ function draw(p: Painter): void {
           )
         : smooth(
             [
-              [hx - 56, 476],
+              [hx - 57, 486],
               [hx - 59, 440],
               [hx - 34, 401],
               [hx + 34, 401],
               [hx + 59, 440],
-              [hx + 56, 476],
-              [hx + 28, 494],
-              [hx, 498],
-              [hx - 28, 494],
+              [hx + 57, 486],
+              [hx + 30, 505],
+              [hx, 510],
+              [hx - 30, 505],
             ],
             true,
             2
           );
     crayonHair(p, hairShape, hair, 1.15, { edge: 1.75, angle: 86, maxRows: 14, seed: `sthr${x}` });
+    // combed strands falling from the crown, and the window's sheen on the lit side
+    for (let k = -2; k <= 2; k++) {
+      const top = style === 'bun' ? 428 : 414;
+      p.pen(spline([[hx + k * 7, top], [hx + k * 17, 452], [hx + k * 21, style === 'bob' ? 500 : 492]], 6), { ink: hairInkOf(hair), w: 1.1, p: 0.5, dots: false });
+    }
+    p.pen(arc(hx, 450, 44, 42, -1.3, -0.4, 8), { ink: shade(hair, 0.4), w: 2.6, p: 0.6, dots: false });
 
     if (style === 'bun') {
       const bun = circle(hx, 406, 24, 16);
@@ -370,6 +379,7 @@ function draw(p: Painter): void {
     p.outline(neck, { ink: C.umber, w: 1.1, p: 0.84 });
     p.dot(iwX, iwY - 13.5, 4.2, C.night, 0.96);
   }
+  });
   void shade;
 
   // the snail and the five notches that turn up in every drawing
