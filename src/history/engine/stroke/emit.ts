@@ -622,7 +622,10 @@ export class StrokePainter implements Painter {
      * below the centre, unless that would starve a thin slanted part of the shape.
      */
     const reach = effW * 0.3;
-    const pull = effW * 0.42;
+    // Set back too far, the paper shows in the cusps between neighbouring rows'
+    // round ends wherever two surfaces butt together (a wall on a wainscot); a
+    // fifth of the width keeps those closed and halves what stands past the edge.
+    const pull = effW * 0.22;
     const rowSpans = (v: number): Array<[number, number]> => {
       const at = spans(rotPoly, v);
       if (reach < 1.5 || !at.length) return at;
@@ -704,10 +707,10 @@ export class StrokePainter implements Painter {
         for (let k = 0; k < ivs.length; k++) {
           const [u0, u1, edgeA, edgeC] = ivs[k];
           // A row's end, and the turn into the next row, are as round as the
-          // crayon is wide: set back from the outline by most of half that width,
-          // the ribbon itself reaches the outline and no further.
-          let a = u0 + (edgeA ? pull + (R() - 0.5) * inset : 0);
-          let c = u1 - (edgeC ? pull + (R() - 0.5) * inset : 0);
+          // crayon is wide: set back from the outline, so the ribbon itself ends
+          // near the outline instead of half a crayon past it.
+          let a = u0 + (edgeA ? pull + (R() - 0.5) * inset * 0.55 : 0);
+          let c = u1 - (edgeC ? pull + (R() - 0.5) * inset * 0.55 : 0);
           if (c - a < effW * 0.3) {
             const m = (u0 + u1) * 0.5;
             const h = Math.max(0.5, (u1 - u0) * 0.2);

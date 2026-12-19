@@ -54,7 +54,9 @@ export function floor(
   o: { kind?: 'planks' | 'tiles'; second?: string; vx?: number; lines?: number; ink?: string } = {}
 ): void {
   const shape = rect(-820, y0, 1640, y1 - y0);
-  p.fill(shape, color, { w: 18, angle: 4, p: 0.95, len: 160 });
+  // laid in long rows with a covering under-coat, so the floor is a solid surface
+  // with a straight line where it meets the wall, not a wash with the paper showing
+  p.bands(shape, [{ t: 0, color: shade(color, 0.06) }, { t: 1, color: shade(color, -0.06) }], { axis: 90, w: 18, angle: 4, p: 0.95, len: 160, under: 0.85 });
   const vx = o.vx ?? 0;
   const n = o.lines ?? 18;
   const R = rng('floor', `${y0}:${color}:${vx}`);

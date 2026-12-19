@@ -125,29 +125,72 @@ function rain(p: Painter): void {
   }
 }
 
-/** Babbage's difference engine fragment: columns of figure wheels in a brass frame. */
+/**
+ * Babbage's difference engine fragment: columns of figure wheels in a bronze frame.
+ * Every wheel is a short brass drum seen a little from above, its top face lit, its
+ * rim turning into shade on the right, the figure engraved on the front and the
+ * carry teeth standing along its upper edge. Solid metal, not a tint on the wall.
+ */
 function engine(p: Painter, x: number, y: number, w: number, h: number): void {
-  const base = rect(x - w / 2 - 20, y, w + 40, 40);
-  p.fill(base, C.umber, { w: 8, p: 1, passes: 1 });
+  const BR = C.brass;
+  const lit = mix(BR, C.ivory, 0.45);
+  const dark = shade(BR, -0.35);
+  // the mahogany plinth
+  const base = rect(x - w / 2 - 34, y, w + 68, 40);
+  p.glaze(rect(x - w / 2 - 40, y + 40, w + 80, 14), C.night, 0.28);
+  p.bands(base, [{ t: 0, color: shade(C.umber, 0.12) }, { t: 1, color: shade(C.umber, -0.14) }], { axis: 90, w: 6, angle: 1, p: 1, under: 0.9 });
+  p.pen([[x - w / 2 - 32, y + 3], [x + w / 2 + 32, y + 3]], { ink: mix(C.umber, C.ivory, 0.4), w: 1.3, p: 0.6, dots: false });
   p.outline(base, { w: 2, p: 0.8 });
+  // the bronze uprights at either end, each a square post lit on its left face
+  for (const sgn of [-1, 1]) {
+    const px = x + sgn * (w / 2 + 30);
+    const post = rect(px - 9, y - h - 10, 18, h + 10);
+    p.bands(post, [{ t: 0, color: mix(C.bronze, C.ivory, 0.25) }, { t: 0.4, color: C.bronze }, { t: 1, color: shade(C.bronze, -0.3) }], { axis: 0, w: 4, angle: 89, p: 1, under: 0.9 });
+    p.outline(post, { w: 1.5, p: 0.8 });
+  }
   const cols = 3;
+  const rows = 6;
   for (let c = 0; c < cols; c++) {
     const cx = x - w / 2 + (w / (cols - 1)) * c;
-    p.wax([[cx, y], [cx, y - h]], C.slate, { w: 10, p: 1, hand: 0 });
-    for (let r = 0; r < 6; r++) {
-      const cy = y - 40 - r * (h - 60) / 5;
-      const wheel = ellipse(cx, cy, 44, 13, 24);
-      p.fill(wheel, C.brass, { w: 4, p: 1, passes: 1 });
-      p.outline(wheel, { w: 1.6, p: 0.85 });
-      p.text(String((r * 3 + c * 7) % 10), cx, cy + 1, { size: 18, ink: 'dark' });
+    // the steel axle, lit along one side
+    p.wax([[cx, y], [cx, y - h]], C.slate, { w: 9, p: 1, hand: 0 });
+    p.wax([[cx - 2.5, y], [cx - 2.5, y - h]], mix(C.slate, C.ivory, 0.5), { w: 2, p: 0.8, hand: 0 });
+    for (let r = rows - 1; r >= 0; r--) {
+      const cy = y - 40 - (r * (h - 60)) / (rows - 1);
+      const rx = 44;
+      const ry = 11;
+      const dh = 14;
+      // the drum: its side, then its top face
+      const side: Pt[] = [...arc(cx, cy, rx, ry, 0, Math.PI, 14), ...arc(cx, cy + dh, rx, ry, Math.PI, 0, 14)];
+      p.bands(side, [{ t: 0, color: lit }, { t: 0.35, color: BR }, { t: 1, color: dark }], { axis: 0, w: 4, angle: 88, p: 1, under: 0.9 });
+      const top = ellipse(cx, cy, rx, ry, 28);
+      p.fill(top, mix(BR, C.ivory, 0.2), { w: 3, p: 1, passes: 1, under: 0.9, lit: 0 });
+      p.pen(arc(cx, cy, rx * 0.86, ry * 0.7, Math.PI * 1.1, Math.PI * 1.6, 8), { ink: lit, w: 1.4, p: 0.7, dots: false });
+      // the carry teeth along the near rim, and the axle through the face
+      for (let k = 0; k < 9; k++) {
+        const a = Math.PI * (0.1 + (k / 8) * 0.8);
+        const tx = cx + Math.cos(a) * rx;
+        const ty = cy + Math.sin(a) * ry;
+        p.pen([[tx, ty], [tx, ty + 3]], { ink: dark, w: 1.6, p: 0.8, dots: false, wobble: 0 });
+      }
+      p.spot(cx, cy, 4, C.slate);
+      p.outline(side, { w: 1.4, p: 0.85 });
+      p.outline(top, { w: 1.3, p: 0.8 });
+      // the figure on the front of the drum
+      p.text(String((r * 3 + c * 7) % 10), cx + 14, cy + dh * 0.72, { size: 12, ink: shade(BR, -0.6) });
     }
   }
+  // the cross bars of the frame
   for (const yy of [y - h, y - h * 0.5]) {
-    const bar = rect(x - w / 2 - 30, yy - 10, w + 60, 20);
-    p.fill(bar, C.brass, { w: 6, p: 1, passes: 1 });
-    p.outline(bar, { w: 1.8, p: 0.8 });
+    const bar = rect(x - w / 2 - 30, yy - 9, w + 60, 18);
+    p.bands(bar, [{ t: 0, color: lit }, { t: 0.45, color: BR }, { t: 1, color: dark }], { axis: 90, w: 4, angle: 1, p: 1, under: 0.9 });
+    p.glaze(rect(x - w / 2 - 30, yy + 9, w + 60, 8), C.night, 0.2);
+    for (const bx of [x - w / 2 - 22, x + w / 2 + 22]) {
+      p.spot(bx, yy, 3.4, dark);
+      p.dot(bx - 1, yy - 1, 1.2, C.ivory, 0.8);
+    }
+    p.outline(bar, { w: 1.6, p: 0.8 });
   }
-  for (const s of [-1, 1]) p.wax([[x + s * (w / 2 + 30), y], [x + s * (w / 2 + 30), y - h]], C.bronze, { w: 12, p: 1, hand: 0 });
 }
 
 /** A punched card from the Jacquard loom, as the Analytical Engine was to read them. */
