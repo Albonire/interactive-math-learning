@@ -77,6 +77,19 @@ function draw(p: Painter): void {
   const ELM = mix(C.umber, C.ochre, 0.25);
   floor(p, 180, 820, ELM, { kind: 'planks', vx: 100, ink: shade(ELM, -0.5) });
   skirting(p, 180, PANEL, ELM);
+  // the open side window lays a slanting pane of daylight across the boards, its
+  // cross bars in shadow, and lights the panelling a little where it falls short
+  {
+    const pane = (u0: number, u1: number, v0: number, v1: number): Pt[] => {
+      const at = (u: number, v: number): Pt => [lerp(SIDE.x0 - 120, SIDE.x1 - 40, u) - v * 260, lerp(200, 560, v)];
+      return [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)];
+    };
+    p.glaze(pane(0, 1, 0, 1), C.butter, 0.3);
+    p.glaze(pane(0.08, 0.92, 0.06, 0.94), mix(C.butter, C.ivory, 0.4), 0.22);
+    p.glaze(pane(0.47, 0.53, 0, 1), C.night, 0.16);
+    p.glaze(pane(0, 1, 0.47, 0.53), C.night, 0.16);
+    p.glaze(rect(SIDE.x0 - 60, 70, SIDE.x1 - SIDE.x0 + 40, 90), C.butter, 0.16);
+  }
   // the open side window
   {
     const SF = shade(C.umber, 0.1);

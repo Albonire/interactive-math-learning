@@ -2,7 +2,7 @@ import { workshop } from '../kit/scenery';
 import { draw_actor } from '../kit/actors';
 import { Pt, arc, circle, ellipse, rect, spline } from '../engine/geom';
 import { liveWaterRipples } from '../kit/paint';
-import { C, shade } from '../engine/palette';
+import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
 import { house } from '../kit/build';
@@ -274,6 +274,51 @@ function draw(p: Painter): void {
   for (const k of [-1, 1]) p.fill([[-600, -60 + k * 4], [-520, -60 + k * 4], [-540, -60 + k * 14], [-590, -60 + k * 14]], C.umber, { w: 4, p: 1, passes: 1 });
   p.wax([[-560, -60], [-560, -120]], C.bark, { w: 3, p: 1, hand: 0 });
   p.fill([[-560, -118], [-520, -70], [-560, -70]], C.ivory, { w: 4, p: 1, passes: 1 });
+
+  // the river holds the banks upside down: the shade of each quay just under it,
+  // and broken strokes of the island's coloured houses trembling below the island
+  p.layer('main');
+  p.clip(rect(-820, NORTH, 1640, SOUTH - NORTH), () => {
+    p.glaze(rect(-820, NORTH, 1640, 22), C.night, 0.18);
+    p.glaze(rect(-820, SOUTH - 26, 1640, 26), C.night, 0.14);
+    const RR = rng(ID, 'reflect');
+    const hues = [C.peach, C.butter, C.blush, C.brick, C.cream];
+    for (let k = 0; k < 70; k++) {
+      const x = -300 + RR() * 560;
+      const y = 150 + RR() * 66;
+      const l = 10 + RR() * 26;
+      const hue = hues[Math.floor(RR() * hues.length)];
+      if (BRIDGES.some((br) => br.a[0] > x - 34 && br.a[0] < x + l + 34)) continue;
+      p.wax([[x, y], [x + l, y + (RR() - 0.5) * 2]], hue, { w: 3 + RR() * 2, p: 0.45, hand: 0.2, alpha: 0.6 });
+    }
+    for (let k = 0; k < 30; k++) {
+      const x = 360 + RR() * 460;
+      const y = 118 + RR() * 30;
+      const l = 14 + RR() * 22;
+      if (BRIDGES.some((br) => br.a[0] > x - 34 && br.a[0] < x + l + 34)) continue;
+      p.wax([[x, y], [x + l, y]], mix(C.leaf, C.dusk, 0.35), { w: 3, p: 0.45, hand: 0.2, alpha: 0.6 });
+    }
+  });
+  // a waterman rowing his skiff slowly up the river, his oars dipping
+  p.layer('skiff', { rho: 1, anim: { pivot: [-470, 160], move: [-60, 0, 34, 0.3] } });
+  const bx = -470;
+  const by = 160;
+  p.glaze(ellipse(bx + 6, by + 10, 70, 8, 18), C.night, 0.22);
+  for (let k = 0; k < 3; k++) p.pen(arc(bx + 70 + k * 18, by + 6, 14 + k * 8, 3 + k, Math.PI * 0.9, Math.PI * 2.1, 8), { ink: mix(C.lilac, C.ivory, 0.5), w: 1.2, p: 0.6, dots: false });
+  const hull: Pt[] = [[bx - 62, by - 6], [bx + 58, by - 8], [bx + 44, by + 8], [bx - 50, by + 8]];
+  p.bands(hull, [{ t: 0, color: shade(C.umber, 0.2) }, { t: 1, color: shade(C.umber, -0.12) }], { axis: 90, w: 3, angle: 1, p: 1, under: 0.9 });
+  p.pen([[bx - 60, by - 5], [bx + 56, by - 7]], { ink: mix(C.umber, C.ivory, 0.45), w: 1.4, p: 0.7, dots: false });
+  p.outline(hull, { w: 1.4, p: 0.85 });
+  // the rower: his coat, his head and his hat, leaning into the stroke
+  const coat: Pt[] = [[bx - 14, by - 6], [bx + 4, by - 6], [bx + 2, by - 32], [bx - 10, by - 34]];
+  p.fill(coat, C.indigo, { w: 3, p: 1, passes: 1, lit: 0 });
+  p.outline(coat, { w: 1.1, p: 0.8 });
+  p.spot(bx - 2, by - 40, 6, C.peach);
+  p.fill([[bx - 10, by - 44], [bx + 6, by - 46], [bx + 4, by - 50], [bx - 8, by - 49]], C.charcoal, { w: 2, p: 1, passes: 1 });
+  for (const d of [-1, 1]) {
+    p.pen([[bx - 6, by - 22], [bx - 30 + d * 6, by + 14]], { ink: C.bark, w: 2.4, p: 1, dots: false, wobble: 0 });
+    p.pen(arc(bx - 30 + d * 6, by + 16, 8, 2, 0, Math.PI * 2, 10), { ink: mix(C.lilac, C.ivory, 0.55), w: 1, p: 0.6, dots: false });
+  }
 
   // 12fps Pregel river currents under the seven bridges of Konigsberg
   p.live('pregel-live', { rho: 0.85 }, (lp, t) => {
