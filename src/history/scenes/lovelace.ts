@@ -373,9 +373,12 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- the way in: the great wheel
   p.portal();
   p.layer('veil', { veil: true });
-  const face = offset(GEAR, 6);
+  const face = GEAR;
   p.fill(face, C.brass, { w: 12, p: 1, angle: 30 });
-  p.fill(circle(P.x + 30, P.y + 30, GEAR_R * 0.7, 40), C.bronze, { w: 8, p: 0.55, passes: 1, under: 0 });
+  // the web between rim and hub is cast thinner: a darker, hammered field with its own lit lip
+  const web = circle(P.x, P.y, 138, 48);
+  p.fill(web, mix(C.bronze, C.brass, 0.35), { w: 9, p: 1, angle: -34, lit: 0.7 });
+  p.pen(arc(P.x, P.y, 132, 132, Math.PI * 0.15, Math.PI * 0.95, 26), { ink: mix(C.brass, C.ivory, 0.5), w: 2, p: 0.6, dots: false });
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * TAU + 0.2;
     const spoke: Pt[] = [

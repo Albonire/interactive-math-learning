@@ -63,7 +63,7 @@ export interface LayerMesh {
  *   6: hw, 7: seed, 8: born, 9: sway (a_shape)
  * Byte slots (bytes 40..51):
  *   40..43: r, g, b, a (a_color)
- *   44..47: flags (bit0=side, bits1..2=cap, bits3..5=tool), press, b0, b1 (a_bind)
+ *   44..47: flags (bit0=side, bits1..2=cap, bits3..5=tool, bit6=runs on sideways, bit7=runs on up and down), press, b0, b1 (a_bind)
  *   48..51: wt, boil, swayPhase, body (a_anim)
  */
 export class MeshBuilder {
@@ -145,8 +145,36 @@ export class MeshBuilder {
     this.idx[this.ni++] = c;
   }
 
+  /**
+   * Marks the grounds. Seen through a wider portal a drawing has to run on past its own
+   * sheet, but only its walls, floors, skies and courses of brick may: a curtain or a
+   * hearth that merely crosses the rim would be drawn out into a long smear. What spans
+   * a good part of the sheet is a ground, and each mark is judged as a whole.
+   */
+  private flagGrounds(marks: number): void {
+    const box = new Float32Array(marks * 4);
+    for (let m = 0; m < marks; m++) box.set([Infinity, Infinity, -Infinity, -Infinity], m * 4);
+    const f = this.f;
+    for (let i = 0; i < this.nv; i++) {
+      const o = i * FSTRIDE;
+      const k = Math.max(0, Math.min(marks - 1, Math.round(f[o + 8]))) * 4;
+      box[k] = Math.min(box[k], f[o]);
+      box[k + 1] = Math.min(box[k + 1], f[o + 1]);
+      box[k + 2] = Math.max(box[k + 2], f[o]);
+      box[k + 3] = Math.max(box[k + 3], f[o + 1]);
+    }
+    for (let i = 0; i < this.nv; i++) {
+      const k = Math.max(0, Math.min(marks - 1, Math.round(f[i * FSTRIDE + 8]))) * 4;
+      const w = box[k + 2] - box[k];
+      const h = box[k + 3] - box[k + 1];
+      if (w >= 400 || h >= 1000) this.u[i * STRIDE + 44] |= 64;
+      if (h >= 400 || w >= 800) this.u[i * STRIDE + 44] |= 128;
+    }
+  }
+
   /** Normalizes mark indices into [0, 1] birth order and returns sliced transferable buffers. */
   finish(marks: number, order: Float32Array | null = null): LayerMesh {
+    if (marks > 0) this.flagGrounds(marks);
     const box = this.normalizeAndBox(marks, order);
     return {
       verts: this.buf.slice(0, this.nv * STRIDE),

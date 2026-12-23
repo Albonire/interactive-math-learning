@@ -971,7 +971,7 @@ export class ZoomView {
           flick,
           penLaw,
           bones: rig ? rig.mats : null,
-          extend: depth > 0 && !spec.anim && spec.rho < 1.2
+          extend: depth > 0 && spec.apron
             ? { pad: PAD, apron: PAD + (APRON - PAD) * (1 - smoothstep(0.75, 1, this.viewF)) }
             : undefined,
           haze: this.hazeOf(i, spec.rho, f, depth),

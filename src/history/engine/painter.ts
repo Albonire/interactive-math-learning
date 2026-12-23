@@ -95,6 +95,8 @@ export interface ScribbleOpts {
   alpha?: number;
   /** Width of the patches a wide shape is laid in, in scene units (default about 15 stroke widths). */
   patch?: number;
+  /** Rows stop well inside the outline: for wax laid over an exact coat of the same shape. */
+  within?: boolean;
   seed?: string | number;
 }
 
@@ -108,6 +110,7 @@ export interface LayOpts {
   maxRows?: number;
   tool?: 'wax' | 'pencil';
   patch?: number;
+  within?: boolean;
   seed?: string | number;
 }
 
@@ -265,6 +268,12 @@ export interface LayerOpts {
   anim?: Anim;
   /** A near layer that stays to the end of the step instead of fading. */
   hold?: boolean;
+  /**
+   * Whether what reaches the rim of the sheet runs on past it while the drawing is seen
+   * through a wider portal. Grounds do (every layer up to rho 1.2); a layer of things
+   * that merely cross the rim, a crown of leaves or a branch, should not be drawn out.
+   */
+  apron?: boolean;
   /** Redrawn dynamically at 12fps on the GPU. */
   live?: boolean;
   /** Articulated with a 32-bone GPU Rig. */
@@ -290,6 +299,7 @@ export interface LayerSpec {
   exit?: [number, number];
   anim: Anim | null;
   hold: boolean;
+  apron: boolean;
   /** True for 12fps live-redrawn dynamic stroke layers. */
   live?: boolean;
   /** True for 32-bone GPU-skinned puppet layers. */
@@ -362,6 +372,11 @@ export interface Painter {
     stops: Array<{ r: number; color: string }>,
     o?: { w?: number; p?: number; a0?: number; a1?: number; len?: number; clip?: Pt[]; seed?: string | number }
   ): void;
+  /**
+   * Turns a filled shape to the drawing's light: shade that follows its contour on the
+   * far side, a hatched core, a lit edge on the near one. fill() does this by itself.
+   */
+  model(shape: Pt[], color: string, o?: { lit?: number; tint?: string; hatch?: boolean; angle?: number }): void;
   glaze(shape: Pt[], color: string, alpha: number): void;
   light(cx: number, cy: number, r: number, color: string, alpha: number): void;
   spot(x: number, y: number, r: number, color: string, p?: number): void;
@@ -466,6 +481,7 @@ export class RasterPainter implements Painter {
         exit: o.exit,
         anim: o.anim ?? null,
         hold: !!o.hold,
+        apron: o.apron ?? (!o.anim && (o.rho ?? 1) < 1.2),
         box: null,
         count: 0,
       };
@@ -1066,6 +1082,16 @@ export class RasterPainter implements Painter {
       c.closePath();
       c.fill();
     });
+  }
+
+  /** The raster engine shades with a wash over the side away from the light. */
+  model(shape: Pt[], color: string, o: { lit?: number; tint?: string; hatch?: boolean; angle?: number } = {}): void {
+    if (shape.length < 3) return;
+    const b = bbox(shape);
+    const [lx, ly] = this.lightDir;
+    const dx = -lx * (b.x1 - b.x0) * 0.62;
+    const dy = -ly * (b.y1 - b.y0) * 0.62;
+    this.clip(shape, () => this.glaze(shape.map(([x, y]) => [x + dx, y + dy] as Pt), shade(color, -0.3), 0.3 * (o.lit ?? 0.5)));
   }
 
   /** Translucent pigment wash softly absorbed into the paper tooth (glows, shadows, glazes). */

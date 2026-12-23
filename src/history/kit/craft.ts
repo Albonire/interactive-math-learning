@@ -81,51 +81,13 @@ export function crayonCloth(
     p: 0.86,
     angle: ang,
     gap: 0.54,
-    register: clamp(1.5 * s, 0.7, 2.8),
+    register: 0,
+    within: true,
     maxRows: rows,
     seed: o.seed,
   });
-  const [lx, ly] = p.lightDir;
-  const lightX = lx <= 0 ? -1 : 1;
-  p.clip(shape, () => {
-    const shPoly = sidePlane(shape, -lightX, -ly, 0.48);
-    const shCol = pale ? mix(color, '#c9c2d6', 0.36) : mix(shade(color, -0.24), '#232e66', 0.22);
-    p.scribble(shPoly, {
-      color: shCol,
-      w: w * 0.84,
-      p: pale ? 0.52 : 0.6,
-      alpha: pale ? 0.58 : 0.74,
-      angle: ang + 44,
-      gap: 0.72,
-      maxRows: Math.max(8, Math.round(rows * 0.6)),
-      register: 1.4,
-      seed: `${o.seed ?? ''}sh`,
-    });
-    if (o.hatch !== false) {
-      p.hatch(shPoly, {
-        tool: 'pencil',
-        ink: pale ? mix(color, '#8f88a8', 0.55) : shade(color, -0.44),
-        angle: lightX < 0 ? 54 : 126,
-        gap: clamp(6.4 * s, 4.4, 10),
-        w: clamp(1.2 * s, 0.85, 1.85),
-        p: pale ? 0.36 : 0.44,
-        curve: 0.05,
-        seed: `${o.seed ?? ''}ht`,
-      });
-    }
-    const litPoly = sidePlane(shape, lightX, ly, 0.66);
-    p.scribble(litPoly, {
-      color: mix(color, '#fff5dc', pale ? 0.45 : 0.28),
-      w: w * 0.72,
-      p: 0.5,
-      alpha: 0.6,
-      angle: ang - 22,
-      gap: 0.78,
-      maxRows: Math.max(6, Math.round(rows * 0.45)),
-      register: 1.2,
-      seed: `${o.seed ?? ''}lt`,
-    });
-  });
+  // the folds turn from the light along the garment's own contour
+  p.model(shape, color, { lit: pale ? 0.5 : 0.72, tint: pale ? '#8f88a8' : '#232e66', hatch: o.hatch });
 
   const edge = o.edge ?? 2.15;
   if (edge > 0) {
@@ -183,40 +145,14 @@ export function crayonSkin(
     p: 0.9,
     angle: ang,
     gap: 0.48,
-    register: clamp(1.1 * s, 0.45, 2.0),
+    register: 0,
+    within: true,
     maxRows: rows,
     seed: o.seed,
   });
 
-  if (o.shadow !== false) {
-    const [lx, ly] = p.lightDir;
-    const lightX = lx <= 0 ? -1 : 1;
-    p.clip(shape, () => {
-      // soft narrow crescent shadow hugging only the outer rim away from light (never splitting a face in half)
-      const shPoly = sidePlane(shape, -lightX, -ly, 0.74);
-      p.scribble(shPoly, {
-        color: mix(shade(skin, -0.14), '#8c3b2b', 0.16),
-        w: w * 0.72,
-        p: 0.46,
-        alpha: 0.44,
-        angle: ang + 36,
-        gap: 0.72,
-        maxRows: Math.max(5, Math.round(rows * 0.42)),
-        seed: `${o.seed ?? ''}sks`,
-      });
-      const rimPoly = sidePlane(shape, lightX, ly, 0.76);
-      p.scribble(rimPoly, {
-        color: mix(skin, '#ffe4bc', 0.22),
-        w: w * 0.62,
-        p: 0.44,
-        alpha: 0.48,
-        angle: ang - 18,
-        gap: 0.78,
-        maxRows: Math.max(4, Math.round(rows * 0.36)),
-        seed: `${o.seed ?? ''}skl`,
-      });
-    });
-  }
+  // a narrow warm shade along the side turned from the light, never across a face
+  if (o.shadow !== false) p.model(shape, skin, { lit: 0.34, tint: '#8c3b2b', hatch: false });
 
   const edge = o.edge ?? 1.95;
   if (edge > 0) {
@@ -257,7 +193,8 @@ export function crayonHair(
     p: 0.9,
     angle: ang,
     gap: 0.48,
-    register: clamp(1.3 * s, 0.6, 2.4),
+    register: 0,
+    within: true,
     maxRows: rows,
     seed: o.seed,
   });

@@ -155,10 +155,11 @@ function draw(p: Painter): void {
   // green-bar listing paper: pale green bands between the tractor holes, and the
   // fanfold, each panel tilted a little toward or away from the light
   p.clip(sheet, () => {
-    for (let y = SHEET.y0 + 54; y < SHEET.y1; y += 72) p.glaze(rect(SHEET.x0 + 30, y, SHEET.x1 - SHEET.x0 - 60, 36), GREENBAR, 0.5);
+    // the bands are printed on the paper at the mill: flat and crisp-edged, not crayoned
+    for (let y = SHEET.y0 + 54; y < SHEET.y1; y += 72) p.flat(rect(SHEET.x0 + 30, y, SHEET.x1 - SHEET.x0 - 60, 36), GREENBAR, 0.3);
     for (let y = SHEET.y0, k = 0; y < SHEET.y1; y += 120, k++) {
-      if (k % 2) p.glaze(rect(SHEET.x0, y, SHEET.x1 - SHEET.x0, 120), C.slate, 0.1);
-      else p.glaze(rect(SHEET.x0, y, SHEET.x1 - SHEET.x0, 26), C.white, 0.3);
+      if (k % 2) p.flat(rect(SHEET.x0, y, SHEET.x1 - SHEET.x0, 120), C.slate, 0.07);
+      else p.flat(rect(SHEET.x0, y, SHEET.x1 - SHEET.x0, 26), C.white, 0.22);
     }
     for (const x of [SHEET.x0 + 30, SHEET.x1 - 30]) {
       for (let y = SHEET.y0 + 4; y < SHEET.y1; y += 10) p.pen([[x, y], [x, y + 4]], { ink: C.ash, w: 1, p: 0.6, dots: false, wobble: 0 });

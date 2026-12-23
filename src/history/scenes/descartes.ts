@@ -10,6 +10,7 @@ import { curtain, frameBar, groundShadow, stool, table, woodGrain } from '../kit
 import { book, candle, candleHalo, globeStand } from '../kit/props';
 import { snail, tally } from '../kit/motif';
 import { SceneDef, portalOf } from './types';
+import { offset } from './shapes';
 
 const ID = 'descartes';
 const P = portalOf(ID);
@@ -408,9 +409,12 @@ function draw(p: Painter): void {
   p.glaze(rect(-820, fy, 1640, 40), C.night, 0.12);
   // the window's light lying across the tiles, with the shadow of its cross
   const patch: Pt[] = [[WX0 - 40, fy + 30], [WX1 - 60, fy + 30], [WX1 - 200, 640], [WX0 - 260, 640]];
-  p.glaze(patch, C.butter, 0.26);
+  // sunlight through a window falls in a patch with a clean edge: laid flat, so it
+  // warms the stones it crosses instead of clouding them with pale crayon
+  p.flat(patch, mix(C.butter, C.ivory, 0.3), 0.16);
+  p.flat(offset(patch, -18), mix(C.butter, C.ivory, 0.5), 0.08);
   const midT = (P.x + HALF + 10 - WX0) / (WX1 - WX0);
-  p.glaze([[lerp(WX0 - 40, WX1 - 60, midT) - 8, fy + 30], [lerp(WX0 - 40, WX1 - 60, midT) + 8, fy + 30], [lerp(WX0 - 260, WX1 - 200, midT) + 14, 640], [lerp(WX0 - 260, WX1 - 200, midT) - 14, 640]], C.night, 0.14);
+  p.flat([[lerp(WX0 - 40, WX1 - 60, midT) - 8, fy + 30], [lerp(WX0 - 40, WX1 - 60, midT) + 8, fy + 30], [lerp(WX0 - 260, WX1 - 200, midT) + 14, 640], [lerp(WX0 - 260, WX1 - 200, midT) - 14, 640]], mix(C.night, C.charcoal, 0.4), 0.14);
 
   // 12fps live ceiling fly with real-time Cartesian (x, y) coordinate projections + candle flame
   p.live('cartesian-fly', { rho: 1 }, (lp, t) => {

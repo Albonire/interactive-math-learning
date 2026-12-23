@@ -100,12 +100,12 @@ void main() {
     }
   }
 
-  // 2. Extend portal apron for far backdrop layers
+  // 2. The grounds run on past the sheet, out to the portal's apron
   if (uExtend.x > 0.5) {
     float pad = uExtend.y;
     float apron = uExtend.z;
-    if (abs(pos.x) > pad - 24.0) pos.x = sign(pos.x) * apron;
-    if (abs(pos.y) > pad - 24.0) pos.y = sign(pos.y) * apron;
+    if ((a_bind.x & 64u) != 0u && abs(pos.x) > pad - 24.0) pos.x = sign(pos.x) * apron;
+    if ((a_bind.x & 128u) != 0u && abs(pos.y) > pad - 24.0) pos.y = sign(pos.y) * apron;
   }
 
   // 3. Layer-level rigid or bend animation
@@ -224,14 +224,14 @@ float n1(float x, float s) {
 }
 
 // Zoom-invariant 2-octave cellulose paper tooth dragged subtly along stroke tangent
-vec3 sampleTooth(vec2 p, vec2 tanDir, float drag) {
+vec3 sampleTooth(vec2 p, vec2 tanDir, float drag, vec2 shift) {
   float lod = log2(max(1e-6, uUnitsPerPx * uGrainPx));
   float o = floor(lod);
   float fr = smoothstep(0.0, 1.0, lod - o);
   float s0 = exp2(o) * 512.0;
   vec2 q = p - tanDir * (dot(p, tanDir) * drag);
-  vec3 a = texture(uTooth, q / s0 + vec2(0.17, 0.43)).rgb;
-  vec3 b = texture(uTooth, q / (s0 * 2.0) + vec2(0.61, 0.19)).rgb;
+  vec3 a = texture(uTooth, q / s0 + vec2(0.17, 0.43) + shift).rgb;
+  vec3 b = texture(uTooth, q / (s0 * 2.0) + vec2(0.61, 0.19) + shift).rgb;
   return mix(a, b, fr);
 }
 
@@ -290,7 +290,10 @@ void main() {
   float alpha = v_color.a;
   float aq = abs(q);
   float aa = max(fwidth(aq), uUnitsPerPx / max(0.35, hw));
-  vec3 tooth = sampleTooth(v_p, v_tan, v_tool == 0u ? 0.14 : 0.05);
+  // Each flat coat meets the paper a little differently: if they all skipped the same
+  // pits, a glow of ten thin coats would come out spotted with bare paper.
+  vec2 shift = v_flat == 1u ? vec2(h1(seed * 0.37 + 2.1), h1(seed * 0.53 + 9.7)) : vec2(0.0);
+  vec3 tooth = sampleTooth(v_p, v_tan, v_tool == 0u ? 0.14 : 0.05, shift);
 
   float cov = 1.0;
 
@@ -318,7 +321,12 @@ void main() {
     // pale dry drag streaks on wide wax strokes
     float dragNoise = n1(s / 24.0, seed + q * 3.1);
     col = mix(col, col * 1.08 + vec3(0.03), (1.0 - grain) * 0.22 * dragNoise);
-    col *= mix(0.94, 1.04, tooth.r);
+    // Pressed hard, wax is burnished into the pits as well: the tooth then shows as a
+    // darker grain of the same colour, not as specks of whatever lies beneath.
+    // A coat cut to an outline is the ground the rows are laid on, so it covers sooner.
+    float burnish = v_flat == 1u ? smoothstep(0.78, 0.92, press) : smoothstep(0.92, 1.12, press);
+    cov = max(cov, shape * burnish * 0.86);
+    col *= mix(mix(0.94, 0.86, burnish), 1.04, smoothstep(0.1, 0.75, tooth.r));
   } else if (v_tool == 1u) {
     // BALLPOINT PEN: start/end ink pooling blobs, micro roller skips, 5-tier density & violet-copper sheen
     float blobS = step(0.60, h1(seed * 7.3)) * (1.0 - smoothstep(0.0, hw * 4.2, s)) * 0.28;

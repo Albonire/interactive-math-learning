@@ -105,6 +105,9 @@ const pByte = (p: number) => Math.round(clamp(p / 1.25, 0, 1) * 255);
 const bByte = (b: number) => Math.round(clamp(b / 2, 0, 1) * 255);
 const uByte = (v: number) => Math.round(clamp(v, 0, 1) * 255);
 
+/** Past this, a mark reaches the rim of the drawing and is stretched to fill a wider portal. */
+const RIM = 786;
+
 export class StrokePainter implements Painter {
   private readonly layersMap = new Map<string, StrokeLayer>();
   private cur!: StrokeLayer;
@@ -202,6 +205,7 @@ export class StrokePainter implements Painter {
         exit: o.exit,
         anim: o.anim ?? null,
         hold: !!o.hold,
+        apron: o.apron ?? (!o.anim && (o.rho ?? 1) < 1.2),
         live: !!o.live,
         rig: !!o.rig,
         box: null,
@@ -621,17 +625,24 @@ export class StrokePainter implements Painter {
      * dark wood). Each span is narrowed to what is still inside a little above and
      * below the centre, unless that would starve a thin slanted part of the shape.
      */
-    const reach = effW * 0.3;
+    const reach = effW * (o.within ? 0.5 : 0.3);
     // Set back too far, the paper shows in the cusps between neighbouring rows'
     // round ends wherever two surfaces butt together (a wall on a wainscot); a
     // fifth of the width keeps those closed and halves what stands past the edge.
-    const pull = effW * 0.22;
+    // Over an exact coat there is no paper to show, so the rows stop well inside it.
+    const pull = effW * (o.within ? 0.54 : 0.22);
+    // and there a hand's unevenness only ever falls short of the line
+    const ragged = () => (o.within ? R() * 0.5 : R() - 0.5) * inset * 0.55;
+    const rim = (u: number, v: number): boolean => {
+      const [x, y] = toWorld(u, v);
+      return Math.abs(x) > RIM || Math.abs(y) > RIM;
+    };
     const rowSpans = (v: number): Array<[number, number]> => {
       const at = spans(rotPoly, v);
       if (reach < 1.5 || !at.length) return at;
       const above = spans(rotPoly, v - reach);
       const below = spans(rotPoly, v + reach);
-      return at.map(([u0, u1]) => {
+      return at.flatMap(([u0, u1]): Array<[number, number]> => {
         let s0 = u0;
         let s1 = u1;
         for (const side of [above, below]) {
@@ -649,11 +660,18 @@ export class StrokePainter implements Painter {
           if (best > 0) {
             s0 = Math.max(s0, b0);
             s1 = Math.min(s1, b1);
+          } else if (o.within && !rim((u0 + u1) / 2, v)) {
+            // half the ribbon would stand outside, and the coat beneath already covers here
+            return [];
           }
         }
-        return s1 - s0 >= (u1 - u0) * 0.45 ? ([s0, s1] as [number, number]) : ([u0, u1] as [number, number]);
+        if (o.within) return s1 - s0 > effW * 0.4 ? [[s0, s1]] : [];
+        return s1 - s0 >= (u1 - u0) * 0.45 ? [[s0, s1]] : [[u0, u1]];
       });
     };
+    // over an exact coat, the turn from one row to the next never runs across a notch
+    const notched = !!o.within && rotPoly.length > 4;
+    const insideAt = (u: number, v: number): boolean => spans(rotPoly, v).some(([a, c]) => u >= a && u <= c);
     const emitChain = (chain: Pt[]) => {
       if (chain.length < 2) return;
       const traced = traceHand(chain, { w: effW, hand: o.hand ?? 0.55, seed: this.salt + chain.length, eps: clamp(effW * 0.14, 0.4, 1.8) }).pts;
@@ -709,8 +727,8 @@ export class StrokePainter implements Painter {
           // A row's end, and the turn into the next row, are as round as the
           // crayon is wide: set back from the outline, so the ribbon itself ends
           // near the outline instead of half a crayon past it.
-          let a = u0 + (edgeA ? pull + (R() - 0.5) * inset * 0.55 : 0);
-          let c = u1 - (edgeC ? pull + (R() - 0.5) * inset * 0.55 : 0);
+          let a = u0 + (edgeA ? (rim(u0, v) ? effW * 0.1 : pull) + ragged() : 0);
+          let c = u1 - (edgeC ? (rim(u1, v) ? effW * 0.1 : pull) + ragged() : 0);
           if (c - a < effW * 0.3) {
             const m = (u0 + u1) * 0.5;
             const h = Math.max(0.5, (u1 - u0) * 0.2);
@@ -727,6 +745,11 @@ export class StrokePainter implements Painter {
           const midU = (startU + endU) * 0.5;
           const sag = (R() - 0.5) * Math.min(step * 0.4, (c - a) * 0.04);
           // break chain if jump is too wide or chain gets long
+          if (chain.length > 0 && notched && !insideAt((lastU + startU) / 2, (lastV + v) / 2)) {
+            local(chain);
+            chain = [];
+            rowsInChain = 0;
+          }
           if (chain.length > 0 && (Math.abs(startU - lastU) > Math.max(effW * 4.5, Math.min(spanU, width) * 0.45) || rowsInChain >= 10)) {
             local(chain);
             chain = [];
@@ -783,6 +806,7 @@ export class StrokePainter implements Painter {
         maxRows: o.maxRows ?? (i === 0 ? 26 : 18),
         tool: o.tool ?? 'wax',
         patch: o.patch,
+        within: o.within,
         seed: `${o.seed ?? ''}:lay:${i}`,
       });
     }
@@ -807,16 +831,20 @@ export class StrokePainter implements Painter {
     const passes = o.passes ?? (span > 45 ? 2 : 1);
     const vary = o.vary ?? 0.07;
 
-    // An asked-for under-colour, so that a sheet of paper or a board laid over
-    // something else covers it rather than letting it show through the gaps between
-    // the rows: an exact flat coat cut to the shape. Wide under-rows with round ends
-    // ran tens of units past the edge and left a pale halo round a saucer or a page.
-    if (o.under !== undefined && o.under >= 0.5) {
-      // the old under-rows drew one seed from the stream here: keep the count, so
-      // every mark after this one keeps its own grain
-      const RU = this.next(`${o.seed ?? ''}under`);
-      if (!this.runtimeOnly) this.emitFlat(this.clipPieces(this.xfPts(shape)), shade(color, 0.03), clamp(o.under, 0.5, 1) * p * 0.86, RU() * 1000);
+    // Every opaque shape first gets an exact flat coat cut to its outline, a shade
+    // deeper than the wax over it: the colour then ends where the outline does, and
+    // the gaps between rows show the same crayon laid thinner instead of bare paper or
+    // whatever stands behind. Paler washes only get one when they ask for it.
+    const solid = p >= 0.85 && span >= 7 && o.under !== 0;
+    const asked = o.under !== undefined && o.under >= 0.5;
+    // the old under-rows drew one seed from the stream here: keep the count, so
+    // every mark after this one keeps its own grain
+    if (asked) this.next(`${o.seed ?? ''}under`);
+    if (solid || asked) {
+      const alpha = solid ? 0.94 : clamp(o.under ?? 0.5, 0.5, 1) * p * 0.86;
+      this.emitFlat(this.clipPieces(this.xfPts(shape)), shade(color, solid ? -0.05 : 0.03), alpha, this.salt * 7.31);
     }
+    const within = solid || asked;
 
     if (passes >= 2 || o.cross) {
       const c2 = vary > 0 ? shade(color, (R() < 0.5 ? 1 : -1) * vary) : color;
@@ -829,6 +857,7 @@ export class StrokePainter implements Painter {
         register: clamp(w * 0.2, 1.2, 4.5),
         maxRows: span > 900 ? 34 : 24,
         patch: o.len ? o.len * 1.6 : undefined,
+        within,
         seed: o.seed,
       });
     } else {
@@ -841,26 +870,33 @@ export class StrokePainter implements Painter {
         register: clamp(w * 0.18, 0.8, 3.5),
         maxRows: span > 900 ? 32 : 22,
         patch: o.len ? o.len * 1.6 : undefined,
+        within,
         seed: o.seed,
       });
     }
     const lit = o.lit ?? (span >= 50 && span <= 560 ? 0.5 : 0);
-    if (lit > 0.02) this.model(shape, color, lit, w, p, angle, R);
+    if (lit > 0.02 && p >= 0.7) this.model(shape, color, { lit });
     if (o.edge && o.edge > 0) {
       this.wax(shape, color, { w: o.edge, p: p * 0.85, closed: true, hand: 0.65 });
     }
   }
 
   /**
-   * Models a filled shape by the drawing's light: a cool, denser coat on the side
-   * turned away from it, a pencil hatch in the core of that shadow, and a pale warm
-   * pass along the edge that faces the light. Every shape of a drawing turns to the
-   * same light, which is most of what keeps the picture in one key.
+   * Models a filled shape by the drawing's light. The shade is what the shape leaves
+   * bare of itself when it is slid a little toward the light, so it follows the
+   * contour the way a hand shades a pot, a fold or the end of a beam; the lit edge is
+   * the same thing slid the other way. A pencil hatch deepens the core of the shade.
+   * Every shape of a drawing turns to the same light, which is most of what keeps
+   * the picture in one key.
    */
-  private model(shape: Pt[], color: string, lit: number, w: number, p: number, angle: number, R: Rng): void {
+  model(shape: Pt[], color: string, o: { lit?: number; tint?: string; hatch?: boolean; angle?: number } = {}): void {
+    const R = this.next('model');
+    if (this.runtimeOnly || shape.length < 3) return;
+    const lit = o.lit ?? 0.5;
+    const cool = o.tint ?? '#332d58';
     const [r, g, bl] = hexToRgb(color);
     const luma = 0.299 * r + 0.587 * g + 0.114 * bl;
-    if (luma < 52) return;
+    if (luma < 34) return;
     const m = this.xformStack[this.xformStack.length - 1];
     // the light's direction in the shape's own units
     const [lx0, ly0] = this.atmos.light;
@@ -869,75 +905,51 @@ export class StrokePainter implements Painter {
     const ll = Math.hypot(lx, ly) || 1;
     lx /= ll;
     ly /= ll;
-    let t0 = Infinity;
-    let t1 = -Infinity;
-    let cx = 0;
-    let cy = 0;
-    for (const [x, y] of shape) {
-      const t = x * lx + y * ly;
-      t0 = Math.min(t0, t);
-      t1 = Math.max(t1, t);
-      cx += x;
-      cy += y;
+    // how thick the shape is: half the side of a square, the width of a strip
+    let area = 0;
+    let round = 0;
+    for (let i = 0; i < shape.length; i++) {
+      const [x0, y0] = shape[i];
+      const [x1, y1] = shape[(i + 1) % shape.length];
+      area += x0 * y1 - x1 * y0;
+      round += Math.hypot(x1 - x0, y1 - y0);
     }
-    cx /= shape.length;
-    cy /= shape.length;
-    const T = t1 - t0;
-    if (T < 10) return;
-    const big = T * 4 + 400;
-    const px = -ly;
-    const py = lx;
-    // the part of the plane with t below tc, as a quad around the shape
-    const below = (tc: number, wob: number): Pt[] => {
-      const c0 = (tc - (cx * lx + cy * ly));
-      const ox = cx + lx * c0;
-      const oy = cy + ly * c0;
-      const pts: Pt[] = [];
-      const n = 7;
-      for (let i = 0; i <= n; i++) {
-        const k = (i / n - 0.5) * 2;
-        const d = (R() - 0.5) * wob;
-        pts.push([ox + px * big * k + lx * d, oy + py * big * k + ly * d]);
-      }
-      pts.push([ox + px * big - lx * big, oy + py * big - ly * big]);
-      pts.push([ox - px * big - lx * big, oy - py * big - ly * big]);
-      return pts;
+    const thick = (2 * Math.abs(area)) / Math.max(1, round);
+    if (thick < 7) return;
+    const seed = R() * 1000;
+    const shadeOf = (d: number) => this.crescent(shape, lx * d, ly * d);
+    const half = shadeOf(clamp(thick * 0.34, 2.5, 48));
+    const core = shadeOf(clamp(thick * 0.14, 1.4, 20));
+    const edge = shadeOf(-clamp(thick * 0.08, 1.2, 9));
+    const lay = (pieces: Pt[][], col: string, alpha: number, press: number, k: number) => {
+      const world = pieces.flatMap((q) => this.clipPieces(this.xfPts(q)));
+      if (world.length) this.emitFlat(world, col, alpha, seed + k, press);
     };
-    const across = (Math.atan2(ly, lx) * 180) / Math.PI + 90;
-    const dark = shade(color, -0.17 * lit - 0.04);
-    // half tone, then the core of the shadow
-    this.clip(below(t0 + T * 0.56, T * 0.08), () =>
-      this.scribble(shape, { color: dark, w: w * 0.86, p: p * (0.42 + 0.26 * lit), angle: angle + 38, gap: 0.78, register: 2, maxRows: 18, alpha: 0.78, seed: `lit:${angle}` })
-    );
-    this.clip(below(t0 + T * 0.3, T * 0.06), () =>
-      this.scribble(shape, { color: shade(color, -0.26 * lit - 0.06), w: w * 0.72, p: p * (0.5 + 0.3 * lit), angle: across + (R() - 0.5) * 24, gap: 0.82, register: 1.6, maxRows: 14, alpha: 0.82, seed: `core:${angle}` })
-    );
-    if (lit >= 0.3 && T >= 46 && T <= 460) {
-      this.clip(below(t0 + T * 0.4, T * 0.1), () =>
-        this.hatch(shape, { angle: across + 42 + (R() - 0.5) * 16, gap: clamp(T * 0.05, 5.5, 11), ink: shade(color, -0.5), w: clamp(T * 0.009, 1, 1.9), p: 0.32 + lit * 0.18, len: clamp(T * 0.32, 22, 90), tool: 'pencil', seed: `hatch:${angle}` })
-      );
+    lay(half, shade(mix(color, cool, 0.13), -0.2 * lit - 0.05), 0.4 + 0.3 * lit, 0.62, 1);
+    if (o.hatch !== false && thick >= 24 && thick <= 420) {
+      const across = (Math.atan2(ly, lx) * 180) / Math.PI + 90;
+      for (const q of half) {
+        this.clip(q, () =>
+          this.hatch(q, { angle: o.angle ?? across + 42 + (R() - 0.5) * 16, gap: clamp(thick * 0.05, 5.5, 11), ink: shade(color, -0.5), w: clamp(thick * 0.009, 1, 1.9), p: 0.3 + lit * 0.18, len: clamp(thick * 0.32, 22, 90), tool: 'pencil', seed: 'model-hatch' })
+        );
+      }
     }
-    // the lit edge
-    this.clip(this.flip(below(t1 - T * 0.2, T * 0.05), cx, cy, lx, ly), () =>
-      this.scribble(shape, { color: mix(color, '#fff4d8', 0.26 + 0.2 * lit), w: w * 0.7, p: 0.4 + 0.18 * lit, angle: across + (R() - 0.5) * 20, gap: 0.86, register: 1.4, maxRows: 10, alpha: 0.7, seed: `light:${angle}` })
-    );
+    lay(core, shade(mix(color, cool, 0.17), -0.28 * lit - 0.08), 0.42 + 0.3 * lit, 0.7, 2);
+    lay(edge, mix(color, '#fff4d8', 0.3 + 0.24 * lit), 0.5 + 0.3 * lit, 0.6, 3);
   }
 
-  /** The quad on the other side of the same line: reflects it through the line's centre along the light. */
-  private flip(q: Pt[], cx: number, cy: number, lx: number, ly: number): Pt[] {
-    // the first 8 points lie on the line; mirror the two far corners across it
-    const line = q.slice(0, q.length - 2);
-    const [ax, ay] = line[0];
-    const [bx, by] = line[line.length - 1];
-    const mx = (ax + bx) / 2;
-    const my = (ay + by) / 2;
-    const far = q.slice(q.length - 2).map(([x, y]) => {
-      const d = (x - mx) * lx + (y - my) * ly;
-      return [x - 2 * d * lx, y - 2 * d * ly] as Pt;
-    });
-    void cx;
-    void cy;
-    return [...line, ...far];
+  /** What is left of a shape when a copy of it, slid by (dx, dy), is taken away. */
+  private crescent(shape: Pt[], dx: number, dy: number): Pt[][] {
+    const ring = shape.map(([x, y]) => [x, y] as [number, number]);
+    ring.push(ring[0]);
+    try {
+      return polygonClipping
+        .difference([[ring]], [[ring.map(([x, y]) => [x + dx, y + dy] as [number, number])]])
+        .filter((poly) => poly.length === 1)
+        .map((poly) => poly[0].slice(0, -1).map(([x, y]) => [x, y] as Pt));
+    } catch {
+      return [];
+    }
   }
 
   bands(shape: Pt[], stops: Stop[], o: WaxOpts & { axis?: number } = {}): void {
@@ -975,7 +987,9 @@ export class StrokePainter implements Painter {
     // tooth leaves in the wax show the colour beneath rather than bare paper. On a
     // night sky bare paper reads as falling snow; on a pale one a little of it may
     // still sparkle, so the under-coat is thinner the lighter the colour.
-    if (o.under !== undefined && o.under >= 0.5) {
+    const solid = p >= 0.85 && o.under !== 0;
+    const coat = solid || (o.under !== undefined && o.under >= 0.5);
+    if (coat) {
       // cut exactly to the shape in strips across the rows, each in the gradient's
       // colour where it lies: wide under-rows with round ends ran tens of units past
       // the shape and laid a torn band over whatever it met
@@ -1013,19 +1027,26 @@ export class StrokePainter implements Painter {
         const col = pickStop(stops, gt, () => 0.5);
         const [r, g, bl] = hexToRgb(col);
         const dark = 1 - (0.299 * r + 0.587 * g + 0.114 * bl) / 255;
-        this.emitFlat(pieces, col, clamp(o.under, 0, 1) * lerp(0.5, 1, clamp(dark * 1.3, 0, 1)), RU() * 1000);
+        this.emitFlat(pieces, shade(col, -0.03), solid ? 0.94 : clamp(o.under ?? 0.5, 0, 1) * lerp(0.5, 1, clamp(dark * 1.3, 0, 1)), RU() * 1000);
       }
     }
 
     // rows are laid in strokes of varied length that overlap where they meet, so
     // a sky or a wall reads as many passes of a crayon, not as ruled stripes
     const len = o.len ?? 0;
-    for (let v = b.y0 + step * 0.4; v <= b.y1; v += step * (0.84 + R() * 0.32)) {
+    // over an exact coat the rows stop inside the outline, except at the drawing's rim
+    const pullAt = (u: number, v: number): number => {
+      const [x, y] = toWorld(u, v);
+      return coat && Math.abs(x) < RIM && Math.abs(y) < RIM ? effW * 0.34 : -effW * 0.2;
+    };
+    const lip = coat && spanV > effW * 1.6 ? effW * 0.4 : step * 0.4;
+    for (let v = b.y0 + lip; v <= b.y1 - (coat && spanV > effW * 1.6 ? effW * 0.3 : 0); v += step * (0.84 + R() * 0.32)) {
       const ivs = spans(rotPoly, v);
       for (const [u0, u1] of ivs) {
         if (u1 - u0 < 1) continue;
-        const a0 = u0 - effW * 0.2;
-        const c0 = u1 + effW * 0.2;
+        const a0 = u0 + pullAt(u0, v);
+        const c0 = u1 - pullAt(u1, v);
+        if (c0 - a0 < 1) continue;
         const dashes: Array<[number, number]> = [];
         if (len > 0 && c0 - a0 > len * 1.5) {
           let u = a0;
@@ -1101,55 +1122,40 @@ export class StrokePainter implements Painter {
     else run();
   }
 
-  /** Physical translucent tint: wide light-pressure crayon scribble (never a flat polygon wash). */
+  /**
+   * A translucent tint: one even coat cut to its shape, pressed lightly so that the
+   * paper's tooth breaks it up. Rows of a wide crayon left blotches and ran past the
+   * edge of whatever they were meant to shade.
+   */
   glaze(shape: Pt[], color: string, alpha: number): void {
-    if (shape.length < 3 || alpha <= 0.01) return;
-    const b = bbox(shape);
-    const bw = b.x1 - b.x0;
-    const bh = b.y1 - b.y0;
-    const span = Math.max(bw, bh);
-    // a thin strip (the shadow under a rail, along a skirting, beneath a shelf) is
-    // glazed along its length in rows no wider than it: rows laid across it on the
-    // slant, each wider than the strip, spilled a speckled band over both edges
-    const minor = Math.min(bw, bh);
-    const thin = minor < 64 && minor * 5 < span;
-    this.scribble(shape, {
-      color,
-      w: thin ? clamp(minor * 0.8, 3, 26) : clamp(span * 0.12, 6, 26),
-      p: clamp(alpha * 1.15, 0.22, 0.72),
-      alpha: clamp(alpha * 1.1, 0.14, 0.85),
-      angle: thin ? (bw >= bh ? 0 : 90) : 28,
-      gap: 0.72,
-      maxRows: 16,
-      register: 2.5,
-    });
+    const R = this.next('glaze');
+    if (this.runtimeOnly || shape.length < 3 || alpha <= 0.01) return;
+    this.emitFlat(this.clipPieces(this.xfPts(shape)), color, clamp(alpha * 0.8, 0.03, 0.8), R() * 1000, 0.62);
   }
 
   /**
-   * A glow burnished in with the side of a pale crayon: a dense small core, then wider,
-   * fainter coats, each laid at its own angle so no row lines up. No rays and no
-   * broken rings, which read as scratches over whatever the light falls on.
+   * A glow burnished in with the side of a pale crayon: many thin coats, each a little
+   * smaller than the last and never quite round, so it falls away evenly from its
+   * heart. No rays and no broken rings, which read as scratches over whatever the
+   * light falls on.
    */
   light(cx: number, cy: number, r: number, color: string, alpha: number): void {
     const R = this.next('light');
     if (this.runtimeOnly || r < 2 || alpha <= 0.01) return;
-    const coats: Array<[number, number]> = r > 60 ? [[0.34, 1], [0.66, 0.52], [1, 0.24]] : [[0.45, 1], [1, 0.42]];
-    for (const [k, strength] of coats) {
-      const rr = r * k;
-      const a = alpha * strength;
-      if (a < 0.02 || rr < 1.5) continue;
-      const n = Math.max(12, Math.min(40, Math.round(rr / 6)));
-      const disc = arc(cx, cy, rr * (0.96 + R() * 0.08), rr * (0.92 + R() * 0.08), 0, TAU, n).slice(0, n);
-      this.scribble(disc, {
-        color,
-        w: clamp(rr * 0.22, 3, 30),
-        p: clamp(a * 1.1, 0.12, 0.7),
-        alpha: clamp(a * 1.05, 0.05, 0.85),
-        angle: 20 + R() * 140,
-        gap: 0.7,
-        maxRows: 14,
-        register: clamp(rr * 0.04, 1, 4),
-      });
+    const coats = clamp(Math.round(r / 9), 3, 11);
+    const each = 1 - Math.pow(1 - clamp(alpha, 0, 0.92), 1.7 / coats);
+    const n = clamp(Math.round(r / 5), 14, 40);
+    for (let k = 0; k < coats; k++) {
+      const t = 1 - k / coats;
+      const rr = r * (0.16 + 0.92 * t * t * 0.6 + 0.92 * t * 0.4);
+      const ph = R() * TAU;
+      const disc: Pt[] = [];
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * TAU;
+        const q = rr * (1 + 0.035 * Math.sin(a * 3 + ph) + 0.02 * Math.sin(a * 5 + ph * 2.3));
+        disc.push([cx + Math.cos(a) * q, cy + Math.sin(a) * q]);
+      }
+      this.emitFlat(this.clipPieces(this.xfPts(disc)), color, each, R() * 1000, 0.72);
     }
   }
 
@@ -1451,7 +1457,7 @@ export class StrokePainter implements Painter {
   }
 
   /** Emits world-space polygons as one flat coat of colour, triangulated. */
-  private emitFlat(pieces: Pt[][], color: string, alpha: number, seed: number): void {
+  private emitFlat(pieces: Pt[][], color: string, alpha: number, seed: number, press = 0.95): void {
     const tris: number[] = [];
     for (const piece of pieces) if (piece.length >= 3) tris.push(...triangulate(piece));
     if (tris.length < 6) return;
@@ -1462,7 +1468,7 @@ export class StrokePainter implements Painter {
     const style: StrokeStyle = {
       tool: TOOL.WAX,
       rgba: this.color(color, alpha),
-      press: pByte(0.95),
+      press: pByte(press),
       seed,
       boil: bByte(0.5),
       body: uByte(0.75),

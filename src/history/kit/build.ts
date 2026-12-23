@@ -923,30 +923,71 @@ export function rug(p: Painter, x: number, y: number, w: number, h: number, colo
 
 /** A curtain on a rod with rings: folds in light and shade, a tie-back with a tassel. */
 export function curtain(p: Painter, x0: number, x1: number, y0: number, y1: number, color: string): void {
-  const sh: Pt[] = [[x0, y0], [x1, y0], [lerp(x0, x1, 0.65), lerp(y0, y1, 0.55)], [lerp(x0, x1, 0.75), y1], [x0, y1]];
-  const draped = smooth(sh, true, 2);
-  p.fill(draped, color, { w: 8, angle: 85, p: 1 });
-  p.clip(draped, () => {
-    for (let i = 1; i < 4; i++) {
-      const fx0 = lerp(x0, x1, i / 4.6);
-      const fx1 = lerp(x0, x1, i / 5.4) * 0.9 + x0 * 0.1;
-      p.wax([[fx0 - 5, y0], [fx1 - 5, y1]], shade(color, 0.18), { w: 8, p: 0.42, hand: 0.2 });
-      p.wax([[fx0 + 4, y0], [fx1 + 4, y1]], shade(color, -0.22), { w: 7, p: 0.36, hand: 0.2 });
-      p.pen([[fx0, y0], [fx1, y1]], { ink: 'dark', w: 1.3, p: 0.35, dots: false });
+  // heavy cloth hung in pleats from a rod: it falls straight, is drawn in at the
+  // waist by a cord and spreads again to a scalloped hem
+  const w = x1 - x0;
+  const h = y1 - y0;
+  const waist = 0.56;
+  const pleats = Math.max(4, Math.round(w / 24));
+  const pinch = (v: number): number => {
+    const above = clamp(v / waist, 0, 1);
+    const below = clamp((v - waist) / (1 - waist), 0, 1);
+    return v <= waist ? 1 - 0.36 * above * above * above : 0.64 + 0.26 * Math.sin((below * Math.PI) / 2);
+  };
+  // u across the cloth, v down it; the cord pulls the cloth in to its middle
+  const at = (u: number, v: number): Pt => {
+    const c = x0 + w * 0.5;
+    return [c + (u - 0.5) * w * pinch(v) + Math.sin(v * 5 + u * 9) * w * 0.008, y0 + h * v];
+  };
+  const STEPS = 14;
+  const hem = (u: number): Pt => {
+    const q = at(u, 1);
+    return [q[0], q[1] + Math.abs(Math.sin(u * pleats * Math.PI)) * 7 - 3];
+  };
+  const side = (u: number): Pt[] => Array.from({ length: STEPS + 1 }, (_, i) => at(u, i / STEPS));
+  const hemPts = Array.from({ length: pleats * 6 + 1 }, (_, i) => hem(1 - i / (pleats * 6)));
+  const cloth: Pt[] = [...side(0).slice(0, -1), ...hemPts.slice().reverse(), ...side(1).slice(0, -1).reverse()];
+  p.glaze(cloth.map(([x, y]) => [x + 7, y + 5] as Pt), C.night, 0.22);
+  p.fill(cloth, color, { w: 7, angle: 87, p: 1, lit: 0 });
+  p.clip(cloth, () => {
+    for (let k = 0; k < pleats; k++) {
+      const u0 = k / pleats;
+      const du = 1 / pleats;
+      const strip = (a: number, b: number): Pt[] => [...side(u0 + du * a), ...side(u0 + du * b).reverse()];
+      // each pleat rolls from its lit crest into the fold beside it
+      p.flat(strip(0.52, 1), shade(color, -0.2), 0.5);
+      p.flat(strip(0.8, 1), shade(mix(color, C.night, 0.3), -0.24), 0.6);
+      p.flat(strip(0.16, 0.36), mix(color, '#ffe9c4', 0.3), 0.42);
+      p.pen(side(u0 + du * 0.99), { ink: shade(color, -0.62), w: 1.5, p: 0.7, dots: false, wobble: 0.3 });
     }
+    // small creases where the cord gathers it
+    for (let k = 0; k < pleats * 2; k++) {
+      const u = (k + 0.5) / (pleats * 2);
+      const a = at(u, waist - 0.02);
+      p.pen([a, [a[0] + (u - 0.5) * 12, a[1] - 14 - (k % 3) * 9]], { ink: shade(color, -0.5), w: 1.1, p: 0.55, dots: false });
+      const b = at(u, waist + 0.02);
+      p.pen([b, [b[0] + (u - 0.5) * 14, b[1] + 16 + ((k + 1) % 3) * 9]], { ink: shade(color, -0.5), w: 1.1, p: 0.55, dots: false });
+    }
+    // a woven band just above the hem
+    for (const v of [0.945, 0.962]) p.pen(Array.from({ length: 17 }, (_, i) => at(i / 16, v)), { ink: C.gold, w: v < 0.95 ? 2.6 : 1.2, p: 0.75, dots: false, wobble: 0.3 });
   });
-  p.outline(draped, { w: 2, p: 0.8 });
-  // where the tie-back gathers it, and the tassel hanging from it
-  const ty = lerp(y0, y1, 0.55);
-  const tx = lerp(x0, x1, 0.62);
-  p.wax([[x0 + (x1 - x0) * 0.02, ty - 4], [tx + 4, ty + 2]], C.gold, { w: 6, p: 1, hand: 0.1 });
-  p.pen([[x0 + (x1 - x0) * 0.02, ty - 1], [tx + 4, ty + 5]], { ink: shade(C.gold, -0.4), w: 1, p: 0.6, dots: false });
-  const ts = smooth([[tx - 2, ty + 4], [tx - 6, ty + 26], [tx + 8, ty + 26], [tx + 4, ty + 4]], true, 1);
-  p.fill(ts, C.gold, { w: 3, p: 1, passes: 1 });
+  p.outline(cloth, { w: 1.9, p: 0.8 });
+  // the cord and its tassel
+  const l = at(-0.02, waist);
+  const r = at(1.02, waist);
+  const sag: Pt[] = [l, [(l[0] + r[0]) / 2, l[1] + 9], r];
+  p.wax(sag, C.gold, { w: 7, p: 1, hand: 0.1 });
+  p.pen(sag.map(([x, y]) => [x, y + 3.4] as Pt), { ink: shade(C.gold, -0.45), w: 1.2, p: 0.7, dots: false });
+  const tx = (l[0] + r[0]) / 2;
+  const ty = l[1] + 9;
+  p.spot(tx, ty + 5, 5, C.gold);
+  const ts: Pt[] = [[tx - 3, ty + 9], [tx - 7, ty + 32], [tx + 7, ty + 32], [tx + 3, ty + 9]];
+  p.fill(ts, C.gold, { w: 3, p: 1, passes: 1, angle: 88 });
+  for (const k of [-3, 0, 3]) p.pen([[tx + k * 0.6, ty + 12], [tx + k * 1.3, ty + 31]], { ink: shade(C.gold, -0.4), w: 0.9, p: 0.6, dots: false });
   p.outline(ts, { w: 1.1, p: 0.7 });
   // the rod and its rings
   p.wax([[x0 - 12, y0 - 2], [x1 + 12, y0 - 2]], C.bronze, { w: 6, p: 1, hand: 0 });
-  for (let k = 0; k <= 5; k++) p.pen(ellipse(lerp(x0 + 6, x1 - 6, k / 5), y0 - 2, 3, 6, 8), { ink: shade(C.bronze, -0.35), w: 1.2, p: 0.8, closed: true, dots: false, wobble: 0 });
+  for (let k = 0; k <= pleats; k++) p.pen(ellipse(lerp(x0 + 6, x1 - 6, k / pleats), y0 - 2, 3, 6, 8), { ink: shade(C.bronze, -0.35), w: 1.2, p: 0.8, closed: true, dots: false, wobble: 0 });
   p.dot(x0 - 14, y0 - 2, 5, C.bronze, 1);
   p.dot(x1 + 14, y0 - 2, 5, C.bronze, 1);
 }

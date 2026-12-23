@@ -68,15 +68,9 @@ export function castShadow(
   const outer = ellipse(cx, cy, rx, ry, 20);
   const core = ellipse(cx, cy, rx * 0.62, ry * 0.58, 16);
   const pVal = o.p ?? 0.44;
-  p.scribble(outer, {
-    color: o.color ?? C.indigo,
-    w: clamp(ry * 0.85, 4, 14),
-    p: pVal * 0.82,
-    alpha: clamp(pVal * 0.9, 0.2, 0.55),
-    angle: o.angle ?? 12,
-    gap: 0.72,
-    maxRows: 10,
-  });
+  // two even coats, the inner one where the thing touches the ground
+  p.glaze(outer, o.color ?? C.night, clamp(pVal * 0.62, 0.14, 0.4));
+  p.glaze(core, o.color ?? C.night, clamp(pVal * 0.5, 0.12, 0.34));
   p.hatch(core, {
     angle: (o.angle ?? 12) + 28,
     gap: clamp(ry * 0.38, 4.5, 9),
