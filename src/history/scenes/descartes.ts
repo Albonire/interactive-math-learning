@@ -1,7 +1,6 @@
 import { workshop } from '../kit/scenery';
 import { draw_actor } from '../kit/actors';
 import { Pt, bbox, circle, ellipse, rect, smooth, spline } from '../engine/geom';
-import { liveFlame } from '../kit/paint';
 import { C, mix, shade } from '../engine/palette';
 import { Cell, Painter } from '../engine/painter';
 import { lerp, rng } from '../engine/rng';
@@ -416,7 +415,7 @@ function draw(p: Painter): void {
   const midT = (P.x + HALF + 10 - WX0) / (WX1 - WX0);
   p.flat([[lerp(WX0 - 40, WX1 - 60, midT) - 8, fy + 30], [lerp(WX0 - 40, WX1 - 60, midT) + 8, fy + 30], [lerp(WX0 - 260, WX1 - 200, midT) + 14, 640], [lerp(WX0 - 260, WX1 - 200, midT) - 14, 640]], mix(C.night, C.charcoal, 0.4), 0.14);
 
-  // 12fps live ceiling fly with real-time Cartesian (x, y) coordinate projections + candle flame
+  // 12fps live ceiling fly with real-time Cartesian (x, y) coordinate projections
   p.live('cartesian-fly', { rho: 1 }, (lp, t) => {
     const fx = -120 + Math.sin(t * 1.15) * 140 + Math.cos(t * 2.3) * 45;
     const fy = -360 + Math.cos(t * 0.92) * 58 + Math.sin(t * 1.9) * 22;
@@ -429,7 +428,6 @@ function draw(p: Painter): void {
     }
     lp.dot(fx, fy, 3.4, 'dark', 0.95);
     lp.pencil([[fx - 6, fy - 4], [fx + 6, fy - 4]], C.ivory, { w: 1.4, p: 0.7, hand: 0.15, boil: 0.3 });
-    liveFlame(lp, t, 390, 128, 16, { tongues: 2, sparks: 2, seed: 53 });
   });
 
   // ---------------------------------------------------------------- the way in
@@ -484,8 +482,12 @@ function draw(p: Painter): void {
   for (const [lx, ly, s] of [[bx - 96, by + 46, 'A'], [bx - 46, by + 46, 'B'], [bx - 40, by + 4, 'C']] as const) p.text(s, lx, ly, { size: 11, ink: 'dark', font: 'gentium' });
   for (let i = 0; i < 4; i++) p.pen([[bx + 14, by + 4 + i * 10], [bx + 96, by + 4 + i * 10]], { ink: 'dark', w: 1, p: 0.45, dots: false });
   // ink pot and a quill
-  p.fill(ellipse(-180, 214, 16, 6, 12), C.charcoal, { w: 2, p: 1, passes: 1 });
-  p.fill(rect(-194, 196, 28, 18), C.charcoal, { w: 2, p: 1, passes: 1 });
+  const pot = smooth([[-198, 231], [-202, 218], [-190, 210], [-188, 202], [-172, 202], [-170, 210], [-158, 218], [-162, 231], [-180, 235]], true, 1);
+  groundShadow(p, -178, 233, 26, 5);
+  p.fill(pot, mix(C.night, C.teal, 0.35), { w: 3, p: 1, passes: 1, lit: 0.6 });
+  p.outline(pot, { ink: 'dark', w: 1.3, p: 0.8 });
+  p.fill(ellipse(-180, 202, 9, 3, 12), C.charcoal, { w: 2, p: 1, passes: 1 });
+  p.outline(ellipse(-180, 202, 9, 3, 12), { ink: C.brass, w: 1.4, p: 0.8 });
   candle(p, 120, 230, 60, { halo: false });
 
   // the chest on the right with maps rolled on it, and the globe

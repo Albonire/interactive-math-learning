@@ -603,7 +603,10 @@ export class StrokePainter implements Painter {
     const maxRows = o.maxRows ?? 28;
     const baseW = o.w ?? 12;
     const gap = o.gap ?? 0.64;
-    const step = Math.max(baseW * gap, spanV / maxRows);
+    // Few rows over a big wall make a crayon as wide as a brick is long, which no edge
+    // can be kept to: over an exact coat the rows stay a hand's width, however many it takes.
+    const wide = spanV / maxRows;
+    const step = Math.max(baseW * gap, o.within ? Math.min(wide, 24) : wide);
     const effW = Math.max(baseW, step * 1.48);
     const inset = effW * 0.22;
 

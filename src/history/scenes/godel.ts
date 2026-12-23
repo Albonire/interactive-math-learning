@@ -300,7 +300,9 @@ function draw(p: Painter): void {
   const foam = offset(HOLE, 8);
   p.fill(foam, '#7b3923', { w: 10, p: 1, angle: 0, cross: true });
   p.clip(foam, () => {
-    p.fill(ellipse(P.x + 30, P.y + 30, CR * 0.9, CR * 0.9, 40), '#a75c32', { w: 8, p: 0.6, passes: 1 });
+    // the coffee lightens toward the middle, where the milk went in
+    p.fill(ellipse(P.x, P.y, CR * 0.93, CR * 0.93, 48), '#8f4a2a', { w: 7, p: 1, passes: 1, angle: 14, lit: 0 });
+    p.fill(ellipse(P.x + 4, P.y + 4, CR * 0.72, CR * 0.72, 48), '#a75c32', { w: 7, p: 1, passes: 1, angle: -10, lit: 0 });
     // the milk poured in a swirl through the coffee
     const sw: Pt[] = [];
     for (let i = 0; i <= 60; i++) {

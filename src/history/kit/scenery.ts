@@ -61,22 +61,27 @@ function leaves(p: Painter, x: number, y: number, reach: number, rise: number, t
   branch(p, x, y, reach, rise, tint, fruit);
 }
 
+/** Leaves or petals coming down on the air: they slide from side to side, turn over and tip as they go. */
 function breeze(p: Painter, color: string, fall: number, spread = 730) {
   const random = rng('drift', color);
-  const seeds = Array.from({ length: 24 }, () => [random() * 2 - 1, random(), random() * TAU, random() * 6 + 3]);
+  const seeds = Array.from({ length: 20 }, () => [random() * 2 - 1, random(), random() * TAU, random() * 5 + 5, 0.75 + random() * 0.5]);
+  const back = shade(color, -0.22);
+  const vein = shade(color, -0.46);
   p.live('breeze', { rho: 1.12 }, (lp, t) => {
-    for (const [x, y, a, w] of seeds) {
-      const phase = a + t * 0.83;
-      const dy = ((y + t * fall) % 1) * 1420 - 710;
-      const dx = x * spread + 65 * Math.sin(phase);
-      lp.wax(
-        [
-          [dx, dy],
-          [dx + w * Math.cos(phase) * 1.7, dy + w * Math.sin(phase)],
-        ],
-        color,
-        { w: w * 0.76, p: 0.85, hand: 0.2 }
-      );
+    for (const [x, y, a, w, pace] of seeds) {
+      const phase = a + t * 0.83 * pace;
+      const dy = ((y + t * fall * pace) % 1) * 1420 - 710;
+      // it hangs at the end of each swing and drops through the middle of it
+      const dx = x * spread + 58 * Math.sin(phase);
+      const cy = dy - 11 * Math.cos(2 * phase);
+      const lean = 0.75 * Math.cos(phase) + a;
+      const face = Math.cos(phase * 1.6 + a);
+      const half = w * 0.42 * Math.max(0.2, Math.abs(face));
+      const ux = Math.cos(lean);
+      const uy = Math.sin(lean);
+      const at = (u: number, v: number): Pt => [dx + ux * u * w - uy * v * half, cy + uy * u * w + ux * v * half];
+      lp.flat([at(-1, 0), at(-0.45, -0.8), at(0.2, -0.95), at(1, 0), at(0.2, 0.95), at(-0.45, 0.8)], face > 0 ? color : back, 0.95);
+      lp.liner([at(-1.35, 0.1), at(0.8, 0)], vein, { w: 1, p: 0.7, hand: 0.1, boil: 0.3 });
     }
   });
 }

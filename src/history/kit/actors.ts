@@ -1,3 +1,4 @@
+import { eyelids, hold, spell } from './acting';
 import { arc, ellipse, ik, lerpPt, smooth, spline, thicken, type Pt } from '../engine/geom';
 import { C, mix, shade } from '../engine/palette';
 import type { Painter } from '../engine/painter';
@@ -1965,7 +1966,24 @@ export function draw_actor(
       2
     );
     const nearWidths = nearArmCurve.map((_, i) => lerp(40, 21, i / Math.max(1, nearArmCurve.length - 1)) * s);
+    // the sleeve starts from a rounded shoulder, not from the square end of a strip
     const nearPoly = thicken(nearArmCurve, nearWidths);
+    const [s0, s1] = [nearArmCurve[0], nearArmCurve[1]];
+    const along = Math.atan2(s0[1] - s1[1], s0[0] - s1[0]);
+    const half = nearWidths[0] / 2;
+    const r0 = nearPoly[nearPoly.length - 1];
+    const from = Math.atan2(r0[1] - s0[1], r0[0] - s0[0]);
+    const sweep = Math.sign(Math.sin(along - from)) || 1;
+    for (let k = 1; k < 8; k++) {
+      const a = from + (sweep * Math.PI * k) / 8;
+      const out = Math.cos(a - along) * half;
+      const across = Math.sin(a - along) * half;
+      nearPoly.push([
+        s0[0] + Math.cos(along) * out * 0.72 - Math.sin(along) * across,
+        s0[1] + Math.sin(along) * out * 0.72 + Math.cos(along) * across,
+      ]);
+    }
+
     if (bareArms) {
       crayonSkin(p, nearPoly, shade(skin, -0.04), s, { edge: 1.9, maxRows: 13, seed: `${name}:narm` });
     } else {
@@ -2280,16 +2298,27 @@ export function draw_actor(
     const breath = Math.sin(phase);
     const pulse = env.poked(name);
     const greet = Math.sin(pulse * Math.PI) * Math.min(1, pulse * 3);
-    const gaze = env.pointer ? Math.tanh((env.pointer[0] - x) / (200 * s)) : 0;
-    const tilt = env.pointer ? Math.tanh((env.pointer[1] - at(0, 0)[1]) / (250 * s)) : 0;
-    const beat = Math.sin(t * (writing ? 6 : 2.4) + y);
-    const work = writing ? 0.12 : reaching || action === 'listen' ? -0.11 : 0;
-    rig.set(torso, { rot: side * (breath * 0.022 + 0.046 * greet), sy: 1 + 0.012 * Math.cos(phase) });
-    rig.set(head, { rot: side * (work + 0.05 * Math.sin(phase - 0.7) + 0.065 * tilt - 0.25 * greet) });
+    // left to themselves the eyes go from thing to thing and the head comes after them
+    const who = x * 0.013 + y * 0.007 + height * 0.031;
+    const pace = child ? 1.9 : 2.7;
+    const busy = writing ? spell(t, who, 4.2, 1.7) : 1;
+    const up = writing ? 1 - busy : 0;
+    const glance = env.pointer ? Math.tanh((env.pointer[0] - x) / (200 * s)) : side * (0.72 * hold(t, who, pace, 0.16) + 0.3 * up);
+    const tilt = env.pointer ? Math.tanh((env.pointer[1] - at(0, 0)[1]) / (250 * s)) : 0.4 * hold(t, who + 2.9, pace * 1.3, 0.18) + 0.3 * busy * (writing ? 1 : 0) - 0.5 * up;
+    const turn = env.pointer ? glance * side : 0.72 * hold(t, who, pace, 0.7, 0.1) + 0.3 * up;
+    const nod = env.pointer ? tilt : 0.4 * hold(t, who + 2.9, pace * 1.3, 0.8, 0.1);
+    // the hand at work runs on, a little unevenly, and stops when the eyes come up
+    const stroke = 0.72 * Math.sin(t * 6.1 + y) + 0.34 * Math.sin(t * 9.7 + x);
+    const wave = hold(t, who + 6.3, pace * 1.25, 0.95);
+    const beat = writing ? stroke * busy : 0.85 * wave + 0.2 * Math.sin(t * 1.9 + y);
+    const work = writing ? 0.12 - 0.14 * up : reaching || action === 'listen' ? -0.11 : 0;
+    const lean = 0.012 * hold(t, who + 4.4, pace * 2.1, 1.5);
+    rig.set(torso, { rot: side * (breath * 0.013 + lean + 0.046 * greet), sy: 1 + 0.012 * Math.cos(phase) });
+    rig.set(head, { rot: side * (work + 0.018 * Math.sin(phase - 0.7) + 0.034 * turn + 0.065 * nod - 0.25 * greet) });
     rig.set(eyes, {
-      tx: 2.5 * s * gaze,
+      tx: 2.5 * s * glance,
       ty: 1.8 * s * tilt,
-      sy: 1 - 0.94 * Math.pow(Math.max(0, Math.cos(0.97 * phase)), 150),
+      sy: 0.06 + 0.94 * eyelids(t + who * 1.7, who),
     });
     if (crank) {
       const angle = t * crank.spin;

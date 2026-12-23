@@ -74,7 +74,7 @@ export function crayonCloth(
   const [r, g, b] = hexToRgb(color);
   const luma = 0.299 * r + 0.587 * g + 0.114 * b;
   const pale = luma > 212;
-  paperGround(p, shape, mix(color, '#faf2e1', luma > 150 ? 0.34 : 0.18), Math.min(9, Math.max(4, Math.round(rows * 0.45))));
+  paperGround(p, shape, mix(color, '#faf2e1', luma > 150 ? 0.24 : 0.07), Math.min(9, Math.max(4, Math.round(rows * 0.45))));
   p.scribble(shape, {
     color,
     w,
@@ -186,7 +186,7 @@ export function crayonHair(
   const w = clamp(4.5 * s, 2.2, 10);
   const rows = o.maxRows ?? 16;
   const ang = o.angle ?? 68;
-  paperGround(p, shape, mix(shade(hair, -0.06), '#efe4cf', 0.14), Math.min(8, Math.max(4, Math.round(rows * 0.45))));
+  paperGround(p, shape, mix(shade(hair, -0.06), '#efe4cf', 0.05), Math.min(8, Math.max(4, Math.round(rows * 0.45))));
   p.scribble(shape, {
     color: hair,
     w,
@@ -215,16 +215,15 @@ export function crayonHair(
     const sy = o.sheenPt ? o.sheenPt[1] : lerp(b.y0, b.y1, 0.26);
     const srx = o.sheenRx ?? (b.x1 - b.x0) * 0.28;
     const sry = o.sheenRy ?? Math.max(2.5 * s, (b.y1 - b.y0) * 0.12);
-    p.scribble(ellipse(sx, sy, srx, sry, 14), {
-      color: mix(hair, '#fff1d4', 0.3),
-      w: clamp(3.2 * s, 1.8, 6.5),
-      p: 0.58,
-      alpha: 0.68,
-      angle: ang - 45,
-      gap: 0.72,
-      maxRows: 7,
-      seed: `${o.seed ?? ''}hsh`,
-    });
+    // the sheen: two soft coats and a few combed strands, not a loose scribble
+    const gleam = mix(hair, '#fff1d4', 0.32);
+    p.glaze(ellipse(sx, sy, srx * 1.15, sry * 1.3, 20), gleam, 0.3);
+    p.glaze(ellipse(sx, sy, srx * 0.8, sry * 0.75, 18), gleam, 0.36);
+    for (let k = -2; k <= 2; k++) {
+      const x = sx + k * srx * 0.36;
+      const h = sry * (1.5 - 0.22 * Math.abs(k));
+      p.pencil([[x - h * 0.18, sy - h], [x, sy], [x + h * 0.22, sy + h]], gleam, { w: clamp(1.1 * s, 0.8, 1.7), p: 0.5, hand: 0.3, seed: `${o.seed ?? ''}hsh${k}` });
+    }
   });
 
   const edge = o.edge ?? 2.0;

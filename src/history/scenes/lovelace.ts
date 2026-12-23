@@ -339,35 +339,33 @@ function draw(p: Painter): void {
   p.wax([[P.x - 120, P.y + 150], [P.x - 120, 100]], C.bronze, { w: 14, p: 1, hand: 0 });
   p.wax([[P.x + 120, P.y + 150], [P.x + 120, 100]], C.bronze, { w: 14, p: 1, hand: 0 });
 
-  // 60fps interlocking brass gears Rig + 12fps stepping Jacquard punched card
+  // a small train of cut brass wheels turning against the panelling, meshed with each other
   const { rig: gearRig } = p.puppet('engine-gears', { rho: 1 });
-  const gA = gearRig.bone('gearA', { at: [-360, 120] });
-  const gB = gearRig.bone('gearB', { at: [-270, 120] });
-  const drawGear = (cx: number, cy: number, r: number, teeth: number) => {
-    p.compass(cx, cy, r, { ink: 'sepia', w: 2.2, tool: 'liner' });
-    p.compass(cx, cy, r * 0.35, { ink: 'sepia', w: 1.6, tool: 'liner' });
+  const gA = gearRig.bone('gearA', { at: [-352, 118] });
+  const gB = gearRig.bone('gearB', { at: [-262, 118] });
+  const drawGear = (cx: number, cy: number, r: number, teeth: number, phase: number, color: string) => {
+    const pts: Pt[] = [];
+    const step = (Math.PI * 2) / teeth;
     for (let i = 0; i < teeth; i++) {
-      const a = (i / teeth) * Math.PI * 2;
-      p.liner([[cx + Math.cos(a) * r, cy + Math.sin(a) * r], [cx + Math.cos(a) * (r + 8), cy + Math.sin(a) * (r + 8)]], C.brass, { w: 4.5 });
+      const a = phase + i * step;
+      for (const [k, d] of [[-0.3, -4], [-0.17, 5], [0.17, 5], [0.3, -4]] as const) pts.push([cx + Math.cos(a + k * step) * (r + d), cy + Math.sin(a + k * step) * (r + d)]);
     }
+    p.fill(pts, color, { w: 5, p: 1, passes: 1, lit: 0 });
+    p.outline(pts, { ink: 'sepia', w: 1.6, p: 0.8 });
+    p.pen(circle(cx, cy, r * 0.72, 28), { ink: shade(color, -0.4), w: 1.3, p: 0.6, closed: true, dots: false });
+    // four spokes cut between the rim and the hub
+    for (let i = 0; i < 4; i++) {
+      const a = phase + (i * Math.PI) / 2;
+      const slot = [[a + 0.28, 0.64], [a + 1.29, 0.64], [a + 1.02, 0.32], [a + 0.55, 0.32]].map(([t, q]) => [cx + Math.cos(t) * r * q, cy + Math.sin(t) * r * q] as Pt);
+      p.fill(slot, mix(C.plum, C.night, 0.35), { w: 3, p: 1, passes: 1, lit: 0 });
+    }
+    p.spot(cx, cy, r * 0.14, shade(color, -0.35));
   };
-  p.bind(gearRig.rigid(gA), () => drawGear(-360, 120, 46, 12));
-  p.bind(gearRig.rigid(gB), () => drawGear(-270, 120, 36, 9));
+  p.bind(gearRig.rigid(gA), () => drawGear(-352, 118, 50, 16, 0, C.brass));
+  p.bind(gearRig.rigid(gB), () => drawGear(-262, 118, 37.5, 12, Math.PI / 12, C.bronze));
   p.tick((t) => {
-    gearRig.set(gA, { rot: t * 0.45 });
-    gearRig.set(gB, { rot: -t * 0.6 });
-  });
-  p.live('jacquard-live', { rho: 1 }, (lp, t) => {
-    const step = (t * 28) % 52;
-    for (let k = 0; k < 3; k++) {
-      const cy = -40 + k * 52 + step;
-      const card = rect(-480, cy, 62, 34);
-      lp.scribble(card, { color: C.sand, w: 7, p: 0.82, maxRows: 5, hand: 0.2, boil: 0.3 });
-      lp.liner(card, 'sepia', { w: 1.3, closed: true, hand: 0.15, boil: 0.3 });
-      for (let h = 0; h < 4; h++) {
-        if ((k + h) % 2 === 0) lp.dot(-468 + h * 13, cy + 17, 2.5, 'dark', 0.9);
-      }
-    }
+    gearRig.set(gA, { rot: t * 0.36 });
+    gearRig.set(gB, { rot: -t * 0.48 });
   });
 
   // ---------------------------------------------------------------- the way in: the great wheel
@@ -456,7 +454,7 @@ function draw(p: Painter): void {
 
   // the snail and the five notches that turn up in every drawing
   snail(p, 260, 160, 15, { f: -1 });
-  tally(p, -300, 120, 22, { ink: C.cream });
+  tally(p, 318, 112, 22, { ink: C.cream });
 }
 
 export const lovelace: SceneDef = {
