@@ -484,26 +484,22 @@ function draw(p: Painter): void {
     );
   }
   p.layer('halo', { rho: 1 });
-  p.rings(
-    P.x,
-    P.y,
-    [
-      { r: 130, color: '#ffdf67' },
-      { r: 178, color: '#ffbd54' },
-      { r: 228, color: '#ff9c4c' },
-    ],
-    { p: 0.74, w: 13 }
-  );
-  for (let i = 0; i < 76; i++) {
-    const a = (i * 2 * Math.PI) / 76;
-    const r = 209 + R() * 65;
-    p.wax(
+  p.light(P.x, P.y, 330, '#ff9c4c', 0.42);
+  p.light(P.x, P.y, 236, '#ffbd54', 0.5);
+  // the rays: wedges of wax, long and short by turns, thinning away from the disc
+  for (let i = 0; i < 48; i++) {
+    const a = ((i + (R() - 0.5) * 0.3) * 2 * Math.PI) / 48;
+    const r0 = 172 + R() * 5;
+    const r1 = (i % 2 ? 206 : 238) + R() * 16;
+    const half = i % 2 ? 0.016 : 0.024;
+    p.fill(
       [
-        [P.x + 173 * Math.cos(a), P.y + 173 * Math.sin(a)],
-        [P.x + r * Math.cos(a), P.y + r * Math.sin(a)],
+        [P.x + r0 * Math.cos(a - half), P.y + r0 * Math.sin(a - half)],
+        [P.x + r1 * Math.cos(a), P.y + r1 * Math.sin(a)],
+        [P.x + r0 * Math.cos(a + half), P.y + r0 * Math.sin(a + half)],
       ],
-      C.butter,
-      { w: 3 + R() * 4, p: 0.81, alpha: 0.65 }
+      i % 2 ? '#ffc766' : '#ffe08a',
+      { w: 4, p: 0.86, passes: 1, angle: (a * 180) / Math.PI }
     );
   }
   p.portal();
@@ -692,7 +688,7 @@ function draw(p: Painter): void {
   }
   hut(p, -524, 183, 89);
   hut(p, -666, 165, 133);
-  p.layer('acacia', { rho: 1.16 });
+  p.layer('acacia', { rho: 1.16, apron: false });
   acacia(p, 665, 214, 1.09, -1);
   p.layer('embers', { rho: 1.17 });
   for (let i = 0; i < 8; i++) {
@@ -762,7 +758,8 @@ function draw(p: Painter): void {
     );
   }
   steam(p, 'fire-smoke', -36, 176, 96, { rho: 1.18, color: C.sand });
-  p.layer('fore', { rho: 1.35 });
+  // the dark banks on either side run on past the sheet, the grass on them does not
+  p.layer('banks', { rho: 1.35, apron: true });
   for (const f of [-1, 1]) {
     const base: Pt[] = [
       [f * 832, -790],
@@ -778,6 +775,9 @@ function draw(p: Painter): void {
       [f * 835, 824],
     ];
     p.fill(base, '#212337', { w: 23, p: 1.1 });
+  }
+  p.layer('fore', { rho: 1.35 });
+  for (const f of [-1, 1]) {
     for (let i = 0; i < 94; i++) {
       const x = f * (345 + R() * 450),
         y = 533 - Math.abs(x) * 0.39 + R() * 155;

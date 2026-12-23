@@ -95,6 +95,8 @@ export interface ScribbleOpts {
   alpha?: number;
   /** Width of the patches a wide shape is laid in, in scene units (default about 15 stroke widths). */
   patch?: number;
+  /** Rows stop well inside the outline: for wax laid over an exact coat of the same shape. */
+  within?: boolean;
   seed?: string | number;
 }
 
@@ -108,6 +110,7 @@ export interface LayOpts {
   maxRows?: number;
   tool?: 'wax' | 'pencil';
   patch?: number;
+  within?: boolean;
   seed?: string | number;
 }
 
@@ -183,6 +186,16 @@ export interface LiveEnv {
 export type LiveDrawFn = (p: Painter, t: number, env: LiveEnv) => void;
 export type TickFn = (t: number, env: LiveEnv) => void;
 
+/** One flat cell of colour: a rectangle, or the convex outline in pts. */
+export interface Cell {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  color: string;
+  pts?: Pt[];
+}
+
 export interface Stop {
   t: number;
   color: string;
@@ -255,6 +268,12 @@ export interface LayerOpts {
   anim?: Anim;
   /** A near layer that stays to the end of the step instead of fading. */
   hold?: boolean;
+  /**
+   * Whether what reaches the rim of the sheet runs on past it while the drawing is seen
+   * through a wider portal. Grounds do (every layer up to rho 1.2); a layer of things
+   * that merely cross the rim, a crown of leaves or a branch, should not be drawn out.
+   */
+  apron?: boolean;
   /** Redrawn dynamically at 12fps on the GPU. */
   live?: boolean;
   /** Articulated with a 32-bone GPU Rig. */
@@ -280,6 +299,7 @@ export interface LayerSpec {
   exit?: [number, number];
   anim: Anim | null;
   hold: boolean;
+  apron: boolean;
   /** True for 12fps live-redrawn dynamic stroke layers. */
   live?: boolean;
   /** True for 32-bone GPU-skinned puppet layers. */
@@ -352,6 +372,11 @@ export interface Painter {
     stops: Array<{ r: number; color: string }>,
     o?: { w?: number; p?: number; a0?: number; a1?: number; len?: number; clip?: Pt[]; seed?: string | number }
   ): void;
+  /**
+   * Turns a filled shape to the drawing's light: shade that follows its contour on the
+   * far side, a hatched core, a lit edge on the near one. fill() does this by itself.
+   */
+  model(shape: Pt[], color: string, o?: { lit?: number; tint?: string; hatch?: boolean; angle?: number }): void;
   glaze(shape: Pt[], color: string, alpha: number): void;
   light(cx: number, cy: number, r: number, color: string, alpha: number): void;
   spot(x: number, y: number, r: number, color: string, p?: number): void;
@@ -369,8 +394,17 @@ export interface Painter {
   ): void;
   /** Marks a shape a tap sets the layers of a group off from (a person, an animal). */
   hot(group: string, shape: Pt[]): void;
-  /** Filled grid cells, each in its own colour (used for pictures made of cells). */
-  cells(cells: Array<{ x: number; y: number; w: number; h: number; color: string }>, box: Box, sweepAngle?: number): void;
+  /**
+   * Filled grid cells, each in its own colour (used for pictures made of cells).
+   * A cell may give its own convex outline in pts (a tile seen in perspective);
+   * x, y, w and h then only bound it.
+   */
+  cells(cells: Cell[], box: Box, sweepAngle?: number): void;
+  /**
+   * One flat coat of colour exactly over a simple polygon (concave is fine): the
+   * ground a crayon coat is laid on, so that ground never stands past the outline.
+   */
+  flat(shape: Pt[], color: string, alpha?: number): void;
   clip(shape: Pt[], fn: () => void): void;
 }
 
@@ -447,6 +481,7 @@ export class RasterPainter implements Painter {
         exit: o.exit,
         anim: o.anim ?? null,
         hold: !!o.hold,
+        apron: o.apron ?? (!o.anim && (o.rho ?? 1) < 1.2),
         box: null,
         count: 0,
       };
@@ -1049,6 +1084,16 @@ export class RasterPainter implements Painter {
     });
   }
 
+  /** The raster engine shades with a wash over the side away from the light. */
+  model(shape: Pt[], color: string, o: { lit?: number; tint?: string; hatch?: boolean; angle?: number } = {}): void {
+    if (shape.length < 3) return;
+    const b = bbox(shape);
+    const [lx, ly] = this.lightDir;
+    const dx = -lx * (b.x1 - b.x0) * 0.62;
+    const dy = -ly * (b.y1 - b.y0) * 0.62;
+    this.clip(shape, () => this.glaze(shape.map(([x, y]) => [x + dx, y + dy] as Pt), shade(color, -0.3), 0.3 * (o.lit ?? 0.5)));
+  }
+
   /** Translucent pigment wash softly absorbed into the paper tooth (glows, shadows, glazes). */
   glaze(shape: Pt[], color: string, alpha: number): void {
     const R = this.next();
@@ -1343,17 +1388,37 @@ export class RasterPainter implements Painter {
     });
   }
 
-  cells(cells: Array<{ x: number; y: number; w: number; h: number; color: string }>, box: Box, sweepAngle = 0): void {
+  cells(cells: Cell[], box: Box, sweepAngle = 0): void {
     this.custom(
       box,
       (ctx) => {
         for (const c of cells) {
           ctx.fillStyle = c.color;
-          ctx.fillRect(c.x, c.y, c.w, c.h);
+          if (c.pts && c.pts.length >= 3) {
+            ctx.beginPath();
+            ctx.moveTo(c.pts[0][0], c.pts[0][1]);
+            for (let i = 1; i < c.pts.length; i++) ctx.lineTo(c.pts[i][0], c.pts[i][1]);
+            ctx.closePath();
+            ctx.fill();
+          } else ctx.fillRect(c.x, c.y, c.w, c.h);
         }
       },
       sweepAngle
     );
+  }
+
+  flat(shape: Pt[], color: string, alpha = 1): void {
+    if (shape.length < 3) return;
+    const b = bbox(shape);
+    this.custom({ x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 }, (ctx) => {
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(shape[0][0], shape[0][1]);
+      for (let i = 1; i < shape.length; i++) ctx.lineTo(shape[i][0], shape[i][1]);
+      ctx.closePath();
+      ctx.fill();
+    });
   }
 
   custom(box: Box, fn: (ctx: Ctx2D) => void, sweepAngle = 0): void {

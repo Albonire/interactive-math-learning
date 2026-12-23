@@ -1,15 +1,15 @@
 import { workshop } from '../kit/scenery';
 import { draw_actor } from '../kit/actors';
-import { Pt, circle, ellipse, rect, smooth } from '../engine/geom';
+import { Pt, bbox, circle, ellipse, rect, smooth } from '../engine/geom';
 import { C, mix, shade } from '../engine/palette';
-import { Box, Painter } from '../engine/painter';
+import { Box, Cell, Painter } from '../engine/painter';
 import { TAU, lerp, rng } from '../engine/rng';
-import { floor, table } from '../kit/build';
+import { floor, skirting, table } from '../kit/build';
 import { birds, cloud, fern, land, ridge, sky, tree } from '../kit/nature';
 import { potPlant, waxPanel } from '../kit/props';
 import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
-import { offset, organic, roundRect } from './shapes';
+import { inside, offset, organic, roundRect } from './shapes';
 import { snail, tally } from '../kit/motif';
 
 const ID = 'mandelbrot';
@@ -119,14 +119,30 @@ function draw(p: Painter): void {
     while (x < 840) {
       const w = 70 + R() * 60;
       if (!(x + w > WIN.x0 - 30 && x < WIN.x1 + 10 && y > WIN.y0 - 60 && y < WIN.y1)) {
-        const st = organic(x + w / 2, y + 30, w / 2 - 4, 27, `fs${row}-${Math.round(x)}`, 0.16, 14);
-        p.glaze(st, [C.ash, C.wheat, C.sand, C.slate][Math.floor(R() * 4)], 0.16 + R() * 0.1);
-        p.pen([...st, st[0]], { ink: 'dark', w: 1, p: 0.22, dots: false });
+        const cx = x + w / 2;
+        const cy = y + 30;
+        const st = organic(cx, cy, w / 2 - 4, 27, `fs${row}-${Math.round(x)}`, 0.16, 14);
+        // granite and schist from the Hudson valley: greys, buffs and the odd rusty stone
+        const col = [C.ash, C.wheat, C.sand, C.slate, mix(C.sand, C.rust, 0.3)][Math.floor(R() * 5)];
+        p.glaze(st, col, 0.28 + R() * 0.14);
+        // each stone bulges out of the mortar: lit on the side toward the window, shaded below
+        const lit: Pt[] = [];
+        const dark: Pt[] = [];
+        for (const q of st) {
+          const d = ((q[0] - cx) / (w / 2)) * -0.6 + ((q[1] - cy) / 27) * -0.8;
+          if (d > 0.3) lit.push(q);
+          else if (d < -0.3) dark.push(q);
+        }
+        if (lit.length > 1) p.pencil(lit, mix(col, '#fffaf0', 0.6), { w: 2, p: 0.55, hand: 0.3 });
+        if (dark.length > 1) p.pencil(dark, shade(col, -0.45), { w: 2.4, p: 0.6, hand: 0.3 });
+        p.pen([...st, st[0]], { ink: 'dark', w: 1, p: 0.34, dots: false });
       }
       x += w + 4;
     }
   }
   floor(p, FLOOR, 820, C.slate, { kind: 'tiles', second: C.ash, vx: 0 });
+  // a dark rubber cove base where the stone wall meets the vinyl tiles
+  skirting(p, FLOOR, C.charcoal, C.slate, 16);
   for (const fr of [rect(WIN.x0 - 18, WIN.y0 - 18, WIN.x1 - WIN.x0 + 36, 18), rect(WIN.x0 - 18, WIN.y0, 18, WIN.y1 - WIN.y0), rect(WIN.x0 - 30, WIN.y1, WIN.x1 - WIN.x0 + 60, 22)]) {
     waxPanel(p, fr, C.charcoal, { maxBands: 4 });
     p.outline(fr, { w: 1.6, p: 0.82 });
@@ -139,10 +155,11 @@ function draw(p: Painter): void {
   // green-bar listing paper: pale green bands between the tractor holes, and the
   // fanfold, each panel tilted a little toward or away from the light
   p.clip(sheet, () => {
-    for (let y = SHEET.y0 + 54; y < SHEET.y1; y += 72) p.glaze(rect(SHEET.x0 + 30, y, SHEET.x1 - SHEET.x0 - 60, 36), GREENBAR, 0.5);
+    // the bands are printed on the paper at the mill: flat and crisp-edged, not crayoned
+    for (let y = SHEET.y0 + 54; y < SHEET.y1; y += 72) p.flat(rect(SHEET.x0 + 30, y, SHEET.x1 - SHEET.x0 - 60, 36), GREENBAR, 0.3);
     for (let y = SHEET.y0, k = 0; y < SHEET.y1; y += 120, k++) {
-      if (k % 2) p.glaze(rect(SHEET.x0, y, SHEET.x1 - SHEET.x0, 120), C.slate, 0.1);
-      else p.glaze(rect(SHEET.x0, y, SHEET.x1 - SHEET.x0, 26), C.white, 0.3);
+      if (k % 2) p.flat(rect(SHEET.x0, y, SHEET.x1 - SHEET.x0, 120), C.slate, 0.07);
+      else p.flat(rect(SHEET.x0, y, SHEET.x1 - SHEET.x0, 26), C.white, 0.22);
     }
     for (const x of [SHEET.x0 + 30, SHEET.x1 - 30]) {
       for (let y = SHEET.y0 + 4; y < SHEET.y1; y += 10) p.pen([[x, y], [x, y + 4]], { ink: C.ash, w: 1, p: 0.6, dots: false, wobble: 0 });
@@ -180,6 +197,8 @@ function draw(p: Painter): void {
   // the IBM 3420 magnetic tape drive: crisp steel cabinet, vacuum tape columns, operator pushbuttons & turning reels
   const drive = rect(400, -60, 300, 420);
   p.glaze(rect(406, -54, 302, 422), C.night, 0.18);
+  // an even coat of enamel under the crayon, so the steel sides stay straight and solid
+  p.cells([{ x: 400, y: -60, w: 300, h: 420, color: shade(C.cream, -0.05) }], { x0: 400, y0: -60, x1: 700, y1: 360 });
   waxPanel(p, drive, C.cream, { maxBands: 24 });
   p.clip(drive, () => {
     p.glaze(rect(668, -60, 32, 420), C.night, 0.12);
@@ -242,10 +261,31 @@ function draw(p: Painter): void {
   p.portal();
   p.layer('veil', { veil: true });
   p.fill(offset(CARDIOID, 8), SET_INK, { w: 10, p: 1, angle: 30, cross: true, under: 0.95 });
+  // the set is printed like the rest of the sheet: the same printer cells on the
+  // same grid, so the way in reads as part of the printout and not a painted hole;
+  // the crayon under it shows in the thin lines between the cells
+  {
+    const SH = { x0: SHEET.x0 + 40, y0: SHEET.y0 + 70 };
+    const cell = 6;
+    const veilShape = offset(CARDIOID, 8);
+    const VR = rng(ID, 'setcells');
+    const list: Cell[] = [];
+    const vb = bbox(veilShape);
+    for (let y = SH.y0 + Math.floor((vb.y0 - SH.y0) / cell) * cell; y < vb.y1; y += cell) {
+      for (let x = SH.x0 + Math.floor((vb.x0 - SH.x0) / cell) * cell; x < vb.x1; x += cell) {
+        if (!inside(veilShape, x + cell / 2, y + cell / 2)) continue;
+        const ink = shade(mix(SET_INK, C.paper, 0.08), (VR() - 0.5) * 0.08);
+        list.push({ x: x + cell * 0.04, y: y + cell * 0.04, w: cell * 0.92, h: cell * 0.92, color: ink });
+      }
+    }
+    p.cells(list, { x0: vb.x0, y0: vb.y0, x1: vb.x1, y1: vb.y1 });
+  }
   for (let i = 0; i < 10; i++) {
     const a = R() * TAU;
-    p.glaze(ellipse(P.x + Math.cos(a) * 70, P.y + Math.sin(a) * 60, 40, 12, 10, a), C.indigo, 0.3);
+    p.glaze(ellipse(P.x + Math.cos(a) * 70, P.y + Math.sin(a) * 60, 40, 12, 10, a), C.indigo, 0.24);
   }
+  // the sheen of fresh ink where the lamp catches it
+  p.glaze(ellipse(P.x - 60, P.y - 70, 90, 46, 20, -0.5), mix(SET_INK, C.sky, 0.45), 0.2);
   p.layer('rim');
   p.pen([...CARDIOID, CARDIOID[0]], { ink: 'dark', w: 3.4, p: 0.9, dots: false });
   p.pen([...CARDIOID, CARDIOID[0]].map(([x, y]) => [x + (x - P.x) * 0.02, y + (y - P.y) * 0.02] as Pt), { ink: C.lemon, w: 1.8, p: 0.6, dots: false });

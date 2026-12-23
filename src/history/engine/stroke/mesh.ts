@@ -63,7 +63,7 @@ export interface LayerMesh {
  *   6: hw, 7: seed, 8: born, 9: sway (a_shape)
  * Byte slots (bytes 40..51):
  *   40..43: r, g, b, a (a_color)
- *   44..47: flags (bit0=side, bits1..2=cap, bits3..5=tool), press, b0, b1 (a_bind)
+ *   44..47: flags (bit0=side, bits1..2=cap, bits3..5=tool, bit6=runs on sideways, bit7=runs on up and down), press, b0, b1 (a_bind)
  *   48..51: wt, boil, swayPhase, body (a_anim)
  */
 export class MeshBuilder {
@@ -145,9 +145,37 @@ export class MeshBuilder {
     this.idx[this.ni++] = c;
   }
 
+  /**
+   * Marks the grounds. Seen through a wider portal a drawing has to run on past its own
+   * sheet, but only its walls, floors, skies and courses of brick may: a curtain or a
+   * hearth that merely crosses the rim would be drawn out into a long smear. What spans
+   * a good part of the sheet is a ground, and each mark is judged as a whole.
+   */
+  private flagGrounds(marks: number): void {
+    const box = new Float32Array(marks * 4);
+    for (let m = 0; m < marks; m++) box.set([Infinity, Infinity, -Infinity, -Infinity], m * 4);
+    const f = this.f;
+    for (let i = 0; i < this.nv; i++) {
+      const o = i * FSTRIDE;
+      const k = Math.max(0, Math.min(marks - 1, Math.round(f[o + 8]))) * 4;
+      box[k] = Math.min(box[k], f[o]);
+      box[k + 1] = Math.min(box[k + 1], f[o + 1]);
+      box[k + 2] = Math.max(box[k + 2], f[o]);
+      box[k + 3] = Math.max(box[k + 3], f[o + 1]);
+    }
+    for (let i = 0; i < this.nv; i++) {
+      const k = Math.max(0, Math.min(marks - 1, Math.round(f[i * FSTRIDE + 8]))) * 4;
+      const w = box[k + 2] - box[k];
+      const h = box[k + 3] - box[k + 1];
+      if (w >= 400 || h >= 1000) this.u[i * STRIDE + 44] |= 64;
+      if (h >= 400 || w >= 800) this.u[i * STRIDE + 44] |= 128;
+    }
+  }
+
   /** Normalizes mark indices into [0, 1] birth order and returns sliced transferable buffers. */
-  finish(marks: number): LayerMesh {
-    const box = this.normalizeAndBox(marks);
+  finish(marks: number, order: Float32Array | null = null): LayerMesh {
+    if (marks > 0) this.flagGrounds(marks);
+    const box = this.normalizeAndBox(marks, order);
     return {
       verts: this.buf.slice(0, this.nv * STRIDE),
       index: this.idx.slice(0, this.ni),
@@ -158,8 +186,8 @@ export class MeshBuilder {
   }
 
   /** Normalizes mark indices and returns direct views without copying (for 12fps dynamic updates). */
-  finishReuse(marks: number): { verts: Uint8Array; index: Uint32Array; nv: number; ni: number } {
-    this.normalizeAndBox(marks);
+  finishReuse(marks: number, order: Float32Array | null = null): { verts: Uint8Array; index: Uint32Array; nv: number; ni: number } {
+    this.normalizeAndBox(marks, order);
     return {
       verts: this.u.subarray(0, this.nv * STRIDE),
       index: this.idx.subarray(0, this.ni),
@@ -168,7 +196,8 @@ export class MeshBuilder {
     };
   }
 
-  private normalizeAndBox(marks: number): { x0: number; y0: number; x1: number; y1: number } | null {
+  /** order, when given, is each mark's birth in [0, 1], indexed by mark. */
+  private normalizeAndBox(marks: number, order: Float32Array | null = null): { x0: number; y0: number; x1: number; y1: number } | null {
     const denom = Math.max(1, marks);
     const f = this.f;
     let x0 = Infinity;
@@ -177,7 +206,9 @@ export class MeshBuilder {
     let y1 = -Infinity;
     for (let i = 0; i < this.nv; i++) {
       const o = i * FSTRIDE;
-      f[o + 8] = Math.max(0, Math.min(1, f[o + 8] / denom));
+      const m = f[o + 8];
+      const born = order ? order[Math.min(order.length - 1, Math.max(0, Math.round(m)))] : m / denom;
+      f[o + 8] = Math.max(0, Math.min(1, born));
       const x = f[o];
       const y = f[o + 1];
       const hw = f[o + 6];

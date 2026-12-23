@@ -50,7 +50,10 @@ function nightView(p: Painter): void {
 
 /** A turned-wood lattice: beads on a grid with crossed spindles. */
 function mashrabiya(p: Painter, shape: Pt[], R: () => number): void {
-  p.bands(offset(shape, 8), [{ t: 0, color: C.night }, { t: 1, color: C.midnight }], { axis: 90, w: 14, angle: 20, p: 1, under: 0.85 });
+  // an exact dark ground to the jambs, the crayon rows laid just inside it so none
+  // turns past the opening's straight sides
+  p.flat(offset(shape, 8), shade(C.night, -0.04), 1);
+  p.bands(offset(shape, -6), [{ t: 0, color: C.night }, { t: 1, color: C.midnight }], { axis: 90, w: 14, angle: 20, p: 1, under: 0.85 });
   p.clip(offset(shape, 8), () => {
     const step = 30;
     for (let y = P.y - 300; y < FLOOR + 20; y += step) {
@@ -111,6 +114,9 @@ function brickArch(p: Painter, shape: Pt[], width: number, seed: string): void {
   });
   const mid = ring(width * 0.62);
   const out = ring(width);
+  // a flat ground under the whole ring, so the wall's crayon rows that stop short of
+  // the opening never leave the night showing through between brick and stucco
+  p.flat([...arcPts, ...out.slice().reverse()], shade(C.wheat, -0.04), 1);
   // the bricks: one per segment, each a little different in its firing
   for (let i = 0; i < n - 1; i++) {
     const quad: Pt[] = [arcPts[i], arcPts[i + 1], mid[i + 1], mid[i]];
@@ -139,6 +145,20 @@ function brickArch(p: Painter, shape: Pt[], width: number, seed: string): void {
   p.pen(shape, { ink: 'sepia', w: 2, p: 0.85, dots: false });
 }
 
+/** The straight sides of an arched opening, in dressed courses of stucco down to the floor. */
+function jambs(p: Painter, x: number, half: number, width: number, spring: number, seed: string): void {
+  const R = rng('jambs', seed);
+  const course = width * 1.55;
+  for (const sgn of [-1, 1]) {
+    const jx = sgn < 0 ? x - half - width : x + half;
+    for (let y = spring, k = 0; y < FLOOR - 2; y += course, k++) {
+      const block = rect(jx, y, width, Math.min(course, FLOOR - y));
+      p.fill(block, shade(k % 2 ? C.cream : C.sand, (R() - 0.5) * 0.08), { w: 5, p: 1, passes: 1, angle: 80 });
+      p.outline(block, { ink: 'sepia', w: 1.3, p: 0.6 });
+    }
+  }
+}
+
 function draw(p: Painter): void {
   const R = rng(ID);
 
@@ -149,8 +169,10 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- the hall
   p.layer('main');
   // the wall, notched by the side arches along the floor line
+  // the notch is a hair wider than the arch, so the brick ring and the stucco jambs
+  // laid over the gap give the window its clean edge
   const wall: Pt[] = [[-820, FLOOR]];
-  for (const s0 of SIDE) wall.push(...s0.shape);
+  for (const s0 of SIDE) wall.push(...archShape(s0.x, FLOOR, 250 + 8, 470 + 4, 'pointed'));
   wall.push([820, FLOOR], [820, -820], [-820, -820]);
   bricks(p, wall, C.wheat, { bw: 56, bh: 22, tint: [C.sand, C.ochre, C.cream], p: 0.4, seed: 'bag-wall' });
   // a dado of carved stucco panels along the floor, between the arches
@@ -166,7 +188,14 @@ function draw(p: Painter): void {
     });
     p.outline(dado, { ink: 'sepia', w: 1.6, p: 0.7 });
   }
-  for (const s0 of SIDE) brickArch(p, s0.shape, 30, `side${s0.x}`);
+  for (const s0 of SIDE) {
+    brickArch(p, s0.shape, 30, `side${s0.x}`);
+    jambs(p, s0.x, 125, 30, FLOOR - 470 + 125, `side${s0.x}`);
+    const sill = rect(s0.x - 162, FLOOR - 16, 324, 22);
+    p.glaze(rect(s0.x - 158, FLOOR + 6, 316, 12), C.cocoa, 0.3);
+    p.fill(sill, C.ivory, { w: 6, p: 1, passes: 1 });
+    p.outline(sill, { ink: 'sepia', w: 1.7, p: 0.8 });
+  }
   // calligraphic band
   const band = rect(-820, -560, 1640, 60);
   p.fill(band, C.ivory, { w: 8, p: 1, passes: 1 });
@@ -186,7 +215,14 @@ function draw(p: Painter): void {
   for (const [x, ph] of [[-300, 0], [300, 0.4], [-700, 0.2], [700, 0.7]] as const) {
     p.layer(`lantern${x}`, { anim: { pivot: [x, -500], rot: [0.06, 3.2 + ph, ph] } });
     p.pen([[x, -500], [x, -380]], { ink: 'dark', w: 2, p: 0.8, dots: false, wobble: 0 });
-    lantern(p, x, -310, 28, C.brass);
+    // the outer pair hang beside the night windows: a tight glow, not one that spills into the sky
+    lantern(p, x, -310, 28, C.brass, Math.abs(x) < 500);
+    if (Math.abs(x) > 500) {
+      p.with({ glow: 1 }, () => {
+        p.light(x, -310, 44, C.marigold, 0.34);
+        p.light(x, -310, 24, C.lemon, 0.45);
+      });
+    }
   }
 
   // 60fps algebra balance scale (al-jabr) + 12fps Tigris starlight ripples
@@ -217,6 +253,7 @@ function draw(p: Painter): void {
   // the great arch: radial brick and a band of carved stucco
   p.layer('rim');
   brickArch(p, ARCH, 44, 'great');
+  jambs(p, P.x, ARCH_W / 2, 44, P.y, 'great');
   for (const sx of [-1, 1]) {
     const imp = rect(P.x + sx * (ARCH_W / 2 + 20) - 34, P.y + 40, 68, 30);
     p.fill(imp, C.ivory, { w: 5, p: 1, passes: 1 });

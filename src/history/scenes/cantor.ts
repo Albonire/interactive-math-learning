@@ -5,7 +5,7 @@ import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { lerp, rng } from '../engine/rng';
 import { cloud, sky } from '../kit/nature';
-import { curtain, floor, frameBar, groundShadow, rug, turnedLeg, woodGrain } from '../kit/build';
+import { curtain, floor, frameBar, groundShadow, rug, skirting, turnedLeg, wainscot, woodGrain } from '../kit/build';
 import { motes } from '../kit/life';
 import { snail, tally } from '../kit/motif';
 import { SceneDef, portalOf } from './types';
@@ -184,7 +184,7 @@ function draw(p: Painter): void {
   const WY0 = -470;
   const WY1 = 20;
   const lap = 10;
-  for (const w of [rect(-820, -820, 1640, WY0 + 820 + lap), rect(-820, WY0, WX0 + 820 + lap, 140 - WY0), rect(WX1 - lap, WY0, 820 - WX1 + lap, 140 - WY0), rect(WX0, WY1 - lap, WX1 - WX0, 140 - WY1 + lap)]) {
+  for (const w of [rect(-820, -820, 1640, WY0 + 820 + lap), rect(-820, WY0, WX0 + 820 + lap, 150 - WY0), rect(WX1 - lap, WY0, 820 - WX1 + lap, 150 - WY0), rect(WX0, WY1 - lap, WX1 - WX0, 150 - WY1 + lap)]) {
     p.fill(w, PAPER, { w: 12, p: 1, angle: 82 });
   }
   for (let y = -800; y < 140; y += 80) {
@@ -200,32 +200,13 @@ function draw(p: Painter): void {
   p.fill(rect(-820, -560, 1640, 26), C.ivory, { w: 5, p: 1, passes: 1 });
   p.pen([[-820, -534], [820, -534]], { ink: 'dark', w: 1.4, p: 0.7, dots: false });
   p.fill(rect(-820, -820, 1640, 260), mix(C.ivory, C.cream, 0.5), { w: 10, p: 1, angle: 2 });
-  // the wainscot: dark walnut with raised fields, a chair rail and a skirting board
+  // the wainscot: dark walnut with raised fields and a chair rail, then honey oak
+  // boards a shade lighter than the walls, and the skirting fitted over them
   const WAL = mix(C.cocoa, C.bark, 0.4);
-  const dado = rect(-820, 140, 1640, 180);
-  p.fill(dado, WAL, { w: 8, p: 1, angle: 2, under: 0.7 });
-  for (let x = -800; x < 820; x += 200) {
-    const pan = rect(x + 14, 162, 172, 116);
-    const field = rect(x + 28, 174, 144, 92);
-    p.glaze(pan, shade(WAL, 0.1), 0.4);
-    p.fill(field, shade(WAL, 0.16), { w: 5, p: 0.9, passes: 1, angle: 88, lit: 0 });
-    woodGrain(p, field, shade(WAL, 0.16), { vertical: true, n: 3, seed: `dado${x}` });
-    // bevels: lit on the top and left, in shade on the bottom and right
-    p.pen([[x + 14, 278], [x + 14, 162], [x + 186, 162]], { ink: shade(WAL, -0.5), w: 1.4, p: 0.75, dots: false, wobble: 0.2 });
-    p.pen([[x + 16, 276], [x + 184, 276], [x + 184, 164]], { ink: shade(WAL, 0.4), w: 1.4, p: 0.6, dots: false, wobble: 0.2 });
-    p.pen([[x + 28, 266], [x + 28, 174], [x + 172, 174]], { ink: shade(WAL, 0.45), w: 1.3, p: 0.6, dots: false, wobble: 0.2 });
-    p.pen([[x + 30, 266], [x + 172, 266], [x + 172, 176]], { ink: shade(WAL, -0.55), w: 1.5, p: 0.7, dots: false, wobble: 0.2 });
-  }
-  p.wax([[-820, 140], [820, 140]], C.cocoa, { w: 12, p: 1, hand: 0 });
-  p.wax([[-820, 136], [820, 136]], shade(C.cocoa, 0.35), { w: 3, p: 0.7, hand: 0 });
-  p.glaze(rect(-820, 146, 1640, 12), C.night, 0.22);
-  const skirt = rect(-820, 292, 1640, 28);
-  p.fill(skirt, shade(WAL, -0.12), { w: 5, p: 1, passes: 1, under: 0.9 });
-  p.wax([[-820, 293], [820, 293]], shade(WAL, 0.3), { w: 3, p: 0.7, hand: 0 });
-  p.pen([[-820, 290], [820, 290]], { ink: shade(WAL, -0.6), w: 1.4, p: 0.75, dots: false });
-  // honey oak boards, a shade lighter than the walls, so the room has a floor and not a brown wash
+  wainscot(p, 140, 320, WAL, { kind: 'panels', step: 200, seed: 'cantor' });
   const OAK = mix(C.umber, C.ochre, 0.42);
   floor(p, 320, 820, OAK, { kind: 'planks', vx: P.x, lines: 12, ink: shade(OAK, -0.5) });
+  skirting(p, 320, WAL, OAK, 28);
   // a Turkey rug under the desk and the chair
   rug(p, 220, 396, 980, 104, [C.brick, C.indigo, C.marigold, C.ivory]);
 
@@ -326,18 +307,19 @@ function draw(p: Painter): void {
     p.glaze(ellipse(lx - 6, 421, 22, 5, 12), C.night, 0.4);
   }
   const apron = rect(-70, 262, 550, 50);
-  p.fill(apron, C.cocoa, { w: 5, p: 1, angle: 2, under: 0.9 });
+  p.bands(apron, [{ t: 0, color: shade(C.cocoa, 0.12) }, { t: 1, color: shade(C.cocoa, -0.08) }], { axis: 90, w: 5, angle: 1, p: 1, under: 0.9, len: 200 });
   woodGrain(p, apron, C.cocoa, { n: 4, seed: 'apron' });
-  p.glaze(rect(-70, 262, 550, 10), C.night, 0.3);
+  p.glaze(rect(-70, 262, 550, 10), shade(C.cocoa, -0.55), 0.34);
   const drawer = rect(150, 274, 120, 26);
-  p.fill(drawer, shade(C.cocoa, 0.15), { w: 3, p: 1, passes: 1, under: 0.9 });
+  p.bands(drawer, [{ t: 0, color: shade(C.cocoa, 0.22) }, { t: 1, color: shade(C.cocoa, 0.08) }], { axis: 90, w: 3, angle: 1, p: 1, under: 0.9 });
+  p.pen([[152, 276], [268, 276]], { ink: shade(C.cocoa, 0.45), w: 1, p: 0.6, dots: false });
   p.outline(drawer, { ink: shade(C.cocoa, -0.5), w: 1.1, p: 0.7 });
   p.spot(210, 287, 4, C.brass, 1);
   p.spot(209, 285, 1.6, C.butter, 1);
   p.outline(apron, { w: 1.6, p: 0.85 });
-  p.fill(dTop, mix(C.cocoa, C.umber, 0.5), { w: 5, p: 1, angle: 0, under: 0.9 });
+  p.bands(dTop, [{ t: 0, color: shade(mix(C.cocoa, C.umber, 0.5), 0.16) }, { t: 1, color: mix(C.cocoa, C.umber, 0.5) }], { axis: 90, w: 4, angle: 0, p: 1, under: 0.9, len: 200 });
   const baize: Pt[] = [[-20, 238], [430, 238], [440, 256], [-30, 256]];
-  p.fill(baize, mix(C.forest, C.moss, 0.3), { w: 4, p: 1, passes: 1, under: 0.9 });
+  p.bands(baize, [{ t: 0, color: mix(mix(C.forest, C.moss, 0.3), C.ivory, 0.12) }, { t: 1, color: mix(C.forest, C.moss, 0.3) }], { axis: 90, w: 3, angle: 0, p: 1, under: 0.9, len: 200 });
   p.pen([[-14, 241], [426, 241], [434, 253], [-24, 253], [-14, 241]], { ink: C.gold, w: 1, p: 0.55, dots: false, wobble: 0.2 });
   p.wax([[-80, 261], [490, 261]], shade(mix(C.cocoa, C.umber, 0.5), 0.25), { w: 3, p: 0.7, hand: 0.05 });
   p.outline(dTop, { w: 1.6, p: 0.85 });
@@ -375,7 +357,8 @@ function draw(p: Painter): void {
   p.fill(smooth([[lx - 30, lyB], [lx - 20, lyB - 30], [lx + 20, lyB - 30], [lx + 30, lyB]], true, 1), C.brass, { w: 3, p: 1, passes: 1 });
   p.fill(rect(lx - 8, lyB - 80, 16, 50), mix(C.mist, C.ivory, 0.5), { w: 3, p: 1, passes: 1 });
   p.with({ glow: 1 }, () => {
-    p.light(lx, lyB - 80, 260, C.marigold, 0.28);
+    p.light(lx, lyB - 80, 130, C.marigold, 0.3);
+    p.light(lx, lyB - 80, 60, C.lemon, 0.3);
     p.fill(ellipse(lx, lyB - 66, 5, 10, 10), C.marigold, { w: 2, p: 1, passes: 1 });
   });
   const shadeL: Pt[] = [[lx - 50, lyB - 80], [lx - 24, lyB - 126], [lx + 24, lyB - 126], [lx + 50, lyB - 80]];
@@ -433,8 +416,36 @@ function draw(p: Painter): void {
   const ay = 700;
   groundShadow(p, ax, ay + 6, 150, 16);
   const back = smooth([[ax - 120, ay - 140], [ax - 110, ay - 330], [ax + 20, ay - 360], [ax + 110, ay - 300], [ax + 100, ay - 140]], true, 2);
-  p.fill(back, C.moss, { w: 6, p: 1, angle: 80 });
-  for (let k = 0; k < 6; k++) p.spot(ax - 70 + (k % 3) * 70, ay - 290 + Math.floor(k / 3) * 70, 5, C.brass, 1);
+  // green leather, deep buttoned: the folds run from button to button in diamonds,
+  // each cushion of leather between them lit on its upper left
+  const LEATHER = mix(C.moss, C.forest, 0.35);
+  p.fill(back, LEATHER, { w: 6, p: 1, angle: 80, lit: 0.6 });
+  p.clip(back, () => {
+    const btn: Pt[] = [];
+    for (let r = 0; r < 5; r++) {
+      for (let c = -3; c <= 3; c++) {
+        if ((r + c) % 2 !== 0) continue;
+        btn.push([ax - 5 + c * 36, ay - 330 + r * 44]);
+      }
+    }
+    for (const [bx, by] of btn) {
+      p.glaze(ellipse(bx - 10, by + 14, 16, 12, 12), mix(LEATHER, C.ivory, 0.3), 0.36);
+      for (const [dx, dy] of [[36, 44], [-36, 44]] as const) {
+        p.pen([[bx, by], [bx + dx, by + dy]], { ink: shade(LEATHER, -0.45), w: 1.4, p: 0.7, dots: false, smooth: 1 });
+        p.pen([[bx + 2, by + 2], [bx + dx + 2, by + dy + 2]], { ink: mix(LEATHER, C.ivory, 0.25), w: 0.9, p: 0.5, dots: false });
+      }
+    }
+    for (const [bx, by] of btn) {
+      p.spot(bx, by, 4, shade(LEATHER, -0.5), 1);
+      p.dot(bx - 1, by - 1, 1.4, mix(LEATHER, C.ivory, 0.5), 0.8);
+    }
+  });
+  p.wax(back, shade(LEATHER, -0.25), { w: 4, p: 0.8, hand: 0.1, closed: true });
+  for (let k = 0; k < 20; k++) {
+    const t = k / 20;
+    const i = Math.floor(t * (back.length - 1));
+    p.spot(back[i][0], back[i][1], 2.6, C.brass, 1);
+  }
   p.outline(back, { w: 1.8, p: 0.85 });
   const seat = smooth([[ax - 150, ay - 160], [ax + 140, ay - 160], [ax + 150, ay - 60], [ax - 160, ay - 60]], true, 1);
   p.fill(seat, shade(C.moss, -0.1), { w: 6, p: 1, angle: 4 });

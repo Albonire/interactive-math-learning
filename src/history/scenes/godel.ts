@@ -61,8 +61,13 @@ function reader(p: Painter, x: number, y: number, h: number, f: 1 | -1, seed: st
 
 /** Seen from straight above, a thing on the table casts its own outline, pushed away from the window. */
 function drop(p: Painter, shape: Pt[], dx: number, dy: number): void {
-  p.glaze(shape.map(([x, y]) => [x + dx, y + dy] as Pt), C.umber, 0.3);
-  p.glaze(shape.map(([x, y]) => [x + dx * 1.8, y + dy * 1.8] as Pt), C.indigo, 0.1);
+  p.flat(shape.map(([x, y]) => [x + dx * 1.8, y + dy * 1.8] as Pt), mix(C.indigo, C.umber, 0.5), 0.1);
+  p.flat(shape.map(([x, y]) => [x + dx, y + dy] as Pt), shade(C.umber, -0.1), 0.26);
+}
+
+/** Where the rule between newspaper column c-1 and column c runs. */
+function u0Rule(c: number): number {
+  return -130 + c * 90 - 7;
 }
 
 function R2(seed: string): number {
@@ -138,10 +143,11 @@ function draw(p: Painter): void {
   const top = ellipse(0, 300, 900, 700, 90);
   // a grey-rose marble, darker than the china on it so the cup, the papers and
   // the sugar bowl stand out; the window light pools on the far left of it
-  p.fill(top, MARBLE, { w: 16, p: 1, angle: 20, len: 150 });
+  // laid thick, so the stone reads as polished marble and not as paper showing through
+  p.fill(top, MARBLE, { w: 16, p: 1, angle: 20, len: 150, under: 0.8, lit: 0 });
   p.clip(top, () => {
-    p.glaze(ellipse(-300, 40, 640, 420, 40), C.ivory, 0.3);
-    p.glaze(ellipse(-420, -60, 320, 220, 32), C.white, 0.22);
+    p.glaze(ellipse(-300, 40, 640, 420, 40), C.ivory, 0.13);
+    p.glaze(ellipse(-420, -60, 320, 220, 32), C.white, 0.09);
     p.glaze(ellipse(520, 620, 640, 360, 40), C.umber, 0.16);
     // veins wandering across the stone, dark ones and a few pale ones
     for (let k = 0; k < 14; k++) {
@@ -150,8 +156,10 @@ function draw(p: Painter): void {
       const pts: Pt[] = [[x0, y0]];
       for (let j = 0; j < 6; j++) pts.push([pts[j][0] + 70 + R() * 90, pts[j][1] + (R() - 0.5) * 130]);
       const pale = k % 3 === 0;
-      p.pen(spline(pts, 5), { ink: pale ? mix(C.ivory, MARBLE, 0.25) : shade(MARBLE, -0.3), w: pale ? 2.4 : 1.2 + R() * 1.4, p: 0.55, dots: false });
-      if (!pale) p.pen(spline(pts.map(([x, y]) => [x + 6, y + 9] as Pt), 5), { ink: shade(MARBLE, -0.16), w: 0.9, p: 0.4, dots: false });
+      p.pen(spline(pts, 5), { ink: pale ? mix(C.ivory, MARBLE, 0.25) : shade(MARBLE, -0.36), w: pale ? 2.4 : 1.2 + R() * 1.4, p: 0.7, dots: false });
+      if (!pale) p.pen(spline(pts.map(([x, y]) => [x + 6, y + 9] as Pt), 5), { ink: shade(MARBLE, -0.2), w: 0.9, p: 0.5, dots: false });
+      // a soft cloud of colour along the darker veins, as marble has
+      if (!pale && k % 2 === 0) p.glaze(thicken(spline(pts, 5), 18), shade(MARBLE, -0.12), 0.22);
     }
   });
   p.wax([...top.slice(20, 71)], C.brass, { w: 12, p: 1, hand: 0 });
@@ -175,16 +183,39 @@ function draw(p: Painter): void {
   const at = (u: number, v: number): Pt => [nx + u * Math.cos(rot) - v * Math.sin(rot), ny + u * Math.sin(rot) + v * Math.cos(rot)];
   const sheet: Pt[] = [at(-150, -200), at(150, -200), at(150, 200), at(-150, 200)];
   drop(p, [at(-150, -200), at(150, -200), at(150, 200), at(-150, 200)], 10, 12);
-  p.fill(sheet, mix(C.ivory, C.cream, 0.5), { w: 6, p: 1, angle: 20, under: 0.9 });
-  p.text('Neue Freie Presse', ...at(0, -150), { size: 26, ink: 'dark', rot, font: 'gentium' });
-  p.pen([at(-130, -128), at(130, -128)], { ink: 'dark', w: 1.6, p: 0.85, dots: false });
+  const NEWS = mix(C.cream, C.sand, 0.22);
+  p.fill(sheet, NEWS, { w: 6, p: 1, angle: 20, under: 0.9 });
+  p.text('Neue Freie Presse', ...at(0, -158), { size: 26, ink: 'dark', rot, font: 'gentium' });
+  // the masthead's double rule and the dateline between
+  p.pen([at(-136, -138), at(136, -138)], { ink: 'dark', w: 1.8, p: 0.85, dots: false });
+  p.text('Wien, 1931', ...at(-96, -128), { size: 9, ink: C.slate, rot, font: 'gentium' });
+  p.pen([at(-136, -120), at(136, -120)], { ink: 'dark', w: 1.1, p: 0.8, dots: false });
+  // a headline across the first two columns, a picture in the third, text below
+  p.pen([at(-130, -104), at(36, -104)], { ink: C.charcoal, w: 5, p: 0.9, dots: false });
+  p.pen([at(-130, -90), at(10, -90)], { ink: C.charcoal, w: 5, p: 0.9, dots: false });
+  const pic: Pt[] = [at(52, -108), at(130, -108), at(130, -44), at(52, -44)];
+  p.fill(pic, mix(C.ash, NEWS, 0.35), { w: 3, p: 1, passes: 1 });
+  p.clip(pic, () => {
+    // a halftone photograph: a dome against the sky, dots coarse in the newsprint
+    p.fill([at(62, -44), at(70, -70), at(91, -84), at(112, -70), at(120, -44)], shade(C.ash, -0.35), { w: 3, p: 1, passes: 1 });
+    for (let k = 0; k < 30; k++) p.spot(...at(54 + (k % 6) * 14, -104 + Math.floor(k / 6) * 12), 1.3, shade(C.ash, -0.2), 0.5);
+  });
+  p.outline(pic, { ink: C.charcoal, w: 1.1, p: 0.8 });
   for (let c = 0; c < 3; c++) {
-    for (let k = 0; k < 14; k++) {
+    for (let k = 0; k < 13; k++) {
       const u0 = -130 + c * 90;
-      const v = -108 + k * 20;
-      p.pen([at(u0, v), at(u0 + 76 - (k % 4 === 3 ? 30 : 0), v)], { ink: C.slate, w: 2.6, p: 0.85, dots: false });
+      const v = -70 + k * 19 + (c === 2 ? 10 : 0);
+      if (c === 2 && v < -34) continue;
+      // a paragraph ends short, and a sub-head sits in the middle column
+      const sub = c === 1 && k === 6;
+      p.pen([at(u0, v), at(u0 + 76 - (k % 4 === 3 ? 30 : 0) - (sub ? 20 : 0), v)], { ink: sub ? C.charcoal : C.slate, w: sub ? 3.4 : 2.2, p: 0.85, dots: false });
     }
+    if (c > 0) p.pen([at(u0Rule(c), -76), at(u0Rule(c), 180)], { ink: mix(C.slate, NEWS, 0.4), w: 1, p: 0.6, dots: false });
   }
+  // the fold across the middle: a crease, a little shade below it
+  p.glaze([at(-150, 6), at(150, 6), at(150, 30), at(-150, 30)], C.umber, 0.1);
+  p.pen([at(-150, 4), at(150, 4)], { ink: shade(NEWS, -0.25), w: 1.2, p: 0.6, dots: false });
+  p.pen([at(-150, 1), at(150, 1)], { ink: C.ivory, w: 1.4, p: 0.6, dots: false });
   p.outline(sheet, { w: 1.4, p: 0.8 });
   const holder: Pt[] = [at(-170, -214), at(170, -214), at(170, -196), at(-170, -196)];
   p.fill(holder, C.umber, { w: 4, p: 1, passes: 1 });
@@ -192,19 +223,55 @@ function draw(p: Painter): void {
   p.outline(holder, { w: 1.4, p: 0.85 });
   tally(p, ...at(210, -205), 12, { rot: rot + Math.PI / 2, ink: C.cream });
 
-  // the glass of water on its little silver tray
+  // the glass of water on its little silver tray, as a Viennese café brings it with the
+  // coffee: a polished oval with a raised rim, and a tumbler seen from above, the
+  // window light caught on its rim and focused through the water into a bright spot
+  // in the middle of its shadow
   const gx = 360;
   const gy = 330;
-  const tray = ellipse(gx, gy, 130, 96, 30);
-  drop(p, ellipse(gx, gy, 130, 96, 30), 12, 14);
-  p.fill(tray, C.ash, { w: 5, p: 1, angle: 30, under: 0.8 });
-  p.pen([...ellipse(gx, gy, 116, 84, 30), ellipse(gx, gy, 116, 84, 30)[0]], { ink: shade(C.ash, 0.35), w: 2, p: 0.8, dots: false });
+  const tray = ellipse(gx, gy, 130, 96, 36);
+  const SILVER = mix(C.ash, C.mist, 0.35);
+  drop(p, ellipse(gx, gy, 130, 96, 36), 12, 14);
+  p.fill(tray, SILVER, { w: 5, p: 1, angle: 30, under: 0.85 });
+  p.clip(tray, () => {
+    // the bowl of the tray dips a little: cooler toward the far side, a sheen across it
+    p.glaze(ellipse(gx + 26, gy + 22, 104, 74, 28), shade(SILVER, -0.26), 0.36);
+    p.glaze([[gx - 140, gy + 10], [gx - 40, gy - 110], [gx - 6, gy - 110], [gx - 106, gy + 10]], C.white, 0.32);
+    p.glaze([[gx - 70, gy + 70], [gx + 40, gy - 60], [gx + 52, gy - 60], [gx - 58, gy + 70]], C.white, 0.18);
+  });
+  // the raised rim: lit toward the window, dark where it turns away
+  p.pen(arc(gx, gy, 116, 84, Math.PI * 0.9, Math.PI * 1.75, 22), { ink: C.white, w: 3, p: 0.8, dots: false });
+  p.pen(arc(gx, gy, 116, 84, -Math.PI * 0.2, Math.PI * 0.7, 22), { ink: shade(SILVER, -0.42), w: 2.4, p: 0.75, dots: false });
+  for (let k = 0; k < 22; k++) {
+    const a = (k / 22) * TAU;
+    p.spot(gx + Math.cos(a) * 123, gy + Math.sin(a) * 90, 1.6, shade(SILVER, -0.35), 0.7);
+  }
   p.outline(tray, { w: 1.6, p: 0.85 });
-  const glass = circle(gx + 30, gy - 10, 50, 28);
-  p.fill(glass, mix(C.mist, C.ivory, 0.4), { w: 3, p: 0.9, passes: 1 });
-  p.pen([...circle(gx + 30, gy - 10, 42, 24), circle(gx + 30, gy - 10, 42, 24)[0]], { ink: mix(C.sky, C.ivory, 0.2), w: 2, p: 0.8, dots: false });
-  p.light(gx + 14, gy - 26, 26, C.white, 0.6);
-  p.outline(glass, { ink: C.slate, w: 1.4, p: 0.8 });
+  const cx = gx + 26;
+  const cy = gy - 8;
+  // the tumbler's shadow on the tray, thrown away from the window, with the caustic in it
+  p.glaze(circle(cx + 24, cy + 22, 56, 30), C.indigo, 0.3);
+  p.glaze(circle(cx + 28, cy + 26, 42, 24), C.night, 0.16);
+  p.with({ glow: 0.8 }, () => {
+    p.light(cx + 32, cy + 30, 24, C.lemon, 0.7);
+    p.spot(cx + 32, cy + 30, 6, C.ivory, 0.9);
+  });
+  // the glass: a thick rim, the water inside it, the foot seen through the water
+  const rim = circle(cx, cy, 56, 36);
+  const water = circle(cx, cy, 47, 32);
+  p.fill(rim, mix(C.mist, C.slate, 0.22), { w: 3, p: 0.9, passes: 1 });
+  p.fill(water, mix(C.aqua, C.ivory, 0.45), { w: 3, p: 0.9, passes: 1, angle: -30 });
+  p.clip(water, () => {
+    p.glaze(circle(cx + 10, cy + 10, 40, 28), mix(C.aqua, C.sky, 0.4), 0.22);
+    p.pen([...circle(cx + 5, cy + 5, 33, 26), circle(cx + 5, cy + 5, 33, 26)[0]], { ink: mix(C.aqua, C.slate, 0.4), w: 1.6, p: 0.55, dots: false });
+  });
+  // a crescent of light along the near rim, a dark line along the far one, one glint
+  p.pen(arc(cx, cy, 52, 52, Math.PI * 0.95, Math.PI * 1.6, 14), { ink: C.white, w: 3.4, p: 0.85, dots: false });
+  p.pen(arc(cx, cy, 51, 51, Math.PI * 0.05, Math.PI * 0.6, 12), { ink: mix(C.slate, C.aqua, 0.3), w: 2, p: 0.7, dots: false });
+  p.dot(cx - 22, cy - 26, 4, C.white, 0.95);
+  p.dot(cx - 13, cy - 33, 2, C.white, 0.85);
+  p.outline(rim, { ink: shade(C.slate, -0.25), w: 1.6, p: 0.85 });
+  p.pen([...water, water[0]], { ink: mix(C.slate, C.aqua, 0.3), w: 1.3, p: 0.65, dots: false });
 
   // the saucer, the spoon on it, and the cup's handle
   drop(p, circle(P.x, P.y, 280, 60), 18, 22);
@@ -233,7 +300,9 @@ function draw(p: Painter): void {
   const foam = offset(HOLE, 8);
   p.fill(foam, '#7b3923', { w: 10, p: 1, angle: 0, cross: true });
   p.clip(foam, () => {
-    p.fill(ellipse(P.x + 30, P.y + 30, CR * 0.9, CR * 0.9, 40), '#a75c32', { w: 8, p: 0.6, passes: 1 });
+    // the coffee lightens toward the middle, where the milk went in
+    p.fill(ellipse(P.x, P.y, CR * 0.93, CR * 0.93, 48), '#8f4a2a', { w: 7, p: 1, passes: 1, angle: 14, lit: 0 });
+    p.fill(ellipse(P.x + 4, P.y + 4, CR * 0.72, CR * 0.72, 48), '#a75c32', { w: 7, p: 1, passes: 1, angle: -10, lit: 0 });
     // the milk poured in a swirl through the coffee
     const sw: Pt[] = [];
     for (let i = 0; i <= 60; i++) {

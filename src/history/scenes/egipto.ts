@@ -1,7 +1,7 @@
 import { courtyard } from '../kit/scenery';
 import { draw_actor } from '../kit/actors';
 import { Pt, circle, ellipse, rect, smooth, spline, thicken } from '../engine/geom';
-import { C, shade } from '../engine/palette';
+import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { lerp, rng } from '../engine/rng';
 import { birds, glitter, grassTufts, land, palm, reeds, sky, streak, water } from '../kit/nature';
@@ -265,16 +265,79 @@ function draw(p: Painter): void {
   p.portal();
   p.layer('veil', { veil: true });
   const d = offset(DOORWAY, 8);
-  p.bands(d, [{ t: 0, color: C.umber }, { t: 1, color: C.bark }], { axis: 90, w: 12, angle: 88, p: 1 });
-  p.pen([[P.x, DOOR.y0 - 4], [P.x, DOOR.y1 + 4]], { ink: 'dark', w: 3, p: 0.9, dots: false });
+  // an opaque cedar ground first, so no paper shows through the shut doors
+  p.bands(d, [{ t: 0, color: shade(C.umber, -0.08) }, { t: 1, color: C.bark }], { axis: 90, w: 12, angle: 88, p: 1, under: 0.9 });
+  // each leaf is five planks of slightly different cedar, laid along the grain
+  const CEDAR = [mix(C.umber, C.bark, 0.35), mix(C.bark, C.cocoa, 0.45), mix(C.umber, C.ochre, 0.22), shade(C.bark, -0.1), mix(C.cocoa, C.umber, 0.5)];
+  const GRAIN = shade(C.bark, -0.38);
+  const LEAF = P.x - DOOR.x0;
+  const PW = LEAF / 5;
+  const rd = rng('egipto-door');
   for (const sx of [-1, 1]) {
-    for (const yy of [DOOR.y0 + 50, P.y + 40, P.y + 230, DOOR.y1 - 50]) {
-      p.wax([[P.x + sx * 6, yy], [P.x + sx * 170, yy]], C.bronze, { w: 14, p: 1, hand: 0.2 });
-      for (let k = 0; k < 6; k++) p.spot(P.x + sx * (24 + k * 28), yy, 5, C.gold);
+    for (let k = 0; k < 5; k++) {
+      const xa = P.x + sx * k * PW;
+      const xb = P.x + sx * (k + 1) * PW;
+      const x0 = Math.min(xa, xb);
+      const x1 = Math.max(xa, xb);
+      const plank: Pt[] = [[x0 + 1.5, DOOR.y0 - 6], [x1 - 1.5, DOOR.y0 - 6], [x1 - 1.5, DOOR.y1 + 6], [x0 + 1.5, DOOR.y1 + 6]];
+      p.fill(plank, CEDAR[(k * 2 + (sx > 0 ? 1 : 0)) % CEDAR.length], { w: 8, angle: 90, p: 0.95, len: 240, lit: 0, seed: `plank${sx}${k}` });
+      // the grain: long wavering pencil lines, and now and then a knot
+      for (let g = 0; g < 3; g++) {
+        const gx = x0 + PW * (0.22 + g * 0.28) + (rd() - 0.5) * 4;
+        const ph = rd() * 6;
+        const line: Pt[] = [];
+        for (let y = DOOR.y0 - 4; y <= DOOR.y1 + 4; y += 24) line.push([gx + 2.2 * Math.sin(y * 0.018 + ph) + 1.2 * Math.sin(y * 0.051 + ph * 2), y]);
+        p.pencil(line, GRAIN, { w: 1.2, p: 0.5, hand: 0.3 });
+      }
+      if (rd() < 0.6) {
+        const ky = lerp(DOOR.y0 + 90, DOOR.y1 - 90, rd());
+        const kx = (x0 + x1) / 2 + (rd() - 0.5) * 10;
+        p.pencil(ellipse(kx, ky, 4.5, 10, 12), GRAIN, { w: 1.4, p: 0.6, closed: true });
+        p.spot(kx, ky, 2.5, shade(C.bark, -0.45));
+      }
+      // the seam: a dark crack, and a thin lit edge on the side the sun comes from
+      if (k > 0) {
+        p.pen([[xa, DOOR.y0 - 4], [xa, DOOR.y1 + 4]], { ink: 'dark', w: 1.6, p: 0.7, dots: false, hand: 0.3 });
+        p.wax([[xa + 2.5, DOOR.y0], [xa + 2.5, DOOR.y1]], mix(C.ochre, C.bark, 0.4), { w: 1.6, p: 0.5, hand: 0.2 });
+      }
     }
-    p.fill(circle(P.x + sx * 26, P.y + 130, 12, 16), C.gold, { w: 4, p: 1, passes: 1 });
-    p.pen(circle(P.x + sx * 26, P.y + 156, 20, 20).slice(5, 16), { ink: 'dark', w: 2.4, p: 0.8, dots: false });
   }
+  // the recess: the lintel shades the top of the doors, the sunward jamb their left edge
+  p.glaze([[DOOR.x0 - 8, DOOR.y0 - 8], [DOOR.x1 + 8, DOOR.y0 - 8], [DOOR.x1 + 8, DOOR.y0 + 46], [DOOR.x0 - 8, DOOR.y0 + 30]], mix(C.night, C.bark, 0.4), 0.4);
+  p.glaze([[DOOR.x0 - 8, DOOR.y0 - 8], [DOOR.x0 + 30, DOOR.y0 - 8], [DOOR.x0 + 18, DOOR.y1 + 8], [DOOR.x0 - 8, DOOR.y1 + 8]], mix(C.night, C.bark, 0.4), 0.32);
+  // the two leaves meet in a dark line
+  p.pen([[P.x, DOOR.y0 - 4], [P.x, DOOR.y1 + 4]], { ink: 'dark', w: 3.4, p: 0.95, dots: false });
+  // bronze straps, each with its shadow below, a lit upper edge and a row of domed nails
+  for (const sx of [-1, 1]) {
+    for (const yy of [DOOR.y0 + 56, P.y + 40, P.y + 230, DOOR.y1 - 50]) {
+      const xe = P.x + sx * (LEAF - 6);
+      p.glaze([[P.x + sx * 6, yy + 6], [xe, yy + 6], [xe, yy + 15], [P.x + sx * 6, yy + 15]], mix(C.night, C.bark, 0.5), 0.34);
+      p.wax([[P.x + sx * 6, yy], [xe, yy]], C.bronze, { w: 14, p: 1, hand: 0.2 });
+      p.wax([[P.x + sx * 8, yy - 5], [xe, yy - 5]], mix(C.gold, '#fff3c8', 0.35), { w: 2.4, p: 0.7, hand: 0.2 });
+      p.pen([[P.x + sx * 6, yy + 7], [xe, yy + 7]], { ink: 'sepia', w: 1.4, p: 0.6, dots: false });
+      for (let k = 0; k < 6; k++) {
+        const nx = P.x + sx * (24 + k * ((LEAF - 40) / 5));
+        p.spot(nx + 1.5, yy + 2, 6, shade(C.bronze, -0.4));
+        p.spot(nx, yy, 5, C.gold);
+        p.dot(nx - 1.6, yy - 1.8, 1.6, '#fff6d8', 0.9);
+      }
+    }
+    // the ring pulls hang from a lion-faced boss
+    const bx = P.x + sx * 30;
+    const by = P.y + 130;
+    p.spot(bx + 2, by + 3, 15, shade(C.bronze, -0.45));
+    p.fill(circle(bx, by, 13, 18), C.gold, { w: 4, p: 1, passes: 1, lit: 0 });
+    p.pen(circle(bx, by, 13, 18), { ink: 'sepia', w: 1.4, p: 0.7, closed: true, dots: false });
+    p.dot(bx - 3.5, by - 2, 1.6, C.charcoal);
+    p.dot(bx + 3.5, by - 2, 1.6, C.charcoal);
+    p.pen([[bx - 4, by + 5], [bx, by + 7], [bx + 4, by + 5]], { ink: 'sepia', w: 1.2, p: 0.7, dots: false });
+    const ring = circle(bx, by + 30, 21, 26);
+    p.wax(ring.slice(13).concat(ring.slice(0, 1)), shade(C.bronze, -0.5), { w: 6, p: 1, hand: 0.1 });
+    p.wax(ring, C.bronze, { w: 5, p: 1, hand: 0.1, closed: true });
+    p.wax(ring.slice(15, 23), mix(C.gold, '#fff3c8', 0.4), { w: 1.8, p: 0.8, hand: 0.1 });
+  }
+  // a hand-span of dust along the foot, where feet and wind have rubbed the wood
+  p.glaze([[DOOR.x0 - 8, DOOR.y1 - 46], [DOOR.x1 + 8, DOOR.y1 - 52], [DOOR.x1 + 8, DOOR.y1 + 8], [DOOR.x0 - 8, DOOR.y1 + 8]], mix(C.sand, C.wheat, 0.5), 0.2);
 
   // the jambs, painted with lotus and papyrus
   p.layer('rim');

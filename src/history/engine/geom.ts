@@ -375,3 +375,52 @@ export function spiral(
   }
   return pts;
 }
+
+/** Ear-clipping triangulation of a simple polygon (portals can be concave). */
+export function triangulate(poly: Pt[]): number[] {
+  const pts = poly.slice();
+  // drop a repeated closing point
+  if (pts.length > 1 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) pts.pop();
+  let area = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    area += a[0] * b[1] - b[0] * a[1];
+  }
+  const idx = pts.map((_, i) => i);
+  if (area < 0) idx.reverse();
+  const out: number[] = [];
+  const cross = (o: Pt, a: Pt, b: Pt) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const inside = (p: Pt, a: Pt, b: Pt, c: Pt) => cross(a, b, p) >= 0 && cross(b, c, p) >= 0 && cross(c, a, p) >= 0;
+  let guard = 0;
+  while (idx.length > 3 && guard++ < 10000) {
+    let cut = false;
+    for (let i = 0; i < idx.length; i++) {
+      const ia = idx[(i + idx.length - 1) % idx.length];
+      const ib = idx[i];
+      const ic = idx[(i + 1) % idx.length];
+      const a = pts[ia];
+      const b = pts[ib];
+      const c = pts[ic];
+      if (cross(a, b, c) <= 1e-9) continue;
+      let ok = true;
+      for (const j of idx) {
+        if (j === ia || j === ib || j === ic) continue;
+        if (inside(pts[j], a, b, c)) {
+          ok = false;
+          break;
+        }
+      }
+      if (!ok) continue;
+      out.push(a[0], a[1], b[0], b[1], c[0], c[1]);
+      idx.splice(i, 1);
+      cut = true;
+      break;
+    }
+    if (!cut) break;
+  }
+  if (idx.length === 3) {
+    for (const j of idx) out.push(pts[j][0], pts[j][1]);
+  }
+  return out;
+}

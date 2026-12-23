@@ -33,7 +33,7 @@ const GEAR: Pt[] = (() => {
 const WIN = { x: -600, top: -560, bottom: 60, w: 300 };
 
 function wallpaper(p: Painter, shape: Pt[]): void {
-  p.fill(shape, C.mint, { w: 22, angle: 80, p: 0.95, len: 260 });
+  p.fill(shape, C.mint, { w: 22, angle: 80, p: 0.95, len: 260, lit: 0 });
   const R = rng('paper');
   p.clip(shape, () => {
     for (let x = -820; x < 820; x += 90) {
@@ -125,29 +125,72 @@ function rain(p: Painter): void {
   }
 }
 
-/** Babbage's difference engine fragment: columns of figure wheels in a brass frame. */
+/**
+ * Babbage's difference engine fragment: columns of figure wheels in a bronze frame.
+ * Every wheel is a short brass drum seen a little from above, its top face lit, its
+ * rim turning into shade on the right, the figure engraved on the front and the
+ * carry teeth standing along its upper edge. Solid metal, not a tint on the wall.
+ */
 function engine(p: Painter, x: number, y: number, w: number, h: number): void {
-  const base = rect(x - w / 2 - 20, y, w + 40, 40);
-  p.fill(base, C.umber, { w: 8, p: 1, passes: 1 });
+  const BR = C.brass;
+  const lit = mix(BR, C.ivory, 0.45);
+  const dark = shade(BR, -0.35);
+  // the mahogany plinth
+  const base = rect(x - w / 2 - 34, y, w + 68, 40);
+  p.glaze(rect(x - w / 2 - 40, y + 40, w + 80, 14), C.night, 0.28);
+  p.bands(base, [{ t: 0, color: shade(C.umber, 0.12) }, { t: 1, color: shade(C.umber, -0.14) }], { axis: 90, w: 6, angle: 1, p: 1, under: 0.9 });
+  p.pen([[x - w / 2 - 32, y + 3], [x + w / 2 + 32, y + 3]], { ink: mix(C.umber, C.ivory, 0.4), w: 1.3, p: 0.6, dots: false });
   p.outline(base, { w: 2, p: 0.8 });
+  // the bronze uprights at either end, each a square post lit on its left face
+  for (const sgn of [-1, 1]) {
+    const px = x + sgn * (w / 2 + 30);
+    const post = rect(px - 9, y - h - 10, 18, h + 10);
+    p.bands(post, [{ t: 0, color: mix(C.bronze, C.ivory, 0.25) }, { t: 0.4, color: C.bronze }, { t: 1, color: shade(C.bronze, -0.3) }], { axis: 0, w: 4, angle: 89, p: 1, under: 0.9 });
+    p.outline(post, { w: 1.5, p: 0.8 });
+  }
   const cols = 3;
+  const rows = 6;
   for (let c = 0; c < cols; c++) {
     const cx = x - w / 2 + (w / (cols - 1)) * c;
-    p.wax([[cx, y], [cx, y - h]], C.slate, { w: 10, p: 1, hand: 0 });
-    for (let r = 0; r < 6; r++) {
-      const cy = y - 40 - r * (h - 60) / 5;
-      const wheel = ellipse(cx, cy, 44, 13, 24);
-      p.fill(wheel, C.brass, { w: 4, p: 1, passes: 1 });
-      p.outline(wheel, { w: 1.6, p: 0.85 });
-      p.text(String((r * 3 + c * 7) % 10), cx, cy + 1, { size: 18, ink: 'dark' });
+    // the steel axle, lit along one side
+    p.wax([[cx, y], [cx, y - h]], C.slate, { w: 9, p: 1, hand: 0 });
+    p.wax([[cx - 2.5, y], [cx - 2.5, y - h]], mix(C.slate, C.ivory, 0.5), { w: 2, p: 0.8, hand: 0 });
+    for (let r = rows - 1; r >= 0; r--) {
+      const cy = y - 40 - (r * (h - 60)) / (rows - 1);
+      const rx = 44;
+      const ry = 11;
+      const dh = 14;
+      // the drum: its side, then its top face
+      const side: Pt[] = [...arc(cx, cy, rx, ry, 0, Math.PI, 14), ...arc(cx, cy + dh, rx, ry, Math.PI, 0, 14)];
+      p.bands(side, [{ t: 0, color: lit }, { t: 0.35, color: BR }, { t: 1, color: dark }], { axis: 0, w: 4, angle: 88, p: 1, under: 0.9 });
+      const top = ellipse(cx, cy, rx, ry, 28);
+      p.fill(top, mix(BR, C.ivory, 0.2), { w: 3, p: 1, passes: 1, under: 0.9, lit: 0 });
+      p.pen(arc(cx, cy, rx * 0.86, ry * 0.7, Math.PI * 1.1, Math.PI * 1.6, 8), { ink: lit, w: 1.4, p: 0.7, dots: false });
+      // the carry teeth along the near rim, and the axle through the face
+      for (let k = 0; k < 9; k++) {
+        const a = Math.PI * (0.1 + (k / 8) * 0.8);
+        const tx = cx + Math.cos(a) * rx;
+        const ty = cy + Math.sin(a) * ry;
+        p.pen([[tx, ty], [tx, ty + 3]], { ink: dark, w: 1.6, p: 0.8, dots: false, wobble: 0 });
+      }
+      p.spot(cx, cy, 4, C.slate);
+      p.outline(side, { w: 1.4, p: 0.85 });
+      p.outline(top, { w: 1.3, p: 0.8 });
+      // the figure on the front of the drum
+      p.text(String((r * 3 + c * 7) % 10), cx + 14, cy + dh * 0.72, { size: 12, ink: shade(BR, -0.6) });
     }
   }
+  // the cross bars of the frame
   for (const yy of [y - h, y - h * 0.5]) {
-    const bar = rect(x - w / 2 - 30, yy - 10, w + 60, 20);
-    p.fill(bar, C.brass, { w: 6, p: 1, passes: 1 });
-    p.outline(bar, { w: 1.8, p: 0.8 });
+    const bar = rect(x - w / 2 - 30, yy - 9, w + 60, 18);
+    p.bands(bar, [{ t: 0, color: lit }, { t: 0.45, color: BR }, { t: 1, color: dark }], { axis: 90, w: 4, angle: 1, p: 1, under: 0.9 });
+    p.glaze(rect(x - w / 2 - 30, yy + 9, w + 60, 8), C.night, 0.2);
+    for (const bx of [x - w / 2 - 22, x + w / 2 + 22]) {
+      p.spot(bx, yy, 3.4, dark);
+      p.dot(bx - 1, yy - 1, 1.2, C.ivory, 0.8);
+    }
+    p.outline(bar, { w: 1.6, p: 0.8 });
   }
-  for (const s of [-1, 1]) p.wax([[x + s * (w / 2 + 30), y], [x + s * (w / 2 + 30), y - h]], C.bronze, { w: 12, p: 1, hand: 0 });
 }
 
 /** A punched card from the Jacquard loom, as the Analytical Engine was to read them. */
@@ -178,10 +221,36 @@ function draw(p: Painter): void {
   const wx0 = WIN.x - WIN.w / 2;
   const wx1 = WIN.x + WIN.w / 2;
   for (const piece of [rect(-820, -820, 1640, WIN.top + 820), rect(-820, WIN.bottom, 1640, 200 - WIN.bottom), rect(-820, WIN.top, wx0 + 820, WIN.bottom - WIN.top), rect(wx1, WIN.top, 820 - wx1, WIN.bottom - WIN.top)]) wallpaper(p, piece);
+  // the dado: painted plum panels picked out in gilt beading, under a chair rail
+  const DADO = mix(C.plum, C.cocoa, 0.22);
   const dado = rect(-820, 80, 1640, 120);
-  p.fill(dado, C.plum, { w: 12, angle: 88, p: 1 });
-  p.outline(dado, { w: 2, p: 0.8 });
-  floor(p, 200, 820, C.umber, { kind: 'planks', vx: -100 });
+  // laid in long rows, so its edges stay straight under the rail and over the skirting
+  p.bands(dado, [{ t: 0, color: shade(DADO, 0.06) }, { t: 1, color: shade(DADO, -0.08) }], { axis: 90, w: 10, angle: 2, p: 1, under: 0.85, len: 300 });
+  for (let x = -800; x < 820; x += 200) {
+    const pan = rect(x + 14, 98, 172, 72);
+    const field = rect(x + 26, 108, 148, 52);
+    p.glaze(pan, shade(DADO, 0.12), 0.4);
+    p.fill(field, shade(DADO, 0.18), { w: 5, p: 0.9, passes: 1, angle: 88, lit: 0 });
+    // bevels: lit on the top and left, in shade on the bottom and right, and a gilt bead round the field
+    p.pen([[x + 14, 170], [x + 14, 98], [x + 186, 98]], { ink: shade(DADO, -0.5), w: 1.4, p: 0.75, dots: false, wobble: 0.2 });
+    p.pen([[x + 16, 168], [x + 184, 168], [x + 184, 100]], { ink: shade(DADO, 0.45), w: 1.4, p: 0.6, dots: false, wobble: 0.2 });
+    p.pen([...field, field[0]], { ink: mix(C.gold, C.ochre, 0.3), w: 1.6, p: 0.75, dots: false, wobble: 0.2 });
+    p.pen([[x + 27, 160], [x + 174, 160], [x + 174, 109]], { ink: shade(DADO, -0.55), w: 1.3, p: 0.65, dots: false, wobble: 0.2 });
+  }
+  // the chair rail, lit along its top, with the shadow it throws on the panels below
+  p.wax([[-820, 82], [820, 82]], shade(DADO, -0.25), { w: 12, p: 1, hand: 0 });
+  p.wax([[-820, 77], [820, 77]], shade(DADO, 0.4), { w: 3, p: 0.7, hand: 0 });
+  p.glaze(rect(-820, 88, 1640, 10), C.night, 0.22);
+  // polished oak boards, warm enough to read as a floor and not a brown wash
+  const OAK = mix(C.umber, C.ochre, 0.45);
+  floor(p, 200, 820, OAK, { kind: 'planks', vx: -100, lines: 12, ink: shade(OAK, -0.5) });
+  // the skirting goes on last, over the ragged top of the boards, as a joiner would fit it
+  const skirt = rect(-820, 176, 1640, 30);
+  p.bands(skirt, [{ t: 0, color: shade(DADO, -0.14) }, { t: 1, color: shade(DADO, -0.26) }], { axis: 90, w: 6, angle: 1, p: 1, under: 0.9, len: 300 });
+  p.wax([[-820, 178], [820, 178]], shade(DADO, 0.3), { w: 2.6, p: 0.7, hand: 0 });
+  p.pen([[-820, 175], [820, 175]], { ink: shade(DADO, -0.6), w: 1.4, p: 0.75, dots: false });
+  p.pen([[-820, 206], [820, 206]], { ink: shade(OAK, -0.6), w: 1.6, p: 0.75, dots: false });
+  p.glaze(rect(-820, 206, 1640, 14), C.night, 0.18);
   rug(p, 0, 420, 1300, 240, [C.red, C.marigold, C.forest]);
   // the window frame and drapes
   for (const fr of [rect(wx0 - 24, WIN.top - 24, WIN.w + 48, 24), rect(wx0 - 24, WIN.top, 24, WIN.bottom - WIN.top), rect(wx1, WIN.top, 24, WIN.bottom - WIN.top), rect(wx0 - 40, WIN.bottom, WIN.w + 80, 26)]) {
@@ -270,43 +339,44 @@ function draw(p: Painter): void {
   p.wax([[P.x - 120, P.y + 150], [P.x - 120, 100]], C.bronze, { w: 14, p: 1, hand: 0 });
   p.wax([[P.x + 120, P.y + 150], [P.x + 120, 100]], C.bronze, { w: 14, p: 1, hand: 0 });
 
-  // 60fps interlocking brass gears Rig + 12fps stepping Jacquard punched card
+  // a small train of cut brass wheels turning against the panelling, meshed with each other
   const { rig: gearRig } = p.puppet('engine-gears', { rho: 1 });
-  const gA = gearRig.bone('gearA', { at: [-360, 120] });
-  const gB = gearRig.bone('gearB', { at: [-270, 120] });
-  const drawGear = (cx: number, cy: number, r: number, teeth: number) => {
-    p.compass(cx, cy, r, { ink: 'sepia', w: 2.2, tool: 'liner' });
-    p.compass(cx, cy, r * 0.35, { ink: 'sepia', w: 1.6, tool: 'liner' });
+  const gA = gearRig.bone('gearA', { at: [-352, 118] });
+  const gB = gearRig.bone('gearB', { at: [-262, 118] });
+  const drawGear = (cx: number, cy: number, r: number, teeth: number, phase: number, color: string) => {
+    const pts: Pt[] = [];
+    const step = (Math.PI * 2) / teeth;
     for (let i = 0; i < teeth; i++) {
-      const a = (i / teeth) * Math.PI * 2;
-      p.liner([[cx + Math.cos(a) * r, cy + Math.sin(a) * r], [cx + Math.cos(a) * (r + 8), cy + Math.sin(a) * (r + 8)]], C.brass, { w: 4.5 });
+      const a = phase + i * step;
+      for (const [k, d] of [[-0.3, -4], [-0.17, 5], [0.17, 5], [0.3, -4]] as const) pts.push([cx + Math.cos(a + k * step) * (r + d), cy + Math.sin(a + k * step) * (r + d)]);
     }
+    p.fill(pts, color, { w: 5, p: 1, passes: 1, lit: 0 });
+    p.outline(pts, { ink: 'sepia', w: 1.6, p: 0.8 });
+    p.pen(circle(cx, cy, r * 0.72, 28), { ink: shade(color, -0.4), w: 1.3, p: 0.6, closed: true, dots: false });
+    // four spokes cut between the rim and the hub
+    for (let i = 0; i < 4; i++) {
+      const a = phase + (i * Math.PI) / 2;
+      const slot = [[a + 0.28, 0.64], [a + 1.29, 0.64], [a + 1.02, 0.32], [a + 0.55, 0.32]].map(([t, q]) => [cx + Math.cos(t) * r * q, cy + Math.sin(t) * r * q] as Pt);
+      p.fill(slot, mix(C.plum, C.night, 0.35), { w: 3, p: 1, passes: 1, lit: 0 });
+    }
+    p.spot(cx, cy, r * 0.14, shade(color, -0.35));
   };
-  p.bind(gearRig.rigid(gA), () => drawGear(-360, 120, 46, 12));
-  p.bind(gearRig.rigid(gB), () => drawGear(-270, 120, 36, 9));
+  p.bind(gearRig.rigid(gA), () => drawGear(-352, 118, 50, 16, 0, C.brass));
+  p.bind(gearRig.rigid(gB), () => drawGear(-262, 118, 37.5, 12, Math.PI / 12, C.bronze));
   p.tick((t) => {
-    gearRig.set(gA, { rot: t * 0.45 });
-    gearRig.set(gB, { rot: -t * 0.6 });
-  });
-  p.live('jacquard-live', { rho: 1 }, (lp, t) => {
-    const step = (t * 28) % 52;
-    for (let k = 0; k < 3; k++) {
-      const cy = -40 + k * 52 + step;
-      const card = rect(-480, cy, 62, 34);
-      lp.scribble(card, { color: C.sand, w: 7, p: 0.82, maxRows: 5, hand: 0.2, boil: 0.3 });
-      lp.liner(card, 'sepia', { w: 1.3, closed: true, hand: 0.15, boil: 0.3 });
-      for (let h = 0; h < 4; h++) {
-        if ((k + h) % 2 === 0) lp.dot(-468 + h * 13, cy + 17, 2.5, 'dark', 0.9);
-      }
-    }
+    gearRig.set(gA, { rot: t * 0.36 });
+    gearRig.set(gB, { rot: -t * 0.48 });
   });
 
   // ---------------------------------------------------------------- the way in: the great wheel
   p.portal();
   p.layer('veil', { veil: true });
-  const face = offset(GEAR, 6);
+  const face = GEAR;
   p.fill(face, C.brass, { w: 12, p: 1, angle: 30 });
-  p.fill(circle(P.x + 30, P.y + 30, GEAR_R * 0.7, 40), C.bronze, { w: 8, p: 0.55, passes: 1, under: 0 });
+  // the web between rim and hub is cast thinner: a darker, hammered field with its own lit lip
+  const web = circle(P.x, P.y, 138, 48);
+  p.fill(web, mix(C.bronze, C.brass, 0.35), { w: 9, p: 1, angle: -34, lit: 0.7 });
+  p.pen(arc(P.x, P.y, 132, 132, Math.PI * 0.15, Math.PI * 0.95, 26), { ink: mix(C.brass, C.ivory, 0.5), w: 2, p: 0.6, dots: false });
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * TAU + 0.2;
     const spoke: Pt[] = [
@@ -384,7 +454,7 @@ function draw(p: Painter): void {
 
   // the snail and the five notches that turn up in every drawing
   snail(p, 260, 160, 15, { f: -1 });
-  tally(p, -300, 120, 22, { ink: C.cream });
+  tally(p, 318, 112, 22, { ink: C.cream });
 }
 
 export const lovelace: SceneDef = {

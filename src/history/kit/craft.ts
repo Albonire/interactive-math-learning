@@ -38,31 +38,13 @@ function sidePlane(shape: Pt[], dirX: number, dirY: number, pull = 0.46): Pt[] {
 /**
  * Lays a warm paper-tinted opaque ground inside a shape before wax crayon coats,
  * blocking dark scenery behind characters while letting wax tooth pits show warm paper.
+ * One flat coat cut exactly to the outline: rows of a ground laid across a round
+ * shape stood past its edge in square steps (a stepped sleeve, a stepped crown).
  */
-function paperGround(p: Painter, shape: Pt[], baseColor: string, maxBands = 8): void {
+function paperGround(p: Painter, shape: Pt[], baseColor: string, _maxBands = 8): void {
   const b = bbox(shape);
-  const h = b.y1 - b.y0;
-  const wSpan = b.x1 - b.x0;
-  if (h < 0.8 || wSpan < 0.8) return;
-  const bands = clamp(Math.round(h / 14), 3, maxBands);
-  const step = h / bands;
-  const strokeW = step * 1.42;
-  p.clip(shape, () => {
-    for (let i = 0; i < bands; i++) {
-      const y = b.y0 + step * (i + 0.5);
-      for (const [x0, x1] of spans(shape, y)) {
-        if (x1 - x0 < 0.5) continue;
-        p.gel(
-          [
-            [x0 - strokeW * 0.35, y],
-            [x1 + strokeW * 0.35, y],
-          ],
-          baseColor,
-          { w: strokeW, p: 1.0, alpha: 0.96, hand: 0.06, boil: 0.35 }
-        );
-      }
-    }
-  });
+  if (b.y1 - b.y0 < 0.8 || b.x1 - b.x0 < 0.8) return;
+  p.flat(shape, baseColor, 0.96);
 }
 
 /**
@@ -92,58 +74,20 @@ export function crayonCloth(
   const [r, g, b] = hexToRgb(color);
   const luma = 0.299 * r + 0.587 * g + 0.114 * b;
   const pale = luma > 212;
-  paperGround(p, shape, mix(color, '#faf2e1', luma > 150 ? 0.34 : 0.18), Math.min(9, Math.max(4, Math.round(rows * 0.45))));
+  paperGround(p, shape, mix(color, '#faf2e1', luma > 150 ? 0.24 : 0.07), Math.min(9, Math.max(4, Math.round(rows * 0.45))));
   p.scribble(shape, {
     color,
     w,
     p: 0.86,
     angle: ang,
     gap: 0.54,
-    register: clamp(1.5 * s, 0.7, 2.8),
+    register: 0,
+    within: true,
     maxRows: rows,
     seed: o.seed,
   });
-  const [lx, ly] = p.lightDir;
-  const lightX = lx <= 0 ? -1 : 1;
-  p.clip(shape, () => {
-    const shPoly = sidePlane(shape, -lightX, -ly, 0.48);
-    const shCol = pale ? mix(color, '#c9c2d6', 0.36) : mix(shade(color, -0.24), '#232e66', 0.22);
-    p.scribble(shPoly, {
-      color: shCol,
-      w: w * 0.84,
-      p: pale ? 0.52 : 0.6,
-      alpha: pale ? 0.58 : 0.74,
-      angle: ang + 44,
-      gap: 0.72,
-      maxRows: Math.max(8, Math.round(rows * 0.6)),
-      register: 1.4,
-      seed: `${o.seed ?? ''}sh`,
-    });
-    if (o.hatch !== false) {
-      p.hatch(shPoly, {
-        tool: 'pencil',
-        ink: pale ? mix(color, '#8f88a8', 0.55) : shade(color, -0.44),
-        angle: lightX < 0 ? 54 : 126,
-        gap: clamp(6.4 * s, 4.4, 10),
-        w: clamp(1.2 * s, 0.85, 1.85),
-        p: pale ? 0.36 : 0.44,
-        curve: 0.05,
-        seed: `${o.seed ?? ''}ht`,
-      });
-    }
-    const litPoly = sidePlane(shape, lightX, ly, 0.66);
-    p.scribble(litPoly, {
-      color: mix(color, '#fff5dc', pale ? 0.45 : 0.28),
-      w: w * 0.72,
-      p: 0.5,
-      alpha: 0.6,
-      angle: ang - 22,
-      gap: 0.78,
-      maxRows: Math.max(6, Math.round(rows * 0.45)),
-      register: 1.2,
-      seed: `${o.seed ?? ''}lt`,
-    });
-  });
+  // the folds turn from the light along the garment's own contour
+  p.model(shape, color, { lit: pale ? 0.5 : 0.72, tint: pale ? '#8f88a8' : '#232e66', hatch: o.hatch });
 
   const edge = o.edge ?? 2.15;
   if (edge > 0) {
@@ -201,40 +145,14 @@ export function crayonSkin(
     p: 0.9,
     angle: ang,
     gap: 0.48,
-    register: clamp(1.1 * s, 0.45, 2.0),
+    register: 0,
+    within: true,
     maxRows: rows,
     seed: o.seed,
   });
 
-  if (o.shadow !== false) {
-    const [lx, ly] = p.lightDir;
-    const lightX = lx <= 0 ? -1 : 1;
-    p.clip(shape, () => {
-      // soft narrow crescent shadow hugging only the outer rim away from light (never splitting a face in half)
-      const shPoly = sidePlane(shape, -lightX, -ly, 0.74);
-      p.scribble(shPoly, {
-        color: mix(shade(skin, -0.14), '#8c3b2b', 0.16),
-        w: w * 0.72,
-        p: 0.46,
-        alpha: 0.44,
-        angle: ang + 36,
-        gap: 0.72,
-        maxRows: Math.max(5, Math.round(rows * 0.42)),
-        seed: `${o.seed ?? ''}sks`,
-      });
-      const rimPoly = sidePlane(shape, lightX, ly, 0.76);
-      p.scribble(rimPoly, {
-        color: mix(skin, '#ffe4bc', 0.22),
-        w: w * 0.62,
-        p: 0.44,
-        alpha: 0.48,
-        angle: ang - 18,
-        gap: 0.78,
-        maxRows: Math.max(4, Math.round(rows * 0.36)),
-        seed: `${o.seed ?? ''}skl`,
-      });
-    });
-  }
+  // a narrow warm shade along the side turned from the light, never across a face
+  if (o.shadow !== false) p.model(shape, skin, { lit: 0.34, tint: '#8c3b2b', hatch: false });
 
   const edge = o.edge ?? 1.95;
   if (edge > 0) {
@@ -268,14 +186,15 @@ export function crayonHair(
   const w = clamp(4.5 * s, 2.2, 10);
   const rows = o.maxRows ?? 16;
   const ang = o.angle ?? 68;
-  paperGround(p, shape, mix(shade(hair, -0.06), '#efe4cf', 0.14), Math.min(8, Math.max(4, Math.round(rows * 0.45))));
+  paperGround(p, shape, mix(shade(hair, -0.06), '#efe4cf', 0.05), Math.min(8, Math.max(4, Math.round(rows * 0.45))));
   p.scribble(shape, {
     color: hair,
     w,
     p: 0.9,
     angle: ang,
     gap: 0.48,
-    register: clamp(1.3 * s, 0.6, 2.4),
+    register: 0,
+    within: true,
     maxRows: rows,
     seed: o.seed,
   });
@@ -296,16 +215,15 @@ export function crayonHair(
     const sy = o.sheenPt ? o.sheenPt[1] : lerp(b.y0, b.y1, 0.26);
     const srx = o.sheenRx ?? (b.x1 - b.x0) * 0.28;
     const sry = o.sheenRy ?? Math.max(2.5 * s, (b.y1 - b.y0) * 0.12);
-    p.scribble(ellipse(sx, sy, srx, sry, 14), {
-      color: mix(hair, '#fff1d4', 0.3),
-      w: clamp(3.2 * s, 1.8, 6.5),
-      p: 0.58,
-      alpha: 0.68,
-      angle: ang - 45,
-      gap: 0.72,
-      maxRows: 7,
-      seed: `${o.seed ?? ''}hsh`,
-    });
+    // the sheen: two soft coats and a few combed strands, not a loose scribble
+    const gleam = mix(hair, '#fff1d4', 0.32);
+    p.glaze(ellipse(sx, sy, srx * 1.15, sry * 1.3, 20), gleam, 0.3);
+    p.glaze(ellipse(sx, sy, srx * 0.8, sry * 0.75, 18), gleam, 0.36);
+    for (let k = -2; k <= 2; k++) {
+      const x = sx + k * srx * 0.36;
+      const h = sry * (1.5 - 0.22 * Math.abs(k));
+      p.pencil([[x - h * 0.18, sy - h], [x, sy], [x + h * 0.22, sy + h]], gleam, { w: clamp(1.1 * s, 0.8, 1.7), p: 0.5, hand: 0.3, seed: `${o.seed ?? ''}hsh${k}` });
+    }
   });
 
   const edge = o.edge ?? 2.0;

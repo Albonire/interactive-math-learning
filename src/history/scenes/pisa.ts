@@ -183,7 +183,8 @@ function draw(p: Painter): void {
   }
 
   p.clip(LEFT, () => {
-    p.bands(LEFT, [{ t: 0, color: C.cream }, { t: 0.85, color: C.ivory }, { t: 1, color: C.wheat }], { axis: 0, w: 12, angle: 85, p: 1 });
+    // vellum laid thick enough that the red binding under it does not freckle through
+    p.bands(LEFT, [{ t: 0, color: C.cream }, { t: 0.85, color: C.ivory }, { t: 1, color: C.wheat }], { axis: 0, w: 12, angle: 85, p: 1, under: 0.9 });
     p.glaze(rect(P.x - 208, P.y - 220, 32, 425), C.umber, 0.18);
   });
   p.outline(LEFT, { ink: 'sepia', w: 1.8, p: 0.84 });
@@ -213,7 +214,7 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- the way in: the rabbit page
   p.portal();
   p.layer('veil', { veil: true });
-  p.bands(offset(PAGE, 6), [{ t: 0, color: C.wheat }, { t: 0.15, color: C.ivory }, { t: 1, color: C.cream }], { axis: 0, w: 12, angle: 95, p: 1 });
+  p.bands(offset(PAGE, 6), [{ t: 0, color: C.wheat }, { t: 0.15, color: C.ivory }, { t: 1, color: C.cream }], { axis: 0, w: 12, angle: 95, p: 1, under: 0.9 });
   p.text('Quot paria coniculorum', P.x + 10, P.y - 165, { size: 22, ink: 'red' });
   p.text('in uno anno ex uno pario', P.x + 10, P.y - 138, { size: 20, ink: 'sepia' });
   p.text('germinentur', P.x + 10, P.y - 114, { size: 20, ink: 'sepia' });

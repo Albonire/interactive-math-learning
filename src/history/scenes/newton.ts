@@ -3,10 +3,10 @@ import { draw_actor } from '../kit/actors';
 import { Pt, circle, ellipse, rect, smooth, thicken } from '../engine/geom';
 import { catRig } from '../kit/life';
 import { liveFlame } from '../kit/paint';
-import { C, shade } from '../engine/palette';
+import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { lerp, rng } from '../engine/rng';
-import { archShape, curtain, floor, frameBar, shelf, table } from '../kit/build';
+import { archShape, curtain, floor, frameBar, shelf, skirting, table, wainscot } from '../kit/build';
 import { cloud, grassTufts, land, sky, tree } from '../kit/nature';
 import { cat } from '../kit/people';
 import { book, candle, candleHalo, prism } from '../kit/props';
@@ -71,12 +71,25 @@ function draw(p: Painter): void {
   const beam = rect(-820, -700, 1640, 60);
   p.fill(beam, C.umber, { w: 10, p: 1, passes: 1 });
   p.outline(beam, { w: 2, p: 0.8 });
-  const wainscot = rect(-820, 60, 1640, 120);
-  p.fill(wainscot, C.ochre, { w: 12, p: 1, angle: 88 });
-  p.clip(wainscot, () => {
-    for (let x = -820; x < 820; x += 80) p.outline(rect(x + 8, 72, 64, 96), { ink: 'sepia', w: 1.4, p: 0.5 });
-  });
-  floor(p, 180, 820, C.umber, { kind: 'planks', vx: 100 });
+  // oak panelling round the foot of the wall, small panels as a country joiner made them
+  const PANEL = mix(C.ochre, C.umber, 0.24);
+  wainscot(p, 60, 180, PANEL, { kind: 'panels', step: 120, seed: 'newton', bead: shade(PANEL, -0.32) });
+  const ELM = mix(C.ochre, C.umber, 0.5);
+  floor(p, 180, 820, ELM, { kind: 'planks', vx: 100, ink: shade(ELM, -0.5) });
+  skirting(p, 180, PANEL, ELM);
+  // the open side window lays a slanting pane of daylight across the boards, its
+  // cross bars in shadow, and lights the panelling a little where it falls short
+  {
+    const pane = (u0: number, u1: number, v0: number, v1: number): Pt[] => {
+      const at = (u: number, v: number): Pt => [lerp(SIDE.x0 - 120, SIDE.x1 - 40, u) - v * 260, lerp(200, 560, v)];
+      return [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)];
+    };
+    p.glaze(pane(0, 1, 0, 1), C.butter, 0.3);
+    p.glaze(pane(0.08, 0.92, 0.06, 0.94), mix(C.butter, C.ivory, 0.4), 0.22);
+    p.glaze(pane(0.47, 0.53, 0, 1), C.night, 0.16);
+    p.glaze(pane(0, 1, 0.47, 0.53), C.night, 0.16);
+    p.glaze(rect(SIDE.x0 - 60, 70, SIDE.x1 - SIDE.x0 + 40, 90), C.butter, 0.16);
+  }
   // the open side window
   {
     const SF = shade(C.umber, 0.1);
@@ -169,12 +182,20 @@ function draw(p: Painter): void {
   p.live('prism-live', { rho: 1 }, (lp, t) => {
     const specCols = [C.red, C.tangerine, C.lemon, C.leaf, C.cerulean, C.indigo, C.violet];
     const pulse = 0.85 + 0.15 * Math.sin(t * 2.4);
+    // the fan leaves the prism and spreads up the far wall, shimmering as the dust moves
     for (let i = 0; i < specCols.length; i++) {
-      const f = i / (specCols.length - 1);
-      const y1 = 40 + f * 150 + Math.sin(t * 1.8 + i) * 3;
-      lp.pencil([[-60, 92 + f * 14], [470, y1]], specCols[i], { w: 4.5, p: 0.65 * pulse, alpha: 0.72 * pulse, hand: 0.25, boil: 0.35 });
+      const y0 = prismAt[1] - 6 + i * 2;
+      const y1 = target[1] - 17 + i * 26 + Math.sin(t * 1.8 + i) * 4;
+      lp.pencil([[prismAt[0] + 22, y0], [lerp(prismAt[0] + 22, 760, 0.5), lerp(y0, y1, 0.5) + Math.sin(t * 1.3 + i * 0.7) * 2], [760, y1]], specCols[i], {
+        w: 4,
+        p: 0.6 * pulse,
+        alpha: 0.55 * pulse,
+        hand: 0.25,
+        boil: 0.35,
+      });
     }
-    liveFlame(lp, t, -520, 290, 28, { tongues: 3, sparks: 5, seed: 61 });
+    // the fire in the hearth licks and flickers over its drawn flames
+    liveFlame(lp, t, -684, 414, 58, { tongues: 4, sparks: 6, seed: 61 });
   });
   catRig(p, 'newton-cat', -370, 345, 36, { color: C.tangerine, rho: 1, f: 1 });
 

@@ -1,15 +1,15 @@
 import { workshop } from '../kit/scenery';
 import { draw_actor } from '../kit/actors';
-import { Pt, circle, ellipse, rect, smooth, spline } from '../engine/geom';
-import { liveFlame } from '../kit/paint';
+import { Pt, bbox, circle, ellipse, rect, smooth, spline } from '../engine/geom';
 import { C, mix, shade } from '../engine/palette';
-import { Painter } from '../engine/painter';
+import { Cell, Painter } from '../engine/painter';
 import { lerp, rng } from '../engine/rng';
 import { cloud, sky } from '../kit/nature';
-import { curtain, groundShadow, stool, table, woodGrain } from '../kit/build';
+import { curtain, frameBar, groundShadow, stool, table, woodGrain } from '../kit/build';
 import { book, candle, candleHalo, globeStand } from '../kit/props';
 import { snail, tally } from '../kit/motif';
 import { SceneDef, portalOf } from './types';
+import { offset } from './shapes';
 
 const ID = 'descartes';
 const P = portalOf(ID);
@@ -147,14 +147,23 @@ function draw(p: Painter): void {
   }
   for (const [x, y] of [[-200, -120], [-40, -300], [760, -360]] as const) p.spot(x, y, 2.2, shade(wallC, -0.5), 0.7);
   // the beamed ceiling
+  // the boards between the joists sit in shadow, the oak joists catch the light on
+  // their faces and throw a soft shade on the boards behind; all laid in long rows
+  // so the edges stay as straight as the joinery
   const ceil = rect(-820, -820, 1640, 380);
-  p.fill(ceil, shade(C.umber, -0.1), { w: 12, p: 1, angle: 2 });
+  p.bands(ceil, [{ t: 0, color: shade(C.umber, -0.2) }, { t: 1, color: shade(C.umber, -0.08) }], { axis: 90, w: 12, angle: 2, p: 1, under: 0.9, len: 320 });
+  for (let x = -800; x < 820; x += 92) p.pen([[x, -820], [x + 4, -440]], { ink: shade(C.umber, -0.42), w: 1, p: 0.4, dots: false, wobble: 0.3 });
   for (let k = 0; k < 4; k++) {
     const by = -820 + k * 100;
-    p.fill(rect(-820, by, 1640, 40), shade(C.umber, 0.12), { w: 6, p: 1, passes: 1 });
-    p.pen([[-820, by + 40], [820, by + 40]], { ink: 'dark', w: 1.4, p: 0.7, dots: false });
+    const joist = rect(-820, by, 1640, 40);
+    p.glaze(rect(-820, by + 40, 1640, 18), C.night, 0.22);
+    p.bands(joist, [{ t: 0, color: shade(C.umber, 0.22) }, { t: 0.55, color: shade(C.umber, 0.1) }, { t: 1, color: shade(C.umber, -0.04) }], { axis: 90, w: 6, angle: 1, p: 1, under: 0.9, len: 260 });
+    woodGrain(p, joist, shade(C.umber, -0.3), { vertical: false, n: 3, seed: `joist${k}` });
+    p.pen([[-820, by + 1], [820, by + 1]], { ink: mix(C.umber, C.ivory, 0.35), w: 1.2, p: 0.5, dots: false, wobble: 0.2 });
+    p.pen([[-820, by + 40], [820, by + 40]], { ink: 'dark', w: 1.4, p: 0.7, dots: false, wobble: 0.2 });
   }
   p.wax([[-820, -440], [820, -440]], C.cocoa, { w: 10, p: 1, hand: 0 });
+  p.glaze(rect(-820, -436, 1640, 20), C.night, 0.16);
 
   // the map of Holland on its rods
   const mx0 = -740;
@@ -262,18 +271,22 @@ function draw(p: Painter): void {
   quarries(p, { x0: P.x + HALF + 20, y0: P.y - HALF, x1: WX1 - 20, y1: P.y + HALF });
   quarries(p, { x0: WX0 + 20, y0: WY0 + 20, x1: WX1 - 20, y1: P.y - HALF - 20 });
   const wood = C.bark;
+  // oak frame members laid with the side of the crayon, so they stay straight and solid
   const frame = (x: number, y: number, w: number, h: number) => {
-    const b = rect(x, y, w, h);
-    p.fill(b, wood, { w: 5, p: 1, passes: 1, angle: w > h ? 2 : 88 });
-    p.outline(b, { w: 1.6, p: 0.85 });
+    if (w > h) frameBar(p, [x, y + h / 2], [x + w, y + h / 2], h, wood);
+    else frameBar(p, [x + w / 2, y], [x + w / 2, y + h], w, wood);
   };
   frame(WX0, WY0, WX1 - WX0, 20);
   frame(WX0, WY0, 20, WY1 - WY0);
   frame(WX1 - 20, WY0, 20, WY1 - WY0);
   frame(WX0, P.y - HALF - 20, WX1 - WX0, 20);
   frame(P.x + HALF, P.y - HALF, 20, HALF * 2);
+  // the sill: a thick oak board, its top lit by the window, its front edge in shade
   const sill: Pt[] = [[WX0 - 30, WY1], [WX1 + 30, WY1], [WX1 + 40, WY1 + 26], [WX0 - 40, WY1 + 26]];
-  p.fill(sill, shade(wood, 0.15), { w: 5, p: 1, passes: 1 });
+  p.glaze(rect(WX0 - 40, WY1 + 26, WX1 - WX0 + 80, 22), C.night, 0.2);
+  p.bands(sill, [{ t: 0, color: mix(shade(wood, 0.3), C.butter, 0.2) }, { t: 0.45, color: shade(wood, 0.14) }, { t: 1, color: shade(wood, -0.08) }], { axis: 90, w: 5, angle: 1, p: 1, under: 0.9, len: 220 });
+  woodGrain(p, sill, shade(wood, -0.35), { vertical: false, n: 2, seed: 'sill' });
+  p.pen([[WX0 - 36, WY1 + 12], [WX1 + 36, WY1 + 12]], { ink: shade(wood, -0.45), w: 1, p: 0.5, dots: false, wobble: 0.2 });
   p.outline(sill, { w: 1.6, p: 0.85 });
   tally(p, 560, WY1 + 14, 18, { ink: C.cream });
   curtain(p, WX1 + 10, WX1 + 170, WY0 - 20, 240, C.forest);
@@ -302,31 +315,107 @@ function draw(p: Painter): void {
   }
   p.wax([[-820, ty0], [820, ty0]], C.cocoa, { w: 6, p: 1, hand: 0 });
 
-  // the floor of black and white tiles
+  // the floor of black and white marble, as in every Dutch interior of the time:
+  // the white stone veined in grey, the black with a soft sheen, joints cut straight
   const yh = P.y;
   const fy = tyl;
-  p.fill(rect(-820, fy, 1640, 820 - fy), C.ivory, { w: 14, p: 1, angle: 3 });
+  const WHITE = mix(C.ivory, C.cream, 0.4);
+  const BLACK = mix(C.charcoal, C.night, 0.3);
+  const floorBox = rect(-820, fy, 1640, 820 - fy);
+  p.fill(floorBox, WHITE, { w: 14, p: 1, angle: 3, under: 0.85, lit: 0 });
   const rows: number[] = [fy];
   while (rows[rows.length - 1] < 830) rows.push(yh + (rows[rows.length - 1] - yh) * 1.28);
   const colX = (i: number, y: number) => P.x + i * 150 * ((y - yh) / (fy - yh));
+  const RF = rng(ID, 'marble');
+  // keeps a tile inside the room's walls (the stones run under them)
+  const inside = (q: Pt[]): Pt[] => {
+    let out = q;
+    for (const [edge, keep] of [[-820, 1], [820, -1]] as const) {
+      const next: Pt[] = [];
+      for (let k = 0; k < out.length; k++) {
+        const a = out[k];
+        const b = out[(k + 1) % out.length];
+        const ina = (a[0] - edge) * keep >= 0;
+        const inb = (b[0] - edge) * keep >= 0;
+        if (ina) next.push(a);
+        if (ina !== inb) {
+          const t = (edge - a[0]) / (b[0] - a[0]);
+          next.push([edge, a[1] + (b[1] - a[1]) * t]);
+        }
+      }
+      out = next;
+    }
+    return out;
+  };
+  const stones: Cell[] = [];
+  const dark: Array<{ cell: Pt[]; r: number }> = [];
+  const light: Array<{ cell: Pt[]; r: number }> = [];
   for (let r = 0; r < rows.length - 1; r++) {
     const y0 = rows[r];
-    const y1 = rows[r + 1];
+    const y1 = Math.min(rows[r + 1], 820);
     for (let i = -14; i < 14; i++) {
-      if ((i + r) % 2 === 0) continue;
       const cell: Pt[] = [[colX(i, y0), y0], [colX(i + 1, y0), y0], [colX(i + 1, y1), y1], [colX(i, y1), y1]];
-      if (cell[1][0] < -830 || cell[0][0] > 830) continue;
-      p.fill(cell, C.charcoal, { w: 6, p: 1, passes: 1, angle: 0 });
+      if (cell[2][0] < -820 || cell[3][0] > 820) continue;
+      const clipped = inside(cell);
+      if (clipped.length < 3) continue;
+      if ((i + r) % 2 !== 0) {
+        dark.push({ cell: clipped, r });
+        stones.push({ x: cell[3][0], y: y0, w: cell[2][0] - cell[3][0], h: y1 - y0, color: shade(BLACK, (RF() - 0.5) * 0.08), pts: clipped });
+      } else light.push({ cell: clipped, r });
     }
   }
+  // the black stones are cut and laid flat, then worked over with the crayon
+  p.cells(stones, { x0: -820, y0: fy, x1: 820, y1: 820 });
+  for (const { cell, r } of dark) {
+    const b = bbox(cell);
+    p.fill(cell, mix(BLACK, C.slate, 0.25), { w: 5 + r * 2, p: 0.5, passes: 1, angle: 4, lit: 0, seed: `bt${r}:${b.x0}` });
+    // the polish catches the window on the far part of each black stone
+    p.glaze([cell[0], cell[1], [lerp(cell[1][0], cell[2][0], 0.35), lerp(b.y0, b.y1, 0.35)], [lerp(cell[0][0], cell[cell.length - 1][0], 0.35), lerp(b.y0, b.y1, 0.35)]], mix(BLACK, C.sky, 0.45), 0.24);
+    if (RF() < 0.35) {
+      const u = 0.2 + RF() * 0.6;
+      const vein: Pt[] = [];
+      for (let k = 0; k <= 6; k++) {
+        const t = k / 6;
+        vein.push([lerp(b.x0, b.x1, u + (t - 0.5) * 0.4) + Math.sin(k * 2.3 + u * 7) * (2 + r * 2), lerp(b.y0, b.y1, t)]);
+      }
+      p.pencil(vein, mix(BLACK, C.ash, 0.55), { w: 0.8 + r * 0.15, p: 0.5 });
+    }
+  }
+  for (const { cell, r } of light) {
+    const b = bbox(cell);
+    if (RF() < 0.45) p.glaze(cell, shade(WHITE, RF() < 0.5 ? -0.07 : 0.04), 0.36);
+    // the grey veins of the white stone, wandering and forking
+    if (RF() < 0.6) {
+      const u = 0.15 + RF() * 0.7;
+      const vein: Pt[] = [];
+      for (let k = 0; k <= 7; k++) {
+        const t = k / 7;
+        vein.push([lerp(b.x0, b.x1, u + (t - 0.5) * 0.55) + Math.sin(k * 1.9 + u * 9) * (3 + r * 2.5), lerp(b.y0, b.y1, t)]);
+      }
+      p.clip(cell, () => {
+        p.pencil(vein, mix(C.ash, WHITE, 0.25), { w: 0.9 + r * 0.2, p: 0.55 });
+        const f = vein[3];
+        p.pencil([f, [f[0] + (RF() - 0.5) * 40 * (1 + r * 0.3), f[1] + (b.y1 - b.y0) * 0.3]], mix(C.ash, WHITE, 0.45), { w: 0.7 + r * 0.15, p: 0.45 });
+      });
+    }
+  }
+  // the joints, cut straight: across the rows and down toward the vanishing point
+  p.clip(floorBox, () => {
+    const joint = mix(C.ash, C.charcoal, 0.5);
+    for (const y of rows) p.pen([[-860, y], [860, y]], { ink: joint, w: 1 + (y - fy) * 0.005, p: 0.7, dots: false, wobble: 0.15 });
+    for (let i = -14; i <= 14; i++) p.pen([[colX(i, fy), fy], [colX(i, 830), 830]], { ink: joint, w: 1.1, p: 0.6, dots: false, wobble: 0.15 });
+  });
   p.glaze(rect(-820, fy, 1640, 40), C.night, 0.12);
   // the window's light lying across the tiles, with the shadow of its cross
   const patch: Pt[] = [[WX0 - 40, fy + 30], [WX1 - 60, fy + 30], [WX1 - 200, 640], [WX0 - 260, 640]];
-  p.glaze(patch, C.butter, 0.26);
+  // sunlight through a window falls in a patch with a clean edge: laid flat, so it
+  // warms the stones it crosses instead of clouding them with pale crayon
+  p.flat(patch, mix(C.butter, C.ivory, 0.3), 0.16);
+  p.flat(offset(patch, -18), mix(C.butter, C.ivory, 0.5), 0.08);
   const midT = (P.x + HALF + 10 - WX0) / (WX1 - WX0);
-  p.glaze([[lerp(WX0 - 40, WX1 - 60, midT) - 8, fy + 30], [lerp(WX0 - 40, WX1 - 60, midT) + 8, fy + 30], [lerp(WX0 - 260, WX1 - 200, midT) + 14, 640], [lerp(WX0 - 260, WX1 - 200, midT) - 14, 640]], C.night, 0.14);
+  p.flat([[lerp(WX0 - 40, WX1 - 60, midT) - 8, fy + 30], [lerp(WX0 - 40, WX1 - 60, midT) + 8, fy + 30], [lerp(WX0 - 260, WX1 - 200, midT) + 14, 640], [lerp(WX0 - 260, WX1 - 200, midT) - 14, 640]], mix(C.night, C.charcoal, 0.4), 0.14);
 
-  // 12fps live ceiling fly with real-time Cartesian (x, y) coordinate projections + candle flame
+  // 12fps live ceiling fly with real-time Cartesian (x, y) coordinate projections
   p.live('cartesian-fly', { rho: 1 }, (lp, t) => {
     const fx = -120 + Math.sin(t * 1.15) * 140 + Math.cos(t * 2.3) * 45;
     const fy = -360 + Math.cos(t * 0.92) * 58 + Math.sin(t * 1.9) * 22;
@@ -339,7 +428,6 @@ function draw(p: Painter): void {
     }
     lp.dot(fx, fy, 3.4, 'dark', 0.95);
     lp.pencil([[fx - 6, fy - 4], [fx + 6, fy - 4]], C.ivory, { w: 1.4, p: 0.7, hand: 0.15, boil: 0.3 });
-    liveFlame(lp, t, 390, 128, 16, { tongues: 2, sparks: 2, seed: 53 });
   });
 
   // ---------------------------------------------------------------- the way in
@@ -394,8 +482,12 @@ function draw(p: Painter): void {
   for (const [lx, ly, s] of [[bx - 96, by + 46, 'A'], [bx - 46, by + 46, 'B'], [bx - 40, by + 4, 'C']] as const) p.text(s, lx, ly, { size: 11, ink: 'dark', font: 'gentium' });
   for (let i = 0; i < 4; i++) p.pen([[bx + 14, by + 4 + i * 10], [bx + 96, by + 4 + i * 10]], { ink: 'dark', w: 1, p: 0.45, dots: false });
   // ink pot and a quill
-  p.fill(ellipse(-180, 214, 16, 6, 12), C.charcoal, { w: 2, p: 1, passes: 1 });
-  p.fill(rect(-194, 196, 28, 18), C.charcoal, { w: 2, p: 1, passes: 1 });
+  const pot = smooth([[-198, 231], [-202, 218], [-190, 210], [-188, 202], [-172, 202], [-170, 210], [-158, 218], [-162, 231], [-180, 235]], true, 1);
+  groundShadow(p, -178, 233, 26, 5);
+  p.fill(pot, mix(C.night, C.teal, 0.35), { w: 3, p: 1, passes: 1, lit: 0.6 });
+  p.outline(pot, { ink: 'dark', w: 1.3, p: 0.8 });
+  p.fill(ellipse(-180, 202, 9, 3, 12), C.charcoal, { w: 2, p: 1, passes: 1 });
+  p.outline(ellipse(-180, 202, 9, 3, 12), { ink: C.brass, w: 1.4, p: 0.8 });
   candle(p, 120, 230, 60, { halo: false });
 
   // the chest on the right with maps rolled on it, and the globe

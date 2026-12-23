@@ -20,6 +20,10 @@ import {
   depthScale,
   driftSpeed,
   driftFor,
+  DRAW_FIRST,
+  DRAW_LAST,
+  drawInAt,
+  drawWindows,
   stepSeconds,
   fixedPoint,
   floor_offset,
@@ -76,7 +80,9 @@ test('wrapIndex wraps negatives and overflow', () => {
 test('scroll damping is frame-rate independent and can reverse without overshooting', () => {
   const run = (fps: number) => {
     let state = { z: 0, speed: 0 };
-    for (let i = 0; i < fps / 4; i++) {
+    // half a second: the spring is soft enough to melt wheel notches together,
+    // and still gets most of the way there by then
+    for (let i = 0; i < fps / 2; i++) {
       state = follow_depth(state.z, state.speed, 0.7, 1 / fps);
       assert.ok(state.z > 0 && state.z <= 0.7);
     }
@@ -401,5 +407,43 @@ test('the final zoom velocity matches the incoming camera on every seam in log s
         assert.ok(Math.abs(incoming - outgoing) < 0.01, scene.id + ' ' + axis);
       }
     });
+  }
+});
+
+test('a drawing seen through a portal draws itself in, layer by layer, before it takes over', () => {
+  const layers = [
+    { veil: false, count: 3000 },
+    { veil: false, count: 400 },
+    { veil: true, count: 900 },
+    { veil: false, count: 12 },
+    { veil: false, count: 0 },
+    { veil: false, draw: [0.5, 0.6] as [number, number], count: 50 },
+  ];
+  const w = drawWindows(layers);
+  assert.deepEqual(w[2], [0, 0]);
+  assert.deepEqual(w[5], [0.5, 0.6]);
+  const drawn = [w[0], w[1], w[3], w[4]];
+  close(drawn[0][0], DRAW_FIRST);
+  close(drawn[3][1], DRAW_LAST);
+  for (let i = 0; i < drawn.length; i++) {
+    const [a0, a1] = drawn[i];
+    assert.ok(a1 > a0 && a0 >= DRAW_FIRST && a1 <= DRAW_LAST + 1e-12, `window ${i}`);
+    // in order, and overlapping the next like a hand that starts before it has quite finished
+    if (i > 0) assert.ok(a0 > drawn[i - 1][0] && a0 < drawn[i - 1][1], `order ${i}`);
+  }
+  // more marks take longer, but not in proportion
+  const len = (k: number) => drawn[k][1] - drawn[k][0];
+  assert.ok(len(0) > len(1) && len(1) > len(2));
+  assert.ok(len(0) / len(2) < 3000 / 12);
+  // the clock: nothing before the veil starts to lift, everything well before the hand-over
+  assert.ok(drawInAt(0.1, 0.16) < DRAW_FIRST);
+  close(drawInAt(0.16, 0.16), DRAW_FIRST);
+  close(drawInAt(0.8, 0.16), DRAW_LAST);
+  assert.equal(drawInAt(1, 0.16), 1);
+  let last = -1;
+  for (let f = 0; f <= 1; f += 0.01) {
+    const a = drawInAt(f, 0.14);
+    assert.ok(a >= last && a >= 0 && a <= 1);
+    last = a;
   }
 });

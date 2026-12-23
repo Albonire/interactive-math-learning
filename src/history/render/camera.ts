@@ -84,15 +84,71 @@ export function smoothstep(a: number, b: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+/**
+ * How stiffly the camera follows the scroll: a critically damped spring of this
+ * angular frequency. Lower is softer: wheel notches and short drags melt into one
+ * glide instead of arriving as separate jolts, at the cost of a little lag (about
+ * 2 / FOLLOW seconds behind a steady scroll).
+ */
+export const FOLLOW = 10;
+
 /** Exponential damping with continuous velocity, clamped at the destination on reversal. */
 export function follow_depth(z: number, speed: number, target: number, dt: number) {
-  const omega = 15;
+  const omega = FOLLOW;
   const distance = z - target;
   const slope = speed + omega * distance;
   const decay = Math.exp(-omega * dt);
   const remaining = (distance + slope * dt) * decay;
   if (distance * remaining <= 0) return { z: target, speed: 0 };
   return { z: target + remaining, speed: (speed - omega * slope * dt) * decay };
+}
+
+/**
+ * Drawing in. A drawing first seen through a portal is not there yet: it draws
+ * itself, layer by layer and stroke by stroke, while the camera flies toward it,
+ * the way a hand would lay the far washes first and the figures and the ink last.
+ * Each layer has a window of the drawing-in clock a (0..1) over which its strokes
+ * are laid; the clock is driven by the parent's progress f (drawInAt), or by the
+ * intro when a drawing is shown straight away.
+ */
+export const DRAW_FIRST = 0.26;
+export const DRAW_LAST = 0.84;
+/** How much of the clock every layer shares with the next: the hand overlaps. */
+const DRAW_OVERLAP = 0.24;
+
+/**
+ * Windows of the drawing-in clock for each layer, in drawing order. A layer with
+ * more marks takes longer, as it would by hand, but the square root keeps a sky of
+ * three thousand scribbles from leaving no time for the face drawn after it. A
+ * layer with its own window keeps it; veils return [0, 0] (they are lifted by the
+ * camera, not drawn in).
+ */
+export function drawWindows(layers: ReadonlyArray<{ veil: boolean; draw?: [number, number] | null; count?: number }>): Array<[number, number]> {
+  const weight = layers.map((l) => (l.veil || l.draw ? 0 : 1.5 + Math.sqrt(Math.max(0, l.count ?? 0))));
+  const total = weight.reduce((a, b) => a + b, 0) || 1;
+  const span = DRAW_LAST - DRAW_FIRST;
+  let before = 0;
+  return layers.map((l, i) => {
+    if (l.draw) return l.draw;
+    if (l.veil) return [0, 0];
+    const s = before / total;
+    before += weight[i];
+    const e = before / total;
+    const a0 = DRAW_FIRST + span * (1 - DRAW_OVERLAP) * s;
+    const a1 = DRAW_FIRST + span * Math.min(1, (1 - DRAW_OVERLAP) * e + DRAW_OVERLAP);
+    return [a0, a1];
+  });
+}
+
+/**
+ * The drawing-in clock of the drawing inside a portal at progress f of the step
+ * toward it. It starts as the portal's veil starts to lift (from), so the first
+ * washes go down in the opening as it widens and the paper is never left bare, and
+ * the last layer is finished at f = done, well before the drawing fills the screen
+ * and takes over. On the way back out it runs backwards: the drawing undraws itself.
+ */
+export function drawInAt(f: number, from: number, done = 0.8): number {
+  return clamp01(DRAW_FIRST + ((DRAW_LAST - DRAW_FIRST) * (f - from)) / Math.max(0.05, done - from));
 }
 
 export function fixedPoint(link: Link): [number, number] {

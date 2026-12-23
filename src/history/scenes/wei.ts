@@ -195,7 +195,9 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- the pavilion
   p.layer('main');
   // the floor of boards
-  floor(p, 40, 820, shade(C.umber, 0.12), { kind: 'planks', vx: 0, ink: shade(C.umber, -0.45) });
+  // boards oiled to a warm red-brown, a step lighter than the columns' lacquer
+  const BOARD = mix(shade(C.umber, 0.22), C.brick, 0.22);
+  floor(p, 40, 820, BOARD, { kind: 'planks', vx: 0, ink: shade(BOARD, -0.5) });
   // a great rush mat laid across the boards for the scholars to sit on: woven in
   // blocks that turn their weave from one to the next, bound in black and red
   const matY0 = 120;
@@ -214,18 +216,26 @@ function draw(p: Painter): void {
         const u0 = -1 + (2 * c) / cols;
         const u1 = -1 + (2 * (c + 1)) / cols;
         const cell: Pt[] = [[mx(u0, y0), y0], [mx(u1, y0), y0], [mx(u1, y1), y1], [mx(u0, y1), y1]];
+        // each block of the weave is a raised ridge of rush beside a groove: the
+        // groove in shade, the ridge lit by the window on its upper side
+        const near = (y0 - matY0) / (matY1 - matY0);
+        const n = 3 + Math.round(near * 3);
         if ((r + c) % 2) {
           // the weave runs across: short strokes along the row
-          for (let k = 1; k < 4; k++) {
-            const y = lerp(y0, y1, k / 4);
-            p.pen([[mx(u0, y) + 2, y], [mx(u1, y) - 2, y]], { ink: shade(MAT, -0.4), w: 1.5, p: 0.72, dots: false, wobble: 0.2 });
+          p.glaze(cell, shade(MAT, -0.08), 0.22);
+          for (let k = 1; k <= n; k++) {
+            const y = lerp(y0, y1, k / (n + 1));
+            p.pen([[mx(u0, y) + 2, y], [mx(u1, y) - 2, y]], { ink: shade(MAT, -0.42), w: 1.4 + near * 0.6, p: 0.72, dots: false, wobble: 0.2 });
+            p.pen([[mx(u0, y - 2.5) + 3, y - 2.5], [mx(u1, y - 2.5) - 3, y - 2.5]], { ink: shade(MAT, 0.3), w: 1 + near * 0.4, p: 0.5, dots: false, wobble: 0.2 });
           }
         } else {
-          for (let k = 1; k < 4; k++) {
-            const u = lerp(u0, u1, k / 4);
-            p.pen([[mx(u, y0), y0 + 2], [mx(u, y1), y1 - 2]], { ink: shade(MAT, -0.4), w: 1.5, p: 0.72, dots: false, wobble: 0.2 });
+          p.glaze(cell, shade(MAT, 0.14), 0.26);
+          for (let k = 1; k <= n; k++) {
+            const u = lerp(u0, u1, k / (n + 1));
+            p.pen([[mx(u, y0), y0 + 2], [mx(u, y1), y1 - 2]], { ink: shade(MAT, -0.42), w: 1.4 + near * 0.6, p: 0.72, dots: false, wobble: 0.2 });
+            const v = u - 0.006;
+            p.pen([[mx(v, y0), y0 + 3], [mx(v, y1), y1 - 3]], { ink: shade(MAT, 0.3), w: 1 + near * 0.4, p: 0.5, dots: false, wobble: 0.2 });
           }
-          p.glaze(cell, shade(MAT, 0.12), 0.22);
         }
       }
       p.pen([[mx(-1, y1), y1], [mx(1, y1), y1]], { ink: shade(MAT, -0.42), w: 1.2, p: 0.55, dots: false });
@@ -424,9 +434,30 @@ function draw(p: Painter): void {
   p.wax([[cx, cy - 4], [cx, cy - 60]], shade(C.bronze, -0.2), { w: 14, p: 1, hand: 0 });
   const cup = smooth([[cx - 60, cy - 100], [cx - 50, cy - 60], [cx + 50, cy - 60], [cx + 60, cy - 100]], false, 2);
   p.fill([...cup, [cx + 60, cy - 100]], C.bronze, { w: 4, p: 1, passes: 1 });
-  const lid = spline([[cx - 62, cy - 100], [cx - 40, cy - 150], [cx - 20, cy - 132], [cx, cy - 196], [cx + 22, cy - 140], [cx + 42, cy - 160], [cx + 62, cy - 100]], 4);
-  p.fill(lid, C.brass, { w: 4, p: 1, angle: 70 });
-  p.hatch(lid, { angle: 50, gap: 1.8, ink: shade(C.bronze, -0.4), w: 1.2, p: 0.5 });
+  // the bowl, banded, lit on the left, with a bloom of verdigris
+  p.clip([...cup, [cx + 60, cy - 100]], () => {
+    p.glaze(rect(cx + 10, cy - 104, 60, 50), C.night, 0.26);
+    p.glaze(rect(cx - 56, cy - 100, 22, 40), mix(C.brass, C.ivory, 0.4), 0.4);
+    p.pen([[cx - 60, cy - 86], [cx + 60, cy - 86]], { ink: shade(C.bronze, -0.45), w: 1.4, p: 0.7, dots: false });
+    p.glaze(ellipse(cx + 26, cy - 72, 16, 7, 12), mix(C.teal, C.mist, 0.4), 0.45);
+  });
+  // the lid is a range of hills, every peak lit on the side toward the window and
+  // in shade on the other, with the holes the smoke comes out of
+  const peaks: Pt[] = [[cx - 62, cy - 100], [cx - 40, cy - 150], [cx - 20, cy - 132], [cx, cy - 196], [cx + 22, cy - 140], [cx + 42, cy - 160], [cx + 62, cy - 100]];
+  const lid = spline(peaks, 4);
+  p.fill(lid, C.brass, { w: 4, p: 1, angle: 70, lit: 0 });
+  p.clip(lid, () => {
+    for (let k = 1; k < peaks.length - 1; k += 2) {
+      const [px, py] = peaks[k];
+      const [qx2, qy2] = peaks[k + 1];
+      p.glaze([[px, py], [qx2, qy2], [qx2, cy - 96], [px + 4, cy - 96]], shade(C.bronze, -0.2), 0.5);
+      p.pen(spline([[px, py], [px - 8, py + 20], [px - 6, cy - 104]], 4), { ink: mix(C.brass, C.ivory, 0.5), w: 1.6, p: 0.6, dots: false });
+    }
+    for (const [hx, hy] of [[cx - 34, cy - 122], [cx - 4, cy - 150], [cx + 30, cy - 128], [cx + 8, cy - 116]] as const) {
+      p.spot(hx, hy, 3.2, shade(C.bronze, -0.6));
+    }
+    p.glaze(ellipse(cx - 20, cy - 112, 14, 6, 12), mix(C.teal, C.mist, 0.4), 0.4);
+  });
   p.outline([...cup, [cx - 60, cy - 100]], { w: 1.6, p: 0.8 });
   p.outline(lid, { w: 1.6, p: 0.8 });
   steam(p, 'censer', cx, cy - 190, 200, { rho: 1.42, color: C.ivory });
@@ -460,7 +491,7 @@ function draw(p: Painter): void {
   });
 }
 
-const MAT = '#bfae78';
+const MAT = '#c9b26c';
 
 export const wei: SceneDef = {
   id: ID,

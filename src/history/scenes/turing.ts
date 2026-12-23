@@ -4,7 +4,7 @@ import { Pt, arc, circle, ellipse, rect, smooth } from '../engine/geom';
 import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
-import { floor, house, mug, padlock, radiator } from '../kit/build';
+import { floor, house, mug, padlock, radiator, skirting, wainscot } from '../kit/build';
 import { cloud, sky, tree } from '../kit/nature';
 import { book } from '../kit/props';
 import { motes, steam, sunflowerHead } from '../kit/life';
@@ -209,19 +209,22 @@ function draw(p: Painter): void {
     rect(HIGH[0].x1, HY.y0, HIGH[1].x0 - HIGH[0].x1, HY.y1 - HY.y0),
     rect(HIGH[1].x1, HY.y0, 820 - HIGH[1].x1, HY.y1 - HY.y0),
   ];
-  for (const piece of wallPieces) p.fill(piece, C.cream, { w: 22, angle: 86, p: 0.95, len: 280 });
+  // the hut's boarded walls in buff distemper, warmer and darker than the paper tape
+  const WALL = mix(C.cream, C.sand, 0.6);
+  for (const piece of wallPieces) p.fill(piece, WALL, { w: 22, angle: 86, p: 0.95, len: 280 });
   for (let x = -820; x < 820; x += 120) {
     if (HIGH.some((h) => x > h.x0 - 4 && x < h.x1 + 4)) {
       p.pen([[x, HY.y1], [x, 60]], { ink: 'sepia', w: 1.3, p: 0.3, dots: false });
       p.pen([[x, -820], [x, HY.y0]], { ink: 'sepia', w: 1.3, p: 0.3, dots: false });
     } else p.pen([[x, -820], [x, 60]], { ink: 'sepia', w: 1.3, p: 0.3, dots: false });
   }
-  const dado = rect(-820, 60, 1640, 120);
-  p.fill(dado, C.forest, { w: 12, angle: 88, p: 1 });
-  p.outline(dado, { w: 2, p: 0.8 });
+  // the hut's matchboard dado, in the Ministry's green
+  const DADO = mix(C.forest, C.olive, 0.25);
+  wainscot(p, 60, 180, DADO, { kind: 'boards', step: 30, seed: 'turing' });
   // scrubbed deal boards, lighter than the walls' green, so the hut has a floor to stand on
-  const BOARDS = mix(C.umber, C.sand, 0.3);
+  const BOARDS = mix(C.sand, C.umber, 0.42);
   floor(p, 180, 820, BOARDS, { kind: 'planks', vx: 0, ink: shade(BOARDS, -0.5) });
+  skirting(p, 180, DADO, BOARDS);
   tapeReel(p, 345, BOARDS);
   // the high windows, criss-crossed with anti-blast tape, blackout curtains pulled back
   for (const h of HIGH) {
@@ -253,10 +256,10 @@ function draw(p: Painter): void {
   // its shadow on the boards, a little lower where the light comes from above
   p.glaze(rect(-830, TAPE.y1 - 6, 1660, 34), C.umber, 0.26);
   p.glaze(rect(-830, TAPE.y1 + 4, 1660, 14), C.night, 0.14);
-  p.fill(tape, PAPER, { w: 18, angle: 4, p: 1, under: 0.95 });
+  p.fill(tape, PAPER, { w: 18, angle: 4, p: 1, under: 0.95, vary: 0.025 });
   p.clip(tape, () => {
     // the paper curls a little: lit along the top, rounding into shade at the foot
-    p.glaze(rect(-830, TAPE.y0, 1660, 40), C.ivory, 0.5);
+    p.glaze(rect(-830, TAPE.y0, 1660, 40), C.ivory, 0.32);
     p.glaze(rect(-830, TAPE.y1 - 52, 1660, 52), shade(PAPER, -0.22), 0.4);
     p.glaze(rect(-830, TAPE.y1 - 18, 1660, 18), C.umber, 0.16);
   });
@@ -272,8 +275,10 @@ function draw(p: Painter): void {
   // state the machine was in when it passed, a cell number in the corner
   const notes: Array<[number, string, string, string]> = [[-632, '0', 'q₁', '−2'], [-316, '1', 'q₂', '−1'], [316, '0', 'q₄', '+1'], [632, '1', 'q₃', '+2']];
   for (const [x, old, q, n] of notes) {
-    p.text(old, x + 46, P.y - 6, { size: 170, ink: shade(PAPER, -0.12), rot: 0.06 });
-    p.glaze(ellipse(x + 46, P.y - 10, 70, 90, 20, 0.3), PAPER, 0.55);
+    // rubbed out with an eraser: a faint grey ghost, and the graphite smudged
+    // sideways in a soft grey cloud where the rubber dragged it
+    p.text(old, x + 46, P.y - 6, { size: 170, ink: shade(PAPER, -0.08), rot: 0.06 });
+    p.glaze(ellipse(x + 52, P.y - 4, 62, 26, 18, 0.25), mix(C.ash, PAPER, 0.4), 0.14);
     p.text(q, x + 110, TAPE.y1 - 64, { size: 30, ink: 'blue', rot: -0.05 });
     p.text(n, x - 126, TAPE.y0 + 58, { size: 22, ink: 'sepia' });
     p.pen([[x - 120, TAPE.y1 - 58], [x - 72, TAPE.y1 - 62]], { ink: 'blue', w: 1.6, p: 0.7, dots: false });
@@ -287,7 +292,14 @@ function draw(p: Painter): void {
     p.spot(x - 120, TAPE.y0 + 18, 7, C.red);
     p.spot(x + 120, TAPE.y0 + 18, 7, C.red);
   }
-  for (let i = 0; i < 14; i++) p.glaze(ellipse(-800 + R() * 1600, TAPE.y0 + R() * (TAPE.y1 - TAPE.y0), 40 + R() * 60, 10, 10, R() * 0.3), C.wheat, 0.18);
+  for (let i = 0; i < 14; i++) {
+    const ex = -800 + R() * 1600;
+    const ey = TAPE.y0 + R() * (TAPE.y1 - TAPE.y0);
+    const er = 40 + R() * 60;
+    const ea = R() * 0.3;
+    // a few tea rings and thumb marks, not a wash over every cell
+    if (i % 3 === 0) p.glaze(ellipse(ex, ey, er * 0.7, 8, 10, ea), C.wheat, 0.1);
+  }
 
   // the radiator, and the mug Turing chained to it
   radiator(p, 440, 176, 240, 80);
@@ -304,7 +316,7 @@ function draw(p: Painter): void {
     p.pen([[x, -440], [x, -380]], { ink: 'dark', w: 2, p: 0.8, dots: false, wobble: 0 });
     const shadeShape: Pt[] = [[x - 18, -384], [x + 18, -384], [x + 54, -336], [x - 54, -336]];
     p.with({ glow: 0.8 }, () => {
-      p.light(x, -320, 140, C.lemon, 0.28);
+      p.light(x, -320, 140, C.lemon, 0.2);
       p.spot(x, -332, 16, C.lemon);
     });
     p.fill(shadeShape, C.forest, { w: 5, p: 1, passes: 1 });
@@ -349,7 +361,7 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- the way in: the cell under the head
   p.portal();
   p.layer('veil', { veil: true });
-  p.fill(offset(CELL, 8), PAPER, { w: 18, angle: 4, p: 1, under: 0.95 });
+  p.fill(offset(CELL, 8), PAPER, { w: 18, angle: 4, p: 1, under: 0.95, vary: 0.025 });
   p.text('1', P.x, P.y + 8, { size: 250, ink: 'dark' });
   for (let i = 0; i < 4; i++) p.glaze(ellipse(P.x + (R() - 0.5) * 220, P.y + (R() - 0.5) * 260, 50, 12, 10, R() * 0.3), C.wheat, 0.2);
 

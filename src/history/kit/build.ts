@@ -1,7 +1,7 @@
 /** Architecture and interiors: walls, floors, columns, arches, roofs, windows, furniture. */
 import { Pt, arc, ellipse, rect, rotate, smooth } from '../engine/geom';
 import { C, mix, shade } from '../engine/palette';
-import { Painter } from '../engine/painter';
+import { Cell, Painter } from '../engine/painter';
 import { clamp, lerp, rng } from '../engine/rng';
 import { castShadow } from './paint';
 
@@ -54,7 +54,9 @@ export function floor(
   o: { kind?: 'planks' | 'tiles'; second?: string; vx?: number; lines?: number; ink?: string } = {}
 ): void {
   const shape = rect(-820, y0, 1640, y1 - y0);
-  p.fill(shape, color, { w: 18, angle: 4, p: 0.95, len: 160 });
+  // laid in long rows with a covering under-coat, so the floor is a solid surface
+  // with a straight line where it meets the wall, not a wash with the paper showing
+  p.bands(shape, [{ t: 0, color: shade(color, 0.06) }, { t: 1, color: shade(color, -0.06) }], { axis: 90, w: 18, angle: 4, p: 0.95, len: 160, under: 0.85 });
   const vx = o.vx ?? 0;
   const n = o.lines ?? 18;
   const R = rng('floor', `${y0}:${color}:${vx}`);
@@ -115,22 +117,35 @@ export function floor(
       p.pen([[lerp(vx, xb, 0.12), y0], [xb * 1.6 - vx * 0.6, y1 + 40]], { ink: o.ink ?? 'sepia', w: 1.6, p: 0.45, dots: false });
     }
     if (o.kind === 'tiles') {
-      let y = y0;
+      // the rows close up as they go back; with a second colour the tiles alternate
+      // in a checker, each laid flat and crisp and then worked over with the crayon
+      const rowsY: number[] = [y0];
       let step = 14;
-      let row = 0;
-      while (y < y1) {
-        p.pen([[-820, y], [820, y]], { ink: o.ink ?? 'sepia', w: 1.5, p: 0.45, dots: false });
-        if (o.second && row % 2 === 0) {
-          for (let i = -n; i <= n; i += 2) {
-            const xa = lerp(lerp(vx, vx + i * 140, 0.12), (vx + i * 140) * 1.6 - vx * 0.6, (y - y0) / (y1 + 40 - y0));
-            const xb = lerp(lerp(vx, vx + (i + 1) * 140, 0.12), (vx + (i + 1) * 140) * 1.6 - vx * 0.6, (y - y0) / (y1 + 40 - y0));
-            p.glaze([[xa, y], [xb, y], [xb + (xb - vx) * (step / Math.max(1, y - y0 + 40)), y + step], [xa + (xa - vx) * (step / Math.max(1, y - y0 + 40)), y + step]], o.second, 0.5);
+      while (rowsY[rowsY.length - 1] < y1) {
+        rowsY.push(rowsY[rowsY.length - 1] + step);
+        step *= 1.35;
+      }
+      const colX = (i: number, y: number) => lerp(lerp(vx, vx + i * 140, 0.12), (vx + i * 140) * 1.6 - vx * 0.6, (y - y0) / (y1 + 40 - y0));
+      if (o.second) {
+        const cells: Cell[] = [];
+        const quads: Pt[][] = [];
+        for (let r = 0; r < rowsY.length - 1; r++) {
+          const ya = rowsY[r];
+          const yb = Math.min(rowsY[r + 1], y1);
+          for (let i = -n; i < n; i++) {
+            if ((i + r) % 2 !== 0) continue;
+            const q: Pt[] = [[colX(i, ya), ya], [colX(i + 1, ya), ya], [colX(i + 1, yb), yb], [colX(i, yb), yb]];
+            if (q[2][0] < -840 || q[3][0] > 840) continue;
+            const tone = mix(color, o.second, 0.62 + (R() - 0.5) * 0.12);
+            cells.push({ x: q[3][0], y: ya, w: q[2][0] - q[3][0], h: yb - ya, color: tone, pts: q });
+            quads.push(q);
           }
         }
-        y += step;
-        step *= 1.35;
-        row++;
+        p.cells(cells, { x0: -820, y0, x1: 820, y1 });
+        for (const q of quads) p.glaze(q, o.second, 0.22);
       }
+      for (const y of rowsY) p.pen([[-820, y], [820, y]], { ink: o.ink ?? 'sepia', w: 1.5, p: 0.45, dots: false });
+      if (o.second) for (let i = -n; i <= n; i++) p.pen([[colX(i, y0), y0], [colX(i, y1 + 40), y1 + 40]], { ink: o.ink ?? 'sepia', w: 1.5, p: 0.45, dots: false });
     }
   });
 }
@@ -263,6 +278,67 @@ export function frameBar(p: Painter, a: Pt, b: Pt, w: number, color: string): vo
     const e: Pt = vert ? [sgn * w * 0.5, 0] : [0, sgn * w * 0.5];
     p.pen([[a[0] + e[0], a[1] + e[1]], [b[0] + e[0], b[1] + e[1]]], { ink: shade(color, -0.55), w: 1.2, p: 0.7, dots: false, wobble: 0.3 });
   }
+}
+
+/**
+ * A wainscot along the foot of a wall, from y0 (the rail) to y1 (where the floor
+ * starts). Laid in long rows so its top and bottom stay as straight as joinery,
+ * then either raised panels with bevels lit from the top and left, or tongue and
+ * groove boards, each its own tone. The rail on top throws a soft shadow on the
+ * wood below it. Draw the floor next and then skirting(), so the skirting covers
+ * the ragged top of the boards as a joiner would fit it.
+ */
+export function wainscot(
+  p: Painter,
+  y0: number,
+  y1: number,
+  color: string,
+  o: { kind?: 'panels' | 'boards'; bead?: string; step?: number; seed?: string } = {}
+): void {
+  const box = rect(-820, y0, 1640, y1 - y0);
+  p.bands(box, [{ t: 0, color: shade(color, 0.06) }, { t: 1, color: shade(color, -0.1) }], { axis: 90, w: 10, angle: 2, p: 1, under: 0.85, len: 300 });
+  const R = rng('wainscot', o.seed ?? color, y0);
+  const lo = y0 + 14;
+  const hi = y1 - 30;
+  if ((o.kind ?? 'panels') === 'panels') {
+    const step = o.step ?? 200;
+    for (let x = -800; x < 820; x += step) {
+      const pan = rect(x + 14, lo + 4, step - 28, hi - lo - 8);
+      const field = rect(x + 26, lo + 14, step - 52, hi - lo - 28);
+      const fx1 = x + step - 26;
+      const fy1 = hi - 14;
+      p.glaze(pan, shade(color, 0.1), 0.38);
+      p.fill(field, shade(color, 0.16 + (R() - 0.5) * 0.06), { w: 5, p: 0.9, passes: 1, angle: 88, lit: 0, seed: `${o.seed ?? ''}${x}` });
+      woodGrain(p, field, shade(color, 0.16), { vertical: true, n: 3, seed: `${o.seed ?? ''}w${x}` });
+      p.pen([[x + 14, hi - 4], [x + 14, lo + 4], [x + step - 14, lo + 4]], { ink: shade(color, -0.5), w: 1.4, p: 0.75, dots: false, wobble: 0.2 });
+      p.pen([[x + 16, hi - 6], [x + step - 14, hi - 6], [x + step - 14, lo + 6]], { ink: shade(color, 0.42), w: 1.4, p: 0.6, dots: false, wobble: 0.2 });
+      if (o.bead) p.pen([...field, field[0]], { ink: o.bead, w: 1.6, p: 0.75, dots: false, wobble: 0.2 });
+      p.pen([[x + 26, fy1], [x + 26, lo + 14], [fx1, lo + 14]], { ink: shade(color, 0.45), w: 1.3, p: 0.6, dots: false, wobble: 0.2 });
+      p.pen([[x + 28, fy1], [fx1, fy1], [fx1, lo + 16]], { ink: shade(color, -0.55), w: 1.5, p: 0.7, dots: false, wobble: 0.2 });
+    }
+  } else {
+    const step = o.step ?? 34;
+    for (let x = -820; x < 820; x += step) {
+      const tone = (R() - 0.5) * 0.12;
+      if (Math.abs(tone) > 0.03) p.glaze(rect(x + 2, y0, step - 4, y1 - y0), shade(color, tone), 0.3);
+      p.pen([[x, y0 + 4], [x, y1]], { ink: shade(color, -0.55), w: 1.5, p: 0.72, dots: false, wobble: 0.2 });
+      p.wax([[x + 2.5, y0 + 8], [x + 2.5, y1]], shade(color, 0.35), { w: 1.6, p: 0.5, hand: 0.15 });
+      if (R() < 0.5) woodGrain(p, rect(x + 4, y0 + 10, step - 8, y1 - y0 - 10), color, { vertical: true, n: 1, seed: `${o.seed ?? ''}b${x}` });
+    }
+  }
+  p.wax([[-820, y0 + 2], [820, y0 + 2]], shade(color, -0.25), { w: 12, p: 1, hand: 0 });
+  p.wax([[-820, y0 - 3], [820, y0 - 3]], shade(color, 0.4), { w: 3, p: 0.7, hand: 0 });
+  p.glaze(rect(-820, y0 + 8, 1640, 10), C.night, 0.22);
+}
+
+/** The skirting board at y, over the top of a floor: a lit top edge, a shadow on the boards below. */
+export function skirting(p: Painter, y: number, color: string, floorColor: string, h = 30): void {
+  const box = rect(-820, y - h + 2, 1640, h);
+  p.bands(box, [{ t: 0, color: shade(color, -0.14) }, { t: 1, color: shade(color, -0.26) }], { axis: 90, w: 6, angle: 1, p: 1, under: 0.9, len: 300 });
+  p.wax([[-820, y - h + 4], [820, y - h + 4]], shade(color, 0.3), { w: 2.6, p: 0.7, hand: 0 });
+  p.pen([[-820, y - h + 1], [820, y - h + 1]], { ink: shade(color, -0.6), w: 1.4, p: 0.75, dots: false });
+  p.pen([[-820, y + 2], [820, y + 2]], { ink: shade(floorColor, -0.6), w: 1.6, p: 0.75, dots: false });
+  p.glaze(rect(-820, y + 2, 1640, 14), C.night, 0.18);
 }
 
 /** Wood grain: long faint lines along a board, waving round the odd knot. */
@@ -847,30 +923,71 @@ export function rug(p: Painter, x: number, y: number, w: number, h: number, colo
 
 /** A curtain on a rod with rings: folds in light and shade, a tie-back with a tassel. */
 export function curtain(p: Painter, x0: number, x1: number, y0: number, y1: number, color: string): void {
-  const sh: Pt[] = [[x0, y0], [x1, y0], [lerp(x0, x1, 0.65), lerp(y0, y1, 0.55)], [lerp(x0, x1, 0.75), y1], [x0, y1]];
-  const draped = smooth(sh, true, 2);
-  p.fill(draped, color, { w: 8, angle: 85, p: 1 });
-  p.clip(draped, () => {
-    for (let i = 1; i < 4; i++) {
-      const fx0 = lerp(x0, x1, i / 4.6);
-      const fx1 = lerp(x0, x1, i / 5.4) * 0.9 + x0 * 0.1;
-      p.wax([[fx0 - 5, y0], [fx1 - 5, y1]], shade(color, 0.18), { w: 8, p: 0.42, hand: 0.2 });
-      p.wax([[fx0 + 4, y0], [fx1 + 4, y1]], shade(color, -0.22), { w: 7, p: 0.36, hand: 0.2 });
-      p.pen([[fx0, y0], [fx1, y1]], { ink: 'dark', w: 1.3, p: 0.35, dots: false });
+  // heavy cloth hung in pleats from a rod: it falls straight, is drawn in at the
+  // waist by a cord and spreads again to a scalloped hem
+  const w = x1 - x0;
+  const h = y1 - y0;
+  const waist = 0.56;
+  const pleats = Math.max(4, Math.round(w / 24));
+  const pinch = (v: number): number => {
+    const above = clamp(v / waist, 0, 1);
+    const below = clamp((v - waist) / (1 - waist), 0, 1);
+    return v <= waist ? 1 - 0.36 * above * above * above : 0.64 + 0.26 * Math.sin((below * Math.PI) / 2);
+  };
+  // u across the cloth, v down it; the cord pulls the cloth in to its middle
+  const at = (u: number, v: number): Pt => {
+    const c = x0 + w * 0.5;
+    return [c + (u - 0.5) * w * pinch(v) + Math.sin(v * 5 + u * 9) * w * 0.008, y0 + h * v];
+  };
+  const STEPS = 14;
+  const hem = (u: number): Pt => {
+    const q = at(u, 1);
+    return [q[0], q[1] + Math.abs(Math.sin(u * pleats * Math.PI)) * 7 - 3];
+  };
+  const side = (u: number): Pt[] => Array.from({ length: STEPS + 1 }, (_, i) => at(u, i / STEPS));
+  const hemPts = Array.from({ length: pleats * 6 + 1 }, (_, i) => hem(1 - i / (pleats * 6)));
+  const cloth: Pt[] = [...side(0).slice(0, -1), ...hemPts.slice().reverse(), ...side(1).slice(0, -1).reverse()];
+  p.glaze(cloth.map(([x, y]) => [x + 7, y + 5] as Pt), C.night, 0.22);
+  p.fill(cloth, color, { w: 7, angle: 87, p: 1, lit: 0 });
+  p.clip(cloth, () => {
+    for (let k = 0; k < pleats; k++) {
+      const u0 = k / pleats;
+      const du = 1 / pleats;
+      const strip = (a: number, b: number): Pt[] => [...side(u0 + du * a), ...side(u0 + du * b).reverse()];
+      // each pleat rolls from its lit crest into the fold beside it
+      p.flat(strip(0.52, 1), shade(color, -0.2), 0.5);
+      p.flat(strip(0.8, 1), shade(mix(color, C.night, 0.3), -0.24), 0.6);
+      p.flat(strip(0.16, 0.36), mix(color, '#ffe9c4', 0.3), 0.42);
+      p.pen(side(u0 + du * 0.99), { ink: shade(color, -0.62), w: 1.5, p: 0.7, dots: false, wobble: 0.3 });
     }
+    // small creases where the cord gathers it
+    for (let k = 0; k < pleats * 2; k++) {
+      const u = (k + 0.5) / (pleats * 2);
+      const a = at(u, waist - 0.02);
+      p.pen([a, [a[0] + (u - 0.5) * 12, a[1] - 14 - (k % 3) * 9]], { ink: shade(color, -0.5), w: 1.1, p: 0.55, dots: false });
+      const b = at(u, waist + 0.02);
+      p.pen([b, [b[0] + (u - 0.5) * 14, b[1] + 16 + ((k + 1) % 3) * 9]], { ink: shade(color, -0.5), w: 1.1, p: 0.55, dots: false });
+    }
+    // a woven band just above the hem
+    for (const v of [0.945, 0.962]) p.pen(Array.from({ length: 17 }, (_, i) => at(i / 16, v)), { ink: C.gold, w: v < 0.95 ? 2.6 : 1.2, p: 0.75, dots: false, wobble: 0.3 });
   });
-  p.outline(draped, { w: 2, p: 0.8 });
-  // where the tie-back gathers it, and the tassel hanging from it
-  const ty = lerp(y0, y1, 0.55);
-  const tx = lerp(x0, x1, 0.62);
-  p.wax([[x0 + (x1 - x0) * 0.02, ty - 4], [tx + 4, ty + 2]], C.gold, { w: 6, p: 1, hand: 0.1 });
-  p.pen([[x0 + (x1 - x0) * 0.02, ty - 1], [tx + 4, ty + 5]], { ink: shade(C.gold, -0.4), w: 1, p: 0.6, dots: false });
-  const ts = smooth([[tx - 2, ty + 4], [tx - 6, ty + 26], [tx + 8, ty + 26], [tx + 4, ty + 4]], true, 1);
-  p.fill(ts, C.gold, { w: 3, p: 1, passes: 1 });
+  p.outline(cloth, { w: 1.9, p: 0.8 });
+  // the cord and its tassel
+  const l = at(-0.02, waist);
+  const r = at(1.02, waist);
+  const sag: Pt[] = [l, [(l[0] + r[0]) / 2, l[1] + 9], r];
+  p.wax(sag, C.gold, { w: 7, p: 1, hand: 0.1 });
+  p.pen(sag.map(([x, y]) => [x, y + 3.4] as Pt), { ink: shade(C.gold, -0.45), w: 1.2, p: 0.7, dots: false });
+  const tx = (l[0] + r[0]) / 2;
+  const ty = l[1] + 9;
+  p.spot(tx, ty + 5, 5, C.gold);
+  const ts: Pt[] = [[tx - 3, ty + 9], [tx - 7, ty + 32], [tx + 7, ty + 32], [tx + 3, ty + 9]];
+  p.fill(ts, C.gold, { w: 3, p: 1, passes: 1, angle: 88 });
+  for (const k of [-3, 0, 3]) p.pen([[tx + k * 0.6, ty + 12], [tx + k * 1.3, ty + 31]], { ink: shade(C.gold, -0.4), w: 0.9, p: 0.6, dots: false });
   p.outline(ts, { w: 1.1, p: 0.7 });
   // the rod and its rings
   p.wax([[x0 - 12, y0 - 2], [x1 + 12, y0 - 2]], C.bronze, { w: 6, p: 1, hand: 0 });
-  for (let k = 0; k <= 5; k++) p.pen(ellipse(lerp(x0 + 6, x1 - 6, k / 5), y0 - 2, 3, 6, 8), { ink: shade(C.bronze, -0.35), w: 1.2, p: 0.8, closed: true, dots: false, wobble: 0 });
+  for (let k = 0; k <= pleats; k++) p.pen(ellipse(lerp(x0 + 6, x1 - 6, k / pleats), y0 - 2, 3, 6, 8), { ink: shade(C.bronze, -0.35), w: 1.2, p: 0.8, closed: true, dots: false, wobble: 0 });
   p.dot(x0 - 14, y0 - 2, 5, C.bronze, 1);
   p.dot(x1 + 14, y0 - 2, 5, C.bronze, 1);
 }

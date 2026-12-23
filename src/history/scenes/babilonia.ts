@@ -328,7 +328,7 @@ function draw(p: Painter): void {
   frond(p, 640, -620, 270, -330, 'bab');
 
   // the snail and the five notches that turn up in every drawing
-  snail(p, 300, 150, 15, { f: 1 });
+  snail(p, -152, 345, 15, { f: 1 });
   tally(p, -600, 40, 24, { ink: 'dark' });
 }
 
